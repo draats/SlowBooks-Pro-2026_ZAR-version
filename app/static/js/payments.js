@@ -419,7 +419,7 @@ const PaymentsPage = {
         PaymentsPage._home = String(
             (credits && credits.home_currency)
             || (typeof App !== 'undefined' && App.settings && App.settings.home_currency)
-            || 'USD').toUpperCase();
+            || 'ZAR').toUpperCase();
         // replacing a payment (#689): the invoices it paid, at the balance
         // its void gives back
         const back = PaymentsPage._giveBack || {};

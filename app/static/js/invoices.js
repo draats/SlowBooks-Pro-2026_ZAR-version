@@ -927,9 +927,9 @@ const InvoicesPage = {
                 </table>
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="InvoicesPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals" id="inv-totals">
-                    <div class="total-row"><span class="label">Subtotal</span><span class="value" id="inv-subtotal">$0.00</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value" id="inv-tax">$0.00</span></div>
-                    <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="inv-total">$0.00</span></div>
+                    <div class="total-row"><span class="label">Subtotal</span><span class="value" id="inv-subtotal">R0.00</span></div>
+                    <div class="total-row"><span class="label">Tax</span><span class="value" id="inv-tax">R0.00</span></div>
+                    <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="inv-total">R0.00</span></div>
                 </div>
                 ${messages.length ? `<div class="form-group" style="margin-top:12px;"><label>Message</label>
                     <select name="message_id" id="inv-message-select" onchange="InvoicesPage.messageChosen(this.value)">

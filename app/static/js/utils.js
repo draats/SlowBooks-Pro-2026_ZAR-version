@@ -1912,7 +1912,7 @@ const ZeroTotal = {
     // invoice form names it by its pledge box), so it is not reworded
     question(kind, asSaid = false) {
         const noun = asSaid ? String(kind).toLowerCase() : ZeroTotal.noun(kind);
-        return `This ${noun} adds up to $0.00. Save it anyway?`;
+        return `This ${noun} adds up to ${formatCurrency(0)}. Save it anyway?`;
     },
     isZero(total) { return Math.round((Number(total) || 0) * 100) === 0; },
     // Before a save: null for No, else the flags to send with it: {} when
@@ -2607,11 +2607,26 @@ function jobIdFromForm(form) {
 // Selecting a foreign currency prefills the rate from /api/fx/rate
 // (Bank of Canada feed); the operator can always override.
 // ---------------------------------------------------------------------------
-const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'CHF', 'MXN', 'INR', 'CNY'];
+const CURRENCIES = ['ZAR', 'USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'CHF', 'MXN', 'INR', 'CNY'];
+const CURRENCY_LABELS = {
+    ZAR: 'ZAR (Rand)',
+    USD: 'USD (US Dollar)',
+    CAD: 'CAD (Canadian Dollar)',
+    EUR: 'EUR (Euro)',
+    GBP: 'GBP (British Pound)',
+    AUD: 'AUD (Australian Dollar)',
+    JPY: 'JPY (Japanese Yen)',
+    CHF: 'CHF (Swiss Franc)',
+    MXN: 'MXN (Mexican Peso)',
+    INR: 'INR (Indian Rupee)',
+    CNY: 'CNY (Chinese Yuan)',
+};
 
 function currencyFormGroupsHtml(selected, rate) {
-    const sel = (selected || 'USD').toUpperCase();
-    const opts = CURRENCIES.map(c => `<option ${c === sel ? 'selected' : ''}>${c}</option>`).join('');
+    const home = ((typeof App !== 'undefined' && App.settings && App.settings.home_currency) || 'ZAR').toUpperCase();
+    const sel = (selected || home).toUpperCase();
+    const codes = CURRENCIES.includes(sel) ? CURRENCIES : [sel, ...CURRENCIES];
+    const opts = codes.map(c => `<option value="${escapeHtml(c)}" ${c === sel ? 'selected' : ''}>${escapeHtml(CURRENCY_LABELS[c] || c)}</option>`).join('');
     return `<div class="form-group"><label>Currency</label>
             <select name="currency" onchange="prefillFxRate(this)">${opts}</select></div>
         <div class="form-group"><label>Exchange Rate</label>
