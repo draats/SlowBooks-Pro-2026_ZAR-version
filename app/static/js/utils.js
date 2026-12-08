@@ -315,7 +315,7 @@ function chartColor(name) {
     return value || CHART_FALLBACK[name] || name;
 }
 
-// Money the size a chart label can hold: $1.2k, $12k, $3.4M, -$850, $45.50.
+// Money the size a chart label can hold: R1.2k, R12k, R3.4M, -R850, R45.50.
 function compactMoney(v) {
     const n = Number(v) || 0;
     const a = Math.abs(n);
@@ -324,7 +324,7 @@ function compactMoney(v) {
     else if (a >= 1e3) body = (a / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k';
     else if (a >= 100 || a === Math.round(a)) body = String(Math.round(a));
     else body = a.toFixed(2);
-    return `${n < 0 ? '-' : ''}$${body}`;
+    return `${n < 0 ? '-' : ''}R${body}`;
 }
 
 // A colour as the three channels it shows over the page: a translucent one

@@ -576,9 +576,9 @@ const SettingsPage = {
                             <input name="company_address2" value="${escapeHtml(s.company_address2 || '')}"></div>
                         <div class="form-group"><label>City</label>
                             <input name="company_city" value="${escapeHtml(s.company_city || '')}"></div>
-                        <div class="form-group"><label>State</label>
+                        <div class="form-group"><label>Province</label>
                             <input name="company_state" value="${escapeHtml(s.company_state || '')}"></div>
-                        <div class="form-group"><label>ZIP</label>
+                        <div class="form-group"><label>Postal Code</label>
                             <input name="company_zip" value="${escapeHtml(s.company_zip || '')}"></div>
                         <div class="form-group"><label>Phone</label>
                             <input name="company_phone" value="${escapeHtml(s.company_phone || '')}"></div>
@@ -586,7 +586,9 @@ const SettingsPage = {
                             <input name="company_email" type="email" value="${escapeHtml(s.company_email || '')}"></div>
                         <div class="form-group"><label>Website</label>
                             <input name="company_website" value="${escapeHtml(s.company_website || '')}"></div>
-                        <div class="form-group"><label>Tax ID / EIN</label>
+                        <div class="form-group"><label>Registration No. (CIPC)</label>
+                            <input name="company_reg_number" placeholder="e.g. 2024/123456/07" value="${escapeHtml(s.company_reg_number || '')}"></div>
+                        <div class="form-group"><label>Tax Ref No. / EIN</label>
                             <input name="company_tax_id" value="${escapeHtml(s.company_tax_id || '')}"></div>
                         ${s.company_type === 'construction' ? `<div class="form-group"><label for="company-license">Contractor license #</label>
                             <input id="company-license" name="company_license" aria-describedby="company-license-help" value="${escapeHtml(s.company_license || '')}"></div>
@@ -722,6 +724,24 @@ const SettingsPage = {
                                 <option value="accrual" ${s.report_basis !== 'cash' ? 'selected' : ''}>Accrual (income when billed)</option>
                                 <option value="cash" ${s.report_basis === 'cash' ? 'selected' : ''}>Cash (income when paid)</option>
                             </select></div>
+                    </div>
+                </div>
+
+                <div class="settings-section" data-group="sales" role="group" aria-labelledby="settings-h-invoice-banking">
+                    <div class="settings-h-row"><h3 id="settings-h-invoice-banking">Banking Details (EFT on ${T('Invoices')})</h3>${hintList('Banking Details', [
+                        { id: 'invoice-banking-help', text: 'Printed in a payment details box at the bottom of your invoices, with the invoice number automatically shown as the payment reference. Leave blank to omit.' },
+                    ])}</div>
+                    <div class="form-grid">
+                        <div class="form-group"><label>Bank Name</label>
+                            <input name="invoice_bank_name" placeholder="e.g. FNB, Standard Bank, Capitec" value="${escapeHtml(s.invoice_bank_name || '')}"></div>
+                        <div class="form-group"><label>Account Holder</label>
+                            <input name="invoice_bank_account_holder" placeholder="Defaults to company name if blank" value="${escapeHtml(s.invoice_bank_account_holder || '')}"></div>
+                        <div class="form-group"><label>Account Number</label>
+                            <input name="invoice_bank_account_number" placeholder="e.g. 62123456789" value="${escapeHtml(s.invoice_bank_account_number || '')}"></div>
+                        <div class="form-group"><label>Account Type</label>
+                            <input name="invoice_bank_account_type" placeholder="e.g. Cheque / Current, Savings" value="${escapeHtml(s.invoice_bank_account_type || '')}"></div>
+                        <div class="form-group"><label>Branch Code</label>
+                            <input name="invoice_bank_branch_code" placeholder="e.g. 250655" value="${escapeHtml(s.invoice_bank_branch_code || '')}"></div>
                     </div>
                 </div>
 

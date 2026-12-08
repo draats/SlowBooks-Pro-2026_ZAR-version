@@ -3,7 +3,9 @@
 # ============================================================================
 
 import calendar
+import os
 import re
+import sys
 import unicodedata
 from contextvars import ContextVar
 from decimal import ROUND_FLOOR, Decimal
@@ -413,11 +415,60 @@ class PdfEngineMissing(RuntimeError):
 _NATIVE_LOAD_FAILURE: OSError | None = None
 
 
+def _ensure_windows_weasyprint_runtime() -> None:
+    """On Windows source installs, point WeasyPrint at a per-user GTK3 runtime
+    (e.g. %LOCALAPPDATA%\\SlowBooksPro\\gtk3\\bin) and configure fontconfig to
+    use C:\\Windows\\Fonts when not already configured."""
+    if sys.platform != "win32":
+        return
+    local_app = os.environ.get("LOCALAPPDATA")
+    candidates = []
+    if local_app:
+        candidates.append(Path(local_app) / "SlowBooksPro" / "gtk3" / "bin")
+    existing = [str(p) for p in candidates if p.is_dir()]
+    if existing:
+        current = os.environ.get("WEASYPRINT_DLL_DIRECTORIES", "")
+        parts = [p for p in current.split(";") if p]
+        for d in existing:
+            if d not in parts:
+                parts.insert(0, d)
+            if hasattr(os, "add_dll_directory"):
+                try:
+                    os.add_dll_directory(d)
+                except OSError:
+                    pass
+        os.environ["WEASYPRINT_DLL_DIRECTORIES"] = ";".join(parts)
+
+    if not os.environ.get("FONTCONFIG_FILE") and local_app:
+        try:
+            conf_dir = Path(local_app) / "SlowBooksPro"
+            conf_dir.mkdir(parents=True, exist_ok=True)
+            win_fonts = os.path.join(
+                os.environ.get("WINDIR", r"C:\Windows"), "Fonts"
+            ).replace("\\", "/")
+            cache_dir = str(conf_dir / "fc-cache").replace("\\", "/")
+            conf_path = conf_dir / "fonts.conf"
+            if not conf_path.exists():
+                conf_path.write_text(
+                    '<?xml version="1.0"?>\n'
+                    '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n'
+                    "<fontconfig>\n"
+                    f"  <dir>{win_fonts}</dir>\n"
+                    f"  <cachedir>{cache_dir}</cachedir>\n"
+                    "</fontconfig>\n",
+                    encoding="utf-8",
+                )
+            os.environ["FONTCONFIG_FILE"] = str(conf_path)
+        except OSError:
+            pass
+
+
 def _weasyprint():
     """(HTML, URLFetcher) — imported on first use, not at import time."""
     global _NATIVE_LOAD_FAILURE
     if _NATIVE_LOAD_FAILURE is not None:
         raise PdfEngineMissing(WEASYPRINT_MISSING) from _NATIVE_LOAD_FAILURE
+    _ensure_windows_weasyprint_runtime()
     try:
         from weasyprint import HTML, URLFetcher
     except OSError as exc:
@@ -585,7 +636,7 @@ def _format_date(value):
     if not value:
         return ""
     if hasattr(value, "strftime"):
-        return value.strftime("%b %d, %Y")
+        return value.strftime("%d %b %Y")
     return str(value)
 
 

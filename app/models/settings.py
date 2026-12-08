@@ -76,6 +76,7 @@ DEFAULT_SETTINGS = {
     "company_phone": "",
     "company_email": "",
     "company_website": "",
+    "company_reg_number": "",
     "company_tax_id": "",
     # Construction mode: the contractor's license number, printed in the
     # estimate PDF's header, and the default terms / inclusions / exclusions
@@ -114,6 +115,12 @@ DEFAULT_SETTINGS = {
     "estimate_next_number": "1001",
     "invoice_notes": "Thank you for your business.",
     "invoice_footer": "",
+    # South African EFT banking details printed on invoices
+    "invoice_bank_name": "",
+    "invoice_bank_account_holder": "",
+    "invoice_bank_account_number": "",
+    "invoice_bank_account_type": "",
+    "invoice_bank_branch_code": "",
     # Giving statements (#415, nonprofit mode): the ministry's own footer on
     # the year-end statement (its address, website, EIN, a verse) replaces the
     # old product footer. Plain text with line breaks, escaped on the page;
