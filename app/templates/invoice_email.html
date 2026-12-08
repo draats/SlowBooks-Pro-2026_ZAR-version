@@ -27,7 +27,7 @@ td { padding: 8px; border-bottom: 1px solid #eee; }
     </table>
 
     {% set cur = (inv.currency or '')|upper %}
-    <p class="amount">Amount Due: {% if cur and cur != (company.get('home_currency') or 'USD')|upper %}{{ cur }} {% else %}${% endif %}{{ "%.2f"|format(inv.balance_due|float) }}</p>
+    <p class="amount">Amount Due: {% if cur and cur != (company.get('home_currency') or 'ZAR')|upper %}{{ cur }} {% else %}R{% endif %}{{ "%.2f"|format(inv.balance_due|float) }}</p>
 
     {% if pay_url %}
     <p style="margin: 20px 0; text-align: center;">

@@ -153,7 +153,7 @@ DEFAULT_SETTINGS = {
     # Off by default; an administrator's, offered only once a logo is set.
     "company_logo_in_app": "false",
     # Report PDF paper size: letter | a4
-    "pdf_paper_size": "letter",
+    "pdf_paper_size": "a4",
     # Pre-printed check stock (#440, from discussion #354). "plain" prints
     # the full voucher — labels, lines, borders and the two stubs — as it
     # always has. "preprinted" prints only the values (payee, amount, amount
@@ -213,7 +213,7 @@ DEFAULT_SETTINGS = {
     "chart_setup_source": "",
     "chart_setup_ready_at": "",
     # Multi-currency: ISO code the general ledger is kept in
-    "home_currency": "USD",
+    "home_currency": "ZAR",
     # Stripe Online Payments
     "stripe_enabled": "false",
     "stripe_publishable_key": "",

@@ -142,12 +142,13 @@ const SalesLines = {
     // foreign document carries its ISO code ("EUR 850.00"), so a euro
     // invoice never reads as $850.00 (W-M2). Matches the PDF's filter.
     money(amount, currency, places = 2) {
-        const home = ((typeof App !== 'undefined' && App.settings && App.settings.home_currency) || 'USD').toUpperCase();
+        const home = ((typeof App !== 'undefined' && App.settings && App.settings.home_currency) || 'ZAR').toUpperCase();
         const code = String(currency || '').trim().toUpperCase();
         const n = Number(amount) || 0;
         if (!code || code === home) {
             if (places === 2) return formatCurrency(amount);
-            return new Intl.NumberFormat('en-US', { style: 'currency', currency: home, minimumFractionDigits: 2, maximumFractionDigits: places }).format(n);
+            const digits = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: places });
+            return `${n < 0 ? '-' : ''}R${digits}`;
         }
         const digits = n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: places });
         return `${code} ${digits}`;

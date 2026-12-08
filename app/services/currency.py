@@ -29,7 +29,7 @@ FX_ACCOUNT_NAME = "Exchange Gain/Loss"
 
 
 def home_currency(db: Session) -> str:
-    return (get_all_settings(db).get("home_currency") or "USD").upper()
+    return (get_all_settings(db).get("home_currency") or "ZAR").upper()
 
 
 def resolve_rate(

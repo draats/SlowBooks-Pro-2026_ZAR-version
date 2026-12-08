@@ -23,7 +23,7 @@ RETAIN = "Please retain this acknowledgment for your tax records."
 
 def _money(v) -> str:
     v = _q(Decimal(str(v or 0)))
-    return f"${v:,.2f}"
+    return f"R{v:,.2f}"
 
 
 def irs_statement(

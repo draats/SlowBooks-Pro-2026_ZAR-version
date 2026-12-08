@@ -542,7 +542,7 @@ def money_text(value) -> str:
         amount = Decimal(str(value if value is not None else 0))
     except (InvalidOperation, ValueError):
         return str(value)
-    return f"{'-' if amount < 0 else ''}${abs(amount):,.2f}"
+    return f"{'-' if amount < 0 else ''}R{abs(amount):,.2f}"
 
 
 def rate_text(value) -> str:
@@ -557,7 +557,7 @@ def rate_text(value) -> str:
         return str(value)
     amount = amount.quantize(Decimal("0.0001"))
     places = max(2, -amount.normalize().as_tuple().exponent)
-    return f"{'-' if amount < 0 else ''}${abs(amount):,.{min(places, 4)}f}"
+    return f"{'-' if amount < 0 else ''}R{abs(amount):,.{min(places, 4)}f}"
 
 
 def _utc(stamp) -> datetime | None:

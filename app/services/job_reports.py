@@ -464,7 +464,7 @@ _NEARLY_BILLED = Decimal("0.90")
 
 
 def _money_text(value: Decimal) -> str:
-    return f"${_q(value):,.2f}"
+    return f"R{_q(value):,.2f}"
 
 
 def _open_commitments(db: Session, job: Job) -> int:

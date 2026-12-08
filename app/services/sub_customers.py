@@ -35,7 +35,7 @@ from app.models.payments import Payment, PaymentAllocation
 
 
 def _money(amount) -> str:
-    return f"${Decimal(str(amount or 0)):,.2f}"
+    return f"R{Decimal(str(amount or 0)):,.2f}"
 
 
 def billed_with_parent(db: Session) -> dict[int, int]:

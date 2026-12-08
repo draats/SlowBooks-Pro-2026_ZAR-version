@@ -816,9 +816,9 @@ def statement_activity(db: Session, customer: Customer, as_of_date: date) -> dic
         if inv.due_date:
             parts.append(f"Due {inv.due_date.strftime('%b %d, %Y')}")
         if held:
-            parts.append(f"${held:,.2f} retainage held")
+            parts.append(f"R{held:,.2f} retainage held")
         if released:
-            parts.append(f"${released:,.2f} retainage released")
+            parts.append(f"R{released:,.2f} retainage released")
         invoiced += amount
         events.append(
             (
@@ -864,7 +864,7 @@ def statement_activity(db: Session, customer: Customer, as_of_date: date) -> dic
         if paid:
             parts.append(f"applied to {paid}")
         if left > 0:
-            left_text = f"{code} {left:,.2f}" if code else f"${left:,.2f}"
+            left_text = f"{code} {left:,.2f}" if code else f"R{left:,.2f}"
             parts.append(
                 words.text(f"{left_text} not applied to an invoice yet")
                 if paid

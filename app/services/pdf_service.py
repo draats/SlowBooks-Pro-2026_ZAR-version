@@ -514,7 +514,7 @@ def _money(body: str, negative: bool, code=None) -> str:
     before the dollar sign (a discount line printed "$-10.00"), or with an
     ISO `code` "EUR -10.00". An amount that rounds to nothing has no sign."""
     sign = "-" if negative and body.strip("0.,") else ""
-    return f"{code} {sign}{body}" if code else f"{sign}${body}"
+    return f"{code} {sign}{body}" if code else f"{sign}R{body}"
 
 
 def _format_currency(value, code=None):
@@ -577,7 +577,7 @@ def document_currency_code(doc, company_settings: dict) -> str:
     """The ISO code to print on a document's amounts: its own currency when
     that is not the home currency, else "" (plain dollars)."""
     code = (getattr(doc, "currency", None) or "").strip().upper()
-    home = ((company_settings or {}).get("home_currency") or "USD").strip().upper()
+    home = ((company_settings or {}).get("home_currency") or "ZAR").strip().upper()
     return code if code and code != home else ""
 
 
@@ -1871,11 +1871,11 @@ def check_amount_figures(value, no_dollar_sign=False, asterisk_fill=False) -> st
     amount in words, the stubs and the vouchers print as they always have."""
     text = _format_currency(value)
     if no_dollar_sign:
-        text = text.replace("$", "", 1)
+        text = text.replace("R", "", 1) if "R" in text else text.replace("$", "", 1)
     if asterisk_fill:
-        # after the minus sign and the dollar sign, whichever print
+        # after the minus sign and the currency symbol, whichever print
         at = 1 if text.startswith("-") else 0
-        if text.startswith("$", at):
+        if text.startswith(("R", "$"), at):
             at += 1
         text = text[:at] + "**" + text[at:]
     return text

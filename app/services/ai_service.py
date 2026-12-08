@@ -461,15 +461,15 @@ def build_insights_prompt(dashboard: Dict[str, Any], company_name: str = "") -> 
         first = cash_forecast[0]
         last = cash_forecast[-1]
         forecast_summary = (
-            f"90-day forecast: starting at ${first.get('net', 0):,.0f} net "
-            f"(collections ${first.get('collections', 0):,.0f} − "
-            f"payments ${first.get('payments', 0):,.0f}), "
-            f"ending at ${last.get('net', 0):,.0f} net."
+            f"90-day forecast: starting at R{first.get('net', 0):,.0f} net "
+            f"(collections R{first.get('collections', 0):,.0f} − "
+            f"payments R{first.get('payments', 0):,.0f}), "
+            f"ending at R{last.get('net', 0):,.0f} net."
         )
 
     # Revenue trend line
     trend_lines = [
-        f"  {month}: ${float(val or 0):,.0f}"
+        f"  {month}: R{float(val or 0):,.0f}"
         for month, val in list(revenue_trend.items())[-6:]  # last 6 months
     ]
 
@@ -487,9 +487,9 @@ def build_insights_prompt(dashboard: Dict[str, Any], company_name: str = "") -> 
         f"Financial snapshot for {company} — {period_label}",
         "",
         "=== KEY METRICS (the ledger, as the Profit & Loss counts them) ===",
-        f"Revenue:     ${total_revenue:,.0f}",
-        f"Expenses:    ${total_expenses:,.0f}",
-        f"Net income:  ${net_income:,.0f}",
+        f"Revenue:     R{total_revenue:,.0f}",
+        f"Expenses:    R{total_expenses:,.0f}",
+        f"Net income:  R{net_income:,.0f}",
         margin_line,
         (
             f"DSO:         {float(dso):.1f} days"
@@ -499,12 +499,12 @@ def build_insights_prompt(dashboard: Dict[str, Any], company_name: str = "") -> 
         "",
         "=== TOP REVENUE CUSTOMERS (invoices and sales receipts paid in full) ===",
     ]
-    lines += [f"  {name}: ${float(amt or 0):,.0f}" for name, amt in top_customers] or [
+    lines += [f"  {name}: R{float(amt or 0):,.0f}" for name, amt in top_customers] or [
         "  (none)"
     ]
 
     lines += ["", "=== TOP EXPENSE CATEGORIES (the ledger, by account) ==="]
-    lines += [f"  {cat}: ${float(amt or 0):,.0f}" for cat, amt in top_expenses] or [
+    lines += [f"  {cat}: R{float(amt or 0):,.0f}" for cat, amt in top_expenses] or [
         "  (none)"
     ]
 
@@ -512,12 +512,12 @@ def build_insights_prompt(dashboard: Dict[str, Any], company_name: str = "") -> 
     lines += trend_lines or ["  (no data)"]
 
     lines += ["", "=== ACCOUNTS RECEIVABLE (worst outstanding balances) ==="]
-    lines += [f"  {name}: ${amt:,.0f} open" for name, amt in worst_ar] or [
+    lines += [f"  {name}: R{amt:,.0f} open" for name, amt in worst_ar] or [
         "  (nothing outstanding)"
     ]
 
     lines += ["", "=== ACCOUNTS PAYABLE (worst outstanding balances) ==="]
-    lines += [f"  {name}: ${amt:,.0f} open" for name, amt in worst_ap] or [
+    lines += [f"  {name}: R{amt:,.0f} open" for name, amt in worst_ap] or [
         "  (nothing outstanding)"
     ]
 

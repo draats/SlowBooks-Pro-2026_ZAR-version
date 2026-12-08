@@ -113,7 +113,7 @@ def _d(v) -> Decimal:
 
 def _money(amount) -> str:
     amount = _q(_d(amount))
-    return f"-${-amount:,.2f}" if amount < 0 else f"${amount:,.2f}"
+    return f"-R{-amount:,.2f}" if amount < 0 else f"R{amount:,.2f}"
 
 
 # What a document behind a difference is called, in words (#928): the one

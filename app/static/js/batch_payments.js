@@ -11,7 +11,7 @@ const BatchPaymentsPage = {
         // A batch payment is in the home currency, so it pays home-currency
         // invoices only (the server refuses a EUR one); those are left out
         // here, so Select All never picks one.
-        const home = ((typeof App !== 'undefined' && App.settings && App.settings.home_currency) || 'USD').toUpperCase();
+        const home = ((typeof App !== 'undefined' && App.settings && App.settings.home_currency) || 'ZAR').toUpperCase();
         const isHome = i => !i.currency || String(i.currency).toUpperCase() === home;
         const open = invoices.filter(i => i.balance_due > 0 && i.status !== 'void');
         const openInv = open.filter(isHome);

@@ -559,7 +559,7 @@ def _smtp_ready(settings: dict) -> bool:
 def _money(amount, invoice, home: str) -> str:
     code = (invoice.currency or "").strip().upper()
     text = f"{float(amount or 0):,.2f}"
-    return f"{code} {text}" if code and code != home else f"${text}"
+    return f"{code} {text}" if code and code != home else f"R{text}"
 
 
 def due_status(days: int) -> str:

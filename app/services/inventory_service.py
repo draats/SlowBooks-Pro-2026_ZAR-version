@@ -1353,4 +1353,4 @@ def ledger_difference_note(ledger: Optional[Decimal], valuation) -> Optional[str
 
 
 def _money(amount: Decimal) -> str:
-    return f"-${-amount:,.2f}" if amount < 0 else f"${amount:,.2f}"
+    return f"-R{-amount:,.2f}" if amount < 0 else f"R{amount:,.2f}"

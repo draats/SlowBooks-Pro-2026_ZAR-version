@@ -188,7 +188,7 @@ def not_checked():
 
 def _money(value: Decimal) -> str:
     """$1,234.56, and -$100.00 for a negative amount."""
-    return f"-${-value:,.2f}" if value < 0 else f"${value:,.2f}"
+    return f"-R{-value:,.2f}" if value < 0 else f"R{value:,.2f}"
 
 
 def refuse_misuse(

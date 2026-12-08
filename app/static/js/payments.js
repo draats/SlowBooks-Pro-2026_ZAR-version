@@ -237,7 +237,7 @@ const PaymentsPage = {
         // deposit or retainer account is weighed against them on Save
         // (#1237). A foreign payment's home amount is the server's to say
         // (null): the form leaves that question to the server's answer.
-        const homeCur = String((typeof App !== 'undefined' && App.settings && App.settings.home_currency) || 'USD').toUpperCase();
+        const homeCur = String((typeof App !== 'undefined' && App.settings && App.settings.home_currency) || 'ZAR').toUpperCase();
         const foreignPay = !!p.currency && String(p.currency).toUpperCase() !== homeCur;
         PaymentsPage._giveBackDeposit = {
             id: String(p.deposit_to_account_id || ''),

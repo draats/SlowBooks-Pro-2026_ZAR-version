@@ -2274,7 +2274,7 @@ def job_profitability_report(
 def _money(value) -> str:
     amount = Decimal(str(value or 0))
     sign = "-" if amount < 0 else ""
-    return f"{sign}${abs(amount):,.2f}"
+    return f"{sign}R{abs(amount):,.2f}"
 
 
 def _period_words(data: dict) -> str:

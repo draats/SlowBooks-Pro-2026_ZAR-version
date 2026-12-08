@@ -8,11 +8,13 @@ function $$(sel, parent = document) { return [...parent.querySelectorAll(sel)]; 
 
 // One formatter each, made once: a new Intl formatter per call cost a list
 // of thousands of rows seconds to draw (#663).
-const _CURRENCY = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-const _SHORT_DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const _CURRENCY_NUM = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const _SHORT_DATE = new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function formatCurrency(amount) {
-    return _CURRENCY.format(amount || 0);
+    const n = Number(amount) || 0;
+    const neg = n < 0 && Math.abs(n) >= 0.005;
+    return `${neg ? '-' : ''}R${_CURRENCY_NUM.format(Math.abs(n))}`;
 }
 
 // A file's size for a person: "18 bytes", "4.2 KB", "1.3 MB". Everything
