@@ -99,6 +99,7 @@ class Invoice(Base):
     tax_rate = Column(DocumentTaxRate, default=0)  # a fraction: 8.875% is 0.08875
     tax_amount = Column(Numeric(15, 2), default=0)
     total = Column(Numeric(15, 2), default=0)
+    vat_inclusive = Column(Boolean, nullable=False, default=False, server_default=false())
     amount_paid = Column(Numeric(15, 2), default=0)
     balance_due = Column(Numeric(15, 2), default=0)
 
@@ -279,6 +280,7 @@ class InvoiceLine(Base):
     # owned-device repair is labor with no tax; the part on the same invoice
     # is taxed.
     is_taxable = Column(Boolean, nullable=False, default=True)
+    vat_code = Column(String(20), nullable=True)
     line_order = Column(Integer, default=0)
 
     invoice = relationship("Invoice", back_populates="lines")

@@ -3311,3 +3311,78 @@ function activityPanelHtml(type, id) { return ActivityPanel.html(type, id); }
 
 window.ActivityPanel = ActivityPanel;
 window.activityPanelHtml = activityPanelHtml;
+
+// South African SARS VAT helpers (opt-in: only shown when vat_registered === 'true').
+const VatUI = {
+    isRegistered(settings) {
+        const s = settings || (typeof App !== 'undefined' && App.settings) || {};
+        return s.vat_registered === 'true';
+    },
+    standardRatePct(settings) {
+        const s = settings || (typeof App !== 'undefined' && App.settings) || {};
+        const n = parseFloat(s.vat_standard_rate || '15');
+        return Number.isFinite(n) ? n : 15;
+    },
+    codeOptionsHtml(selected) {
+        const cur = selected || 'standard';
+        const opts = [
+            ['standard', 'Std 15%'],
+            ['zero_rated', 'Zero 0%'],
+            ['exempt', 'Exempt'],
+            ['out_of_scope', 'No VAT'],
+        ];
+        return opts.map(([v, lbl]) =>
+            `<option value="${v}"${cur === v ? ' selected' : ''}>${lbl}</option>`
+        ).join('');
+    },
+    inclusiveGroupHtml(checked, onChangeExpr, settings) {
+        if (!VatUI.isRegistered(settings)) return '';
+        return `<div class="form-group"><label>Amounts are</label>
+            <select name="vat_inclusive" onchange="${onChangeExpr}">
+                <option value="false"${checked ? '' : ' selected'}>Exclusive of VAT</option>
+                <option value="true"${checked ? ' selected' : ''}>Inclusive of VAT</option>
+            </select></div>`;
+    },
+    isInclusive(form) {
+        const el = form && form.querySelector('[name="vat_inclusive"]');
+        return !!(el && el.value === 'true');
+    },
+    // Mirrors vat_service.compute_vat_line_totals for live form totals.
+    computeSalesTotals(tbody, ratePercent, vatInclusive, currency) {
+        const rateFrac = (parseFloat(ratePercent) || 0) / 100;
+        let subtotal = 0;
+        let taxable = 0;
+        let vatTotal = 0;
+        const rows = tbody ? [...tbody.querySelectorAll('tr')] : [];
+        for (const row of rows) {
+            const qty = parseFloat(row.querySelector('.line-qty')?.value) || 0;
+            const rate = parseFloat(row.querySelector('.line-rate')?.value) || 0;
+            const raw = SalesLines.cents(qty * rate);
+            const amtCell = row.querySelector('.line-amount');
+            if (amtCell) amtCell.textContent = SalesLines.money(raw, currency);
+            const codeSel = row.querySelector('.line-vat-code');
+            const taxChk = row.querySelector('.line-taxable');
+            const isStd = codeSel ? (codeSel.value === 'standard') : (taxChk ? taxChk.checked : true);
+            if (vatInclusive && rateFrac > 0) {
+                if (isStd) {
+                    const net = SalesLines.cents(raw / (1 + rateFrac));
+                    const vat = SalesLines.cents(raw - net);
+                    subtotal += net;
+                    vatTotal += vat;
+                } else {
+                    subtotal += raw;
+                }
+            } else {
+                subtotal += raw;
+                if (isStd) taxable += raw;
+            }
+        }
+        subtotal = SalesLines.cents(subtotal);
+        const tax = vatInclusive && rateFrac > 0
+            ? SalesLines.cents(vatTotal)
+            : SalesLines.cents(taxable * rateFrac);
+        const total = SalesLines.cents(subtotal + tax);
+        return { subtotal, tax, total };
+    },
+};
+window.VatUI = VatUI;

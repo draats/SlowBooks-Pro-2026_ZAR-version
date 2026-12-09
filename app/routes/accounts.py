@@ -970,3 +970,63 @@ def delete_account(account_id: int, db: Session = Depends(get_db)):
             ),
         )
     return {"message": "Account deleted"}
+
+
+@router.post("/apply-sa-preset")
+def apply_sa_chart_preset(db: Session = Depends(get_db)):
+    """Apply the South African (Companies Act / IFRS for SMEs) Chart of Accounts
+    preset idempotently: renames default US control/seeded accounts (keeping all
+    control numbers intact) and creates missing SA statutory accounts."""
+    from decimal import Decimal
+    from app.models.accounts import AccountType
+    from app.seed.chart_of_accounts import SA_ACCOUNT_RENAMES, SA_EXTRA_ACCOUNTS
+
+    renamed: list[str] = []
+    created: list[str] = []
+    skipped: list[str] = []
+
+    for number, (us_name, sa_name) in SA_ACCOUNT_RENAMES.items():
+        acct = db.query(Account).filter(Account.account_number == number).first()
+        if acct is None:
+            continue
+        if acct.name == us_name:
+            # Avoid name collision if user already created an account with sa_name
+            clash = db.query(Account).filter(Account.name == sa_name).first()
+            if clash is None:
+                acct.name = sa_name
+                renamed.append(f"{number} {us_name} → {sa_name}")
+            else:
+                skipped.append(f"{number} ({sa_name} already exists)")
+        else:
+            skipped.append(f"{number} (kept '{acct.name}')")
+
+    for spec in SA_EXTRA_ACCOUNTS:
+        num = spec["account_number"]
+        name = spec["name"]
+        existing = (
+            db.query(Account)
+            .filter((Account.account_number == num) | (Account.name == name))
+            .first()
+        )
+        if existing is not None:
+            skipped.append(f"{num} {name} (already exists)")
+            continue
+        db.add(
+            Account(
+                account_number=num,
+                name=name,
+                account_type=AccountType(spec["account_type"]),
+                detail_type=spec.get("detail_type"),
+                is_system=False,
+                balance=Decimal("0"),
+            )
+        )
+        created.append(f"{num} {name}")
+
+    db.commit()
+    return {
+        "renamed": renamed,
+        "created": created,
+        "skipped": skipped,
+        "summary": f"Renamed {len(renamed)} account(s) and added {len(created)} South African statutory account(s).",
+    }

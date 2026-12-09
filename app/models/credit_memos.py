@@ -48,6 +48,8 @@ class CreditMemo(Base):
     tax_rate = Column(DocumentTaxRate, default=0)  # a fraction: 8.875% is 0.08875
     tax_amount = Column(Numeric(15, 2), default=0)
     total = Column(Numeric(15, 2), default=0)
+    vat_inclusive = Column(Boolean, nullable=False, default=False, server_default=false())
+    reason = Column(String(255), nullable=True)
     amount_applied = Column(Numeric(15, 2), default=0)
     balance_remaining = Column(Numeric(15, 2), default=0)
 
@@ -118,6 +120,7 @@ class CreditMemoLine(Base):
     # the item's either way.
     cost_code_id = Column(Integer, ForeignKey("cost_codes.id"), nullable=True)
     cost_type = Column(String(20), nullable=True)
+    vat_code = Column(String(20), nullable=True)
     line_order = Column(Integer, default=0)
 
     credit_memo = relationship("CreditMemo", back_populates="lines")

@@ -1634,6 +1634,7 @@ const App = {
                     <input type="search" id="accounts-filter" aria-label="Filter accounts" placeholder="Filter by number or name" value="${escapeHtml(App._accountsFilter)}" style="width:200px;" oninput="App.filterAccounts(this.value)">
                     <span id="accounts-filter-note" role="status" style="font-size:11px; color:var(--gray-500);"></span>
                     ${inactiveCount ? `<button class="btn btn-sm btn-secondary" onclick="App.toggleInactiveAccounts()">${App._showInactiveAccounts ? 'Hide' : 'Show'} ${inactiveCount} inactive</button> ` : ''}
+                    <button class="btn btn-secondary" data-write onclick="App.applySaChartPreset()">Apply SA IFRS Preset</button>
                     <button class="btn btn-secondary" data-write onclick="App.showChartImport()">Import…</button>
                     <button class="btn btn-secondary" data-write onclick="App.showSeededCleanup()">Remove unused seeded accounts…</button>
                     <button class="btn btn-primary" onclick="App.showAccountForm()">New Account</button>
@@ -1898,6 +1899,17 @@ const App = {
     // Import a chart of accounts from a file (#139 / #161). Dry run first:
     // the server answers with the plan and writes nothing; the second post,
     // with the same file and the same options, applies exactly that plan.
+    async applySaChartPreset() {
+        if (!confirm('Apply the South African Chart of Accounts preset (Companies Act / IFRS for SMEs)?\n\nThis will rename default US account names (e.g. Checking → Bank / Current Account, Accounts Receivable → Trade Receivables, Sales Tax Payable → VAT Control / Output VAT) and add SA statutory accounts (Input VAT, Provisional Tax, Income Tax Payable, Director\'s Loan, CIPC Fees). Existing balances and postings are untouched.')) return;
+        try {
+            const res = await API.post('/accounts/apply-sa-preset', {});
+            toast(res.summary || 'South African Chart of Accounts preset applied');
+            App.renderAccounts();
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    },
+
     showChartImport() {
         openModal('Import Chart of Accounts', `
             <form onsubmit="App.previewChartImport(event)">
@@ -2436,8 +2448,8 @@ const App = {
                 ${PendingFiles.stripHtml()}
                 <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
                     <div>
-                        <div id="qe-tax-summary" style="font-size:11px; color:var(--text-muted);">Subtotal: <span id="qe-subtotal">$0.00</span> · Tax: <span id="qe-tax">$0.00</span></div>
-                        <div id="qe-total" style="font-size:16px; font-weight:700; color:var(--qb-navy);">Total: $0.00</div>
+                        <div id="qe-tax-summary" style="font-size:11px; color:var(--text-muted);">Subtotal: <span id="qe-subtotal">${formatCurrency(0)}</span> · Tax: <span id="qe-tax">${formatCurrency(0)}</span></div>
+                        <div id="qe-total" style="font-size:16px; font-weight:700; color:var(--qb-navy);">Total: ${formatCurrency(0)}</div>
                     </div>
                     <div class="form-actions" style="margin:0;">
                         <button type="submit" class="btn btn-primary" data-write>Save & Next (Ctrl+Enter)</button>
@@ -2555,7 +2567,7 @@ const App = {
                 ${App.qeLineClasses() ? Nonprofit.classCellNoHeaderHtml('line-class', App._qeClassId) : ''}
                 <td><input class="line-qty" type="number" step="0.01" value="1" oninput="App.qeRecalc()"></td>
                 <td><input class="line-rate money" type="number" step="0.01" value="0" oninput="App.qeRecalc()"></td>
-                <td class="col-amount line-amount">$0.00</td>
+                <td class="col-amount line-amount">${formatCurrency(0)}</td>
                 <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" aria-label="Sales tax applies to this line" ${taxed} onchange="App.qeRecalc()"></td>
                 <td class="col-amount line-tax">${taxText}</td>
             </tr>`;
@@ -2772,11 +2784,25 @@ const App = {
     // page, or a whole section ("section:Payroll & HR"), as the setting
     // lists them. Hidden pages still open by address; a section whose
     // links are all hidden goes with them. Run at start and after a save.
+    // US-only sidebar pages hidden when Region / Statutory Mode is South Africa (ZA).
+    _US_ONLY_PAGES: new Set([
+        'payroll',
+        'hr-onboarding',
+        'hr-time-entries',
+        'hr-pto',
+        'hr-benefits',
+        'hr-deductions',
+        'hr-tax-forms',
+        'reseller-permits',
+        'tax',
+    ]),
+
     applyHiddenMenu(s) {
         let hidden = [];
         try { hidden = JSON.parse((s && s.hidden_menu) || '[]'); } catch (e) { hidden = []; }
         if (!Array.isArray(hidden)) hidden = [];
         const set = new Set(hidden.map(String));
+        const isZA = ((s && s.country_code) || 'ZA') === 'ZA';
         let sectionHidden = false;
         $$('#sidebar li').forEach(li => {
             if (li.classList.contains('nav-section')) {
@@ -2787,6 +2813,7 @@ const App = {
             const link = li.querySelector('.nav-link[data-page]');
             if (!link) return;
             li.dataset.hiddenByMenu = (sectionHidden || set.has(link.dataset.page)) ? '1' : '';
+            li.dataset.hiddenRegion = (isZA && App._US_ONLY_PAGES.has(link.dataset.page)) ? '1' : '';
         });
         App.syncSidebarHidden();
     },
@@ -2804,7 +2831,7 @@ const App = {
         items.forEach(li => {
             if (li.classList.contains('nav-section') || !li.querySelector('.nav-link[data-page]')) return;
             const d = li.dataset;
-            li.hidden = !!(d.hiddenByMenu || d.hiddenKind || d.hiddenRole);
+            li.hidden = !!(d.hiddenByMenu || d.hiddenKind || d.hiddenRole || d.hiddenRegion);
         });
         items.forEach((li, i) => {
             if (!li.classList.contains('nav-section')) return;

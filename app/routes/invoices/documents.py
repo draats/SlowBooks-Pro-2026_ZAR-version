@@ -42,12 +42,17 @@ def invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
     company = get_settings(db)
     pdf_bytes = generate_invoice_pdf(inv, company)
     doc_kind = invoice_doc_kind(inv, terms_for(company))
+    file_prefix = (
+        "Tax_Invoice"
+        if doc_kind == "Invoice" and company.get("vat_registered") == "true"
+        else doc_kind
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
             "Content-Disposition": content_disposition(
-                f"{doc_kind}_{inv.invoice_number}.pdf"
+                f"{file_prefix}_{inv.invoice_number}.pdf"
             )
         },
     )

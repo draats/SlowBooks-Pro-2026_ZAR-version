@@ -288,8 +288,8 @@ def create_bill_payment(
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"${_q(Decimal(str(alloc_data.amount))):,.2f} is more than "
-                    f"the ${Decimal(str(bill.balance_due)):,.2f} still due on "
+                    f"R{_q(Decimal(str(alloc_data.amount))):,.2f} is more than "
+                    f"the R{Decimal(str(bill.balance_due)):,.2f} still due on "
                     + (
                         f"bill {bill.bill_number}."
                         if bill.bill_number
@@ -303,8 +303,8 @@ def create_bill_payment(
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"${paying:,.2f} paid and a ${discount:,.2f} discount is "
-                    f"more than the ${Decimal(str(bill.balance_due)):,.2f} still "
+                    f"R{paying:,.2f} paid and a R{discount:,.2f} discount is "
+                    f"more than the R{Decimal(str(bill.balance_due)):,.2f} still "
                     f"due on bill {bill.bill_number}."
                 ),
             )
@@ -530,8 +530,8 @@ def add_discount(
         raise HTTPException(
             status_code=400,
             detail=(
-                f"A ${discount:,.2f} discount is more than the "
-                f"${Decimal(str(bill.balance_due)):,.2f} still due on bill {number}."
+                f"A R{discount:,.2f} discount is more than the "
+                f"R{Decimal(str(bill.balance_due)):,.2f} still due on bill {number}."
             ),
         )
     early_pay_discounts.refuse_foreign(

@@ -5,14 +5,16 @@
     {% set nonprofit = kind in ('DonationReceipt', 'Pledge') %}
     {# A foreign-currency document prints its ISO code on every amount ("EUR 850.00"). #}
     {% set cur = document_currency_code(inv, company) %}
+    {% set vat_reg = (company.vat_registered == 'true') %}
+    {% set is_tax_invoice = vat_reg and (kind == 'Invoice') %}
     {% set has_banking = (not inv.is_sales_receipt) and (kind != 'DonationReceipt') and (inv.status != 'void') and (company.invoice_bank_name or company.invoice_bank_account_number or company.invoice_bank_branch_code) %}
     {# The printed face is literal — the screen vocabulary (Invoice -> Pledge) must not leak onto a program-fee invoice. #}
-    <title>{% if kind == 'DonationReceipt' %}Donation Receipt{% elif kind == 'Pledge' %}Pledge{% elif kind == 'SalesReceipt' %}Sales Receipt{% else %}Invoice{% endif %}</title>
+    <title>{% if kind == 'DonationReceipt' %}Donation Receipt{% elif kind == 'Pledge' %}Pledge{% elif kind == 'SalesReceipt' %}Sales Receipt{% elif is_tax_invoice %}Tax Invoice{% else %}Invoice{% endif %}</title>
 <style>
 {% include '_print_text.html' %}
     @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.55in 0.7in 0.6in 0.7in; }
     /* every page after the first names its document and page, in the top margin (#1035) */
-    @page { @top-center { content: {{ (('Donation receipt' if kind == 'DonationReceipt' else 'Pledge' if kind == 'Pledge' else 'Sales receipt' if kind == 'SalesReceipt' else 'Invoice') ~ ' ' ~ (inv.invoice_number or ''))|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; overflow-wrap: anywhere; } }
+    @page { @top-center { content: {{ (('Donation receipt' if kind == 'DonationReceipt' else 'Pledge' if kind == 'Pledge' else 'Sales receipt' if kind == 'SalesReceipt' else 'Tax Invoice' if is_tax_invoice else 'Invoice') ~ ' ' ~ (inv.invoice_number or ''))|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; overflow-wrap: anywhere; } }
     @page :first { @top-center { content: none; } }
 
     * { box-sizing: border-box; }
@@ -414,14 +416,18 @@
                     {% if company.company_phone %}{{ company.company_phone }}{% if company.company_email %} &middot; {{ company.company_email }}{% endif %}<br>{% elif company.company_email %}{{ company.company_email }}<br>{% endif %}
                     {% if company.company_website %}{{ company.company_website }}{% endif %}
                 </div>
-                {% if company.company_reg_number %}
-                <div class="company-reg">Reg. No: {{ company.company_reg_number }}</div>
+                {% if company.company_reg_number or (vat_reg and company.company_vat_number) %}
+                <div class="company-reg">
+                    {% if company.company_reg_number %}Reg. No: {{ company.company_reg_number }}{% endif %}
+                    {% if company.company_reg_number and vat_reg and company.company_vat_number %} &middot; {% endif %}
+                    {% if vat_reg and company.company_vat_number %}VAT Reg. No: {{ company.company_vat_number }}{% endif %}
+                </div>
                 {% endif %}
             </div>
         </div>
         <div class="invoice-title">
             <div class="title-row">
-                <h1>{% if kind == 'DonationReceipt' %}DONATION RECEIPT{% elif kind == 'Pledge' %}PLEDGE{% elif kind == 'SalesReceipt' %}SALES RECEIPT{% else %}INVOICE{% endif %}</h1>
+                <h1>{% if kind == 'DonationReceipt' %}DONATION RECEIPT{% elif kind == 'Pledge' %}PLEDGE{% elif kind == 'SalesReceipt' %}SALES RECEIPT{% elif is_tax_invoice %}TAX INVOICE{% else %}INVOICE{% endif %}</h1>
                 {% if inv.status == 'void' %}
                 <span class="status-pill status-pill--void">VOID</span>
                 {% elif inv.status == 'paid' and not inv.is_sales_receipt %}
@@ -470,7 +476,9 @@
                    from invoice_pdf_context: the billed customer's, the parent's when
                    the invoice was billed to the parent, #638), a customer abroad theirs. #}
                 {% if inv.bill_address1 or bill_city %}{% set bill_country = country_line(bill_to_country if bill_to_country is defined else (inv.customer.bill_country if inv.customer else None)) %}{% if bill_country %}{{ bill_country }}<br>{% endif %}{% endif %}
-                {% if bill_to_for %}For: {{ bill_to_for }}{% endif %}
+                {% if bill_to_for %}For: {{ bill_to_for }}<br>{% endif %}
+                {% if inv.customer and vat_reg and inv.customer.vat_number %}<span style="font-size:8pt;color:#2d6a4f;font-weight:600;">VAT No: {{ inv.customer.vat_number }}</span><br>{% endif %}
+                {% if inv.customer and inv.customer.company_reg_number %}<span style="font-size:8pt;color:#5c6b64;">Reg. No: {{ inv.customer.company_reg_number }}</span>{% endif %}
             </div>
         </div>
         {% if inv.ship_address1 and not nonprofit %}
@@ -517,7 +525,7 @@
             {#- a long last line: its end opens the group (W-187) #}
             {%- set cut = loop.last and not rl and long_last %}
             {%- set d_head, d_end = line_cut(line.description) if cut else (line.description or '', '') %}
-            {%- set untaxed %}{% if inv.tax_amount and not line.is_taxable and not nonprofit %} <span style="font-size:8px;color:#5c6b64;">(non-taxable)</span>{% endif %}{% endset %}
+            {%- set untaxed %}{% if vat_reg and line.vat_code == 'zero_rated' %} <span style="font-size:8px;color:#5c6b64;">(Zero-Rated)</span>{% elif vat_reg and line.vat_code == 'exempt' %} <span style="font-size:8px;color:#5c6b64;">(Exempt)</span>{% elif vat_reg and line.vat_code == 'out_of_scope' %} <span style="font-size:8px;color:#5c6b64;">(No VAT)</span>{% elif inv.tax_amount and not line.is_taxable and not nonprofit %} <span style="font-size:8px;color:#5c6b64;">(non-taxable)</span>{% endif %}{% endset %}
             <tr{% if loop.index is even or cut %} class="{{ ['alt' if loop.index is even, 'row-head' if cut, 'joined' if d_end] | select | join(' ') }}"{% endif %}{% if cut %} data-last-line{% endif %}>
                 <td>{{ d_head | desc }}{% if not d_end %}{{ untaxed }}{% endif %}</td>
                 <td class="r">{{ line.quantity | qty }}</td>
@@ -550,11 +558,13 @@
         <table>
             {# A line-less invoice's R0.00 subtotal and total would lead the block; its retainage lines carry it (#751). #}
             {% if not (lineless and not inv.total and not inv.tax_amount) %}
-            <tr><td class="label">Subtotal</td><td class="r">{{ inv.subtotal | currency(cur) }}</td></tr>
-            {% if inv.tax_amount and inv.tax_amount != 0 %}
+            <tr><td class="label">{% if is_tax_invoice %}Subtotal (Excl. VAT){% else %}Subtotal{% endif %}</td><td class="r">{{ inv.subtotal | currency(cur) }}</td></tr>
+            {% if is_tax_invoice %}
+            <tr><td class="label">VAT ({{ inv.tax_rate | tax_percent }}%)</td><td class="r">{{ (inv.tax_amount or 0) | currency(cur) }}</td></tr>
+            {% elif inv.tax_amount and inv.tax_amount != 0 %}
             <tr><td class="label">Tax ({{ inv.tax_rate | tax_percent }}%)</td><td class="r">{{ inv.tax_amount | currency(cur) }}</td></tr>
             {% endif %}
-            <tr><td class="label grand">{% if kind == 'DonationReceipt' %}Contribution{% elif kind == 'Pledge' %}Pledge Amount{% else %}Total{% endif %}</td><td class="r grand">{{ inv.total | currency(cur) }}</td></tr>
+            <tr><td class="label grand">{% if kind == 'DonationReceipt' %}Contribution{% elif kind == 'Pledge' %}Pledge Amount{% elif is_tax_invoice %}Total (Incl. VAT){% else %}Total{% endif %}</td><td class="r grand">{{ inv.total | currency(cur) }}</td></tr>
             {% endif %}
             {# Construction progress billing (#555): retainage held / released and the current payment due. #}
             {% if not lineless %}

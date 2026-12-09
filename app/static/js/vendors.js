@@ -151,6 +151,8 @@ const VendorsPage = {
                         &nbsp;·&nbsp; Terms: ${escapeHtml(vendor.terms || 'Net 30')}
                         ${vendor.is_1099_vendor ? ` · <strong>1099${vendor.vendor_1099_type ? ' ' + escapeHtml(vendor.vendor_1099_type) : ''}</strong> · W-9 ${vendor.w9_on_file ? 'on file' : '<span style="color:var(--text-danger)">not on file</span>'}` : ''}
                         ${vendor.tax_id ? ` · Tax ID: <code>${escapeHtml(vendor.tax_id)}</code>` : ''}
+                    ${vendor.vat_number ? ` · VAT No: <code>${escapeHtml(vendor.vat_number)}</code>` : ''}
+                    ${vendor.company_reg_number ? ` · Reg No: <code>${escapeHtml(vendor.company_reg_number)}</code>` : ''}
                         ${vendor.account_number ? ` · Account #: <code>${escapeHtml(vendor.account_number)}</code>` : ''}
                     </div>
                 </div>
@@ -381,6 +383,10 @@ const VendorsPage = {
         const acctOpts = PurchaseAccounts.options(
             PurchaseAccounts.filter(accounts, v.default_expense_account_id), v.default_expense_account_id);
 
+        const isZA = (typeof App !== 'undefined' && App.countryCode === 'ZA');
+        const stateLabel = isZA ? 'Province' : 'State / County';
+        const zipLabel = isZA ? 'Postal Code' : 'ZIP / Postcode';
+        const defaultCountry = isZA ? 'ZA' : 'US';
         openModal(id ? 'Edit Vendor' : 'New Vendor', `
             <form id="vendor-form" onsubmit="VendorsPage.save(event, ${id})">
                 <div class="form-grid">
@@ -405,12 +411,12 @@ const VendorsPage = {
                         <input name="address2" value="${escapeHtml(v.address2 || '')}"></div>
                     <div class="form-group"><label>City</label>
                         <input name="city" value="${escapeHtml(v.city || '')}"></div>
-                    <div class="form-group"><label>State / County</label>
+                    <div class="form-group"><label>${stateLabel}</label>
                         <input name="state" value="${escapeHtml(v.state || '')}"></div>
-                    <div class="form-group"><label>ZIP / Postcode</label>
+                    <div class="form-group"><label>${zipLabel}</label>
                         <input name="zip" value="${escapeHtml(v.zip || '')}"></div>
                     <div class="form-group"><label>Country</label>
-                        <select name="country">${countryOptions(v.country || 'US')}</select></div>
+                        <select name="country">${countryOptions(v.country || defaultCountry)}</select></div>
                 </div>
                 <div class="form-grid" style="margin-top:16px;">
                     <div class="form-group"><label>Terms</label>
@@ -419,6 +425,10 @@ const VendorsPage = {
                         </select></div>
                     <div class="form-group"><label>Tax ID</label>
                         <input name="tax_id" value="${escapeHtml(v.tax_id || '')}"></div>
+                    <div class="form-group"><label>VAT Reg. No.</label>
+                        <input name="vat_number" placeholder="e.g. 4123456789" value="${escapeHtml(v.vat_number || '')}"></div>
+                    <div class="form-group"><label>Registration No. (CIPC)</label>
+                        <input name="company_reg_number" placeholder="e.g. 2024/123456/07" value="${escapeHtml(v.company_reg_number || '')}"></div>
                     <div class="form-group"><label>Account #</label>
                         <input name="account_number" value="${escapeHtml(v.account_number || '')}"></div>
                     <div class="form-group"><label>Default Expense or COGS Account</label>
@@ -432,7 +442,7 @@ const VendorsPage = {
                             <option value="true" ${v.is_active !== false ? 'selected' : ''}>Active</option>
                             <option value="false" ${v.is_active === false ? 'selected' : ''}>Inactive</option>
                         </select></div>` : ''}
-                    <div class="form-group"><label>1099 Vendor</label>
+                    ${isZA ? '' : `<div class="form-group"><label>1099 Vendor</label>
                         <select name="is_1099_vendor" onchange="VendorsPage.toggle1099Type(this)">
                             <option value="false" ${!v.is_1099_vendor ? 'selected' : ''}>No</option>
                             <option value="true" ${v.is_1099_vendor ? 'selected' : ''}>Yes</option>
@@ -449,7 +459,7 @@ const VendorsPage = {
                         <select name="w9_on_file" title="The 1099-NEC prints this; the 1099 Summary names a reportable vendor without one">
                             <option value="false" ${!v.w9_on_file ? 'selected' : ''}>No</option>
                             <option value="true" ${v.w9_on_file ? 'selected' : ''}>Yes</option>
-                        </select></div>
+                        </select></div>`}
                     <div class="form-group full-width"><label>Notes</label>
                         <textarea name="notes">${escapeHtml(v.notes || '')}</textarea></div>
                 </div>

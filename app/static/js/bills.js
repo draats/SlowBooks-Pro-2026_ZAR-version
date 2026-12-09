@@ -456,7 +456,9 @@ const BillsPage = {
         // A bill's tax rate (set through the API, #250) is kept by the save,
         // so the form shows its tax and a total that is the bill's (2.22.1
         // gate, NEW-47: a $35.42 bill opened as $33.72).
-        BillsPage._taxRate = bill ? Number(bill.tax_rate) || 0 : 0;
+        const vatReg = VatUI.isRegistered();
+        BillsPage._vatReg = vatReg;
+        BillsPage._taxRate = bill ? (Number(bill.tax_rate) || 0) : (vatReg ? VatUI.standardRatePct() / 100 : 0);
         BillsPage.lineCount = 1;
         const classGroup = await classFormGroupHtml(bill ? bill.class_id : undefined);
         const jobGroup = await jobFormGroupHtml(bill ? bill.job_id : null);
@@ -489,17 +491,20 @@ const BillsPage = {
                         <div class="hint" id="bill-terms-hint"></div></div>
                     ${classGroup}${jobGroup}
                     ${currencyFormGroupsHtml(bill ? bill.currency : undefined, bill ? bill.exchange_rate : undefined)}
+                    ${vatReg ? `<div class="form-group"><label>VAT Rate (%)</label>
+                        <input name="tax_rate" type="number" step="0.01" min="0" max="100" value="${+(BillsPage._taxRate * 100).toFixed(4)}" oninput="BillsPage.recalc()"></div>
+                    ${VatUI.inclusiveGroupHtml(bill ? !!bill.vat_inclusive : false, 'BillsPage.recalc()')}` : ''}
                 </div>
                 <h3 style="margin:12px 0 8px;font-size:14px;">Line Items</h3>
                 <div class="table-container table-container--scroll"><table class="line-items-table bill-lines-table">
-                    <thead><tr><th scope="col">Item</th><th scope="col" title="Where the line is recorded">Account</th><th scope="col">Description</th>${CostCodes.headHtml()}${CostTypes.headHtml()}${BillsPage.useTaxHeadHtml()}${Nonprofit.headHtml()}<th scope="col" title="${Terms.text("Billable to the job's customer")}">Bill?</th><th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" class="col-amount">Amount</th></tr></thead>
+                    <thead><tr><th scope="col">Item</th><th scope="col" title="Where the line is recorded">Account</th><th scope="col">Description</th>${CostCodes.headHtml()}${CostTypes.headHtml()}${BillsPage.useTaxHeadHtml()}${Nonprofit.headHtml()}${vatReg ? '<th scope="col" title="South African VAT code">VAT</th><th scope="col" title="Capital goods (VAT201 Field 14)">Cap?</th>' : ''}<th scope="col" title="${Terms.text("Billable to the job's customer")}">Bill?</th><th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" class="col-amount">Amount</th></tr></thead>
                     <tbody id="bill-lines">${bill ? '' : BillsPage.lineHtml(0)}</tbody>
                 </table></div>
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="BillsPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals">
-                    ${BillsPage._taxRate ? `<div class="total-row"><span class="label">Subtotal</span><span class="value" id="bill-subtotal">R0.00</span></div>
-                    <div class="total-row" title="Part of what the goods cost: it posts with the lines, not to Sales Tax Payable"><span class="label">Tax (${Number((BillsPage._taxRate * 100).toFixed(4))}%)</span><span class="value" id="bill-tax">R0.00</span></div>` : ''}
-                    <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="bill-total">R0.00</span></div>
+                    ${(BillsPage._taxRate || vatReg) ? `<div class="total-row"><span class="label">${vatReg ? 'Subtotal (Excl. VAT)' : 'Subtotal'}</span><span class="value" id="bill-subtotal">R0.00</span></div>
+                    <div class="total-row" title="${vatReg ? 'Reclaimable Input VAT posted to 2215 Input VAT' : 'Part of what the goods cost: it posts with the lines, not to Sales Tax Payable'}"><span class="label">${vatReg ? 'Input VAT' : `Tax (${Number((BillsPage._taxRate * 100).toFixed(4))}%)`}</span><span class="value" id="bill-tax">R0.00</span></div>` : ''}
+                    <div class="total-row grand-total"><span class="label">${vatReg ? 'Total (Incl. VAT)' : 'Total'}</span><span class="value" id="bill-total">R0.00</span></div>
                 </div>
                 <div class="form-group" style="margin-top:12px;"><label>Notes</label>
                     <textarea name="notes">${bill ? escapeHtml(bill.notes || '') : ''}</textarea></div>
@@ -556,6 +561,7 @@ const BillsPage = {
                 <td>${AccountQuickAdd.picker(`<select class="line-account"${stock ? ' disabled title="Stock items are recorded in Inventory"' : ''}><option value="">Choose...</option>${acctOpts}</select>`, 'bill', { disabled: stock })}</td>
                 <td><input class="line-desc" value="${escapeHtml(l.description || '')}"></td>
                 ${CostCodes.cellHtml('line-cost-code', l.cost_code_id)}${CostTypes.cellHtml('line-cost-type', l.cost_type)}${BillsPage.useTaxCellHtml(l)}${Nonprofit.cellHtml('line-function', l.function, l.class_id)}
+                ${BillsPage._vatReg ? `<td><select class="line-vat-code" style="min-width:86px;" onchange="BillsPage.recalc()">${VatUI.codeOptionsHtml(l.vat_code || 'standard')}</select></td><td style="text-align:center;"><input type="checkbox" class="line-capital-goods" title="Capital goods (VAT201 Field 14)"${l.is_capital_goods ? ' checked' : ''}></td>` : ''}
                 <td style="text-align:center;"><input type="checkbox" class="line-billable" title="Billable"${l.is_billable ? ' checked' : ''}></td>
                 <td><input class="line-qty" type="number" step="0.0001" value="${qty}" oninput="BillsPage.qtyChanged(this)"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" value="${rate}" oninput="BillsPage.recalc()"></td>
@@ -708,22 +714,40 @@ const BillsPage = {
     },
 
     recalc() {
+        const form = $('#bill-form');
+        const rateInput = form && form.querySelector('[name="tax_rate"]');
+        const rateFrac = rateInput ? ((parseFloat(rateInput.value) || 0) / 100) : (BillsPage._taxRate || 0);
+        const vatIncl = VatUI.isInclusive(form);
         let subtotal = 0;
+        let taxable = 0;
+        let vatTotal = 0;
         $$('#bill-lines tr').forEach(row => {
             const amount = BillsPage.lineAmount(row);
-            subtotal += amount;
-            // a priced line's Amount box shows quantity x rate and takes no
-            // typing; one with neither is the box itself
             const amountInput = row.querySelector('.line-amt');
             if (amountInput) {
                 const priced = BillsPage.priced(row);
                 amountInput.readOnly = priced;
                 if (priced) amountInput.value = amount.toFixed(2);
             }
+            const codeSel = row.querySelector('.line-vat-code');
+            const isStd = codeSel ? (codeSel.value === 'standard') : true;
+            if (vatIncl && rateFrac > 0) {
+                if (isStd) {
+                    const net = PurchaseLines.cents(amount / (1 + rateFrac));
+                    subtotal += net;
+                    vatTotal += PurchaseLines.cents(amount - net);
+                } else {
+                    subtotal += amount;
+                }
+            } else {
+                subtotal += amount;
+                if (isStd) taxable += amount;
+            }
         });
         subtotal = PurchaseLines.cents(subtotal);
-        // the tax as the server works it: the rate on the subtotal, to the cent
-        const tax = PurchaseLines.cents(subtotal * (BillsPage._taxRate || 0));
+        const tax = vatIncl && rateFrac > 0
+            ? PurchaseLines.cents(vatTotal)
+            : PurchaseLines.cents(taxable * rateFrac);
         const total = PurchaseLines.cents(subtotal + tax);
         const subEl = $('#bill-subtotal');
         if (subEl) subEl.textContent = formatCurrency(subtotal);
@@ -870,6 +894,8 @@ const BillsPage = {
                 ...Nonprofit.linePayload(row, 'line-function'),
                 is_billable: !!row.querySelector('.line-billable')?.checked,
                 use_tax: BillsPage.useTaxFromRow(row),
+                vat_code: row.querySelector('.line-vat-code')?.value || null,
+                is_capital_goods: !!row.querySelector('.line-capital-goods')?.checked,
                 line_order: i,
             });
         });
@@ -909,6 +935,8 @@ const BillsPage = {
                 notes: form.notes.value || null,
                 class_id: classIdFromForm(form),
                 job_id: jobIdFromForm(form),
+                ...(form.querySelector('[name="tax_rate"]') ? { tax_rate: (parseFloat(form.querySelector('[name="tax_rate"]').value) || 0) / 100 } : {}),
+                vat_inclusive: VatUI.isInclusive(form),
                 ...currencyPayloadFromForm(form),
                 lines,
             };

@@ -1,6 +1,6 @@
 from datetime import date as dt_date, datetime, timezone
 from decimal import Decimal
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import (
     BaseModel,
@@ -83,6 +83,7 @@ class InvoiceLineCreate(StrictModel):
     cost_type: Optional[str] = None
     # None = default from the item (its taxable flag) and the customer
     is_taxable: Optional[bool] = None
+    vat_code: Optional[Literal["standard", "zero_rated", "exempt", "out_of_scope"]] = None
     line_order: int = 0
 
     _cost_type = field_validator("cost_type")(clean_line_cost_type)
@@ -112,6 +113,7 @@ class InvoiceLineResponse(BaseModel):
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
     is_taxable: bool = True
+    vat_code: Optional[str] = None
     line_order: int
 
     model_config = {"from_attributes": True}
@@ -145,6 +147,7 @@ class InvoiceCreate(StrictModel):
     # ship street left out is the customer's (2.31.1 gate, round 3).
     ship_to_country: Optional[str] = Field(None, max_length=100)
     tax_rate: NewTaxRate = None
+    vat_inclusive: bool = False
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -211,6 +214,7 @@ class InvoiceUpdate(StrictModel):
     ship_to_country: Optional[str] = Field(None, max_length=100)
     status: Optional[InvoiceStatus] = None
     tax_rate: Optional[TaxRate] = None
+    vat_inclusive: Optional[bool] = None
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -295,6 +299,7 @@ class InvoiceResponse(BaseModel):
     tax_rate: TaxRateOut
     tax_amount: AmountOut
     total: AmountOut
+    vat_inclusive: bool = False
     amount_paid: AmountOut
     balance_due: AmountOut
     # Construction progress billing (#555): retainage held this period (to

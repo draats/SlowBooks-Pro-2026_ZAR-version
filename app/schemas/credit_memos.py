@@ -1,6 +1,6 @@
 from datetime import date as dt_date, datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import (
     BaseModel,
     Field,
@@ -42,6 +42,7 @@ class CreditMemoLineCreate(StrictModel):
     # on an invoice line; blank type takes the code's own.
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
+    vat_code: Optional[Literal["standard", "zero_rated", "exempt", "out_of_scope"]] = None
     line_order: int = 0
 
     _cost_type = field_validator("cost_type")(clean_line_cost_type)
@@ -67,6 +68,7 @@ class CreditMemoLineResponse(BaseModel):
     job_id: Optional[int] = None
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
+    vat_code: Optional[str] = None
     line_order: int = 0
     model_config = {"from_attributes": True}
 
@@ -97,6 +99,8 @@ class CreditMemoCreate(StrictModel):
         ),
     )
     notes: Optional[str] = None
+    reason: Optional[str] = Field(None, max_length=255)
+    vat_inclusive: bool = False
     class_id: Optional[int] = None
     job_id: Optional[int] = None
     lines: list[CreditMemoLineCreate] = []
@@ -131,6 +135,8 @@ class CreditMemoResponse(BaseModel):
     tax_rate: TaxRateOut = Decimal("0")
     tax_amount: AmountOut = Decimal("0")
     total: AmountOut = Decimal("0")
+    vat_inclusive: bool = False
+    reason: Optional[str] = None
     amount_applied: AmountOut = Decimal("0")
     balance_remaining: AmountOut = Decimal("0")
     notes: Optional[str] = None

@@ -117,9 +117,9 @@ const RecurringPage = {
                 </table>
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="RecurringPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals" id="rec-totals">
-                    <div class="total-row"><span class="label">Subtotal</span><span class="value" id="rec-subtotal">$0.00</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value" id="rec-tax">$0.00</span></div>
-                    <div class="total-row grand-total"><span class="label">Each ${T('Invoice')}</span><span class="value" id="rec-total">$0.00</span></div>
+                    <div class="total-row"><span class="label">Subtotal</span><span class="value" id="rec-subtotal">${formatCurrency(0)}</span></div>
+                    <div class="total-row"><span class="label">Tax</span><span class="value" id="rec-tax">${formatCurrency(0)}</span></div>
+                    <div class="total-row grand-total"><span class="label">Each ${T('Invoice')}</span><span class="value" id="rec-total">${formatCurrency(0)}</span></div>
                 </div>
                 <div class="form-group" style="margin-top:12px;"><label>Notes</label>
                     <textarea name="notes">${escapeHtml(rec.notes || '')}</textarea></div>
@@ -141,7 +141,7 @@ const RecurringPage = {
                 <td><input class="line-qty" type="number" step="0.0001" value="${line.quantity || 1}" oninput="RecurringPage.recalc()"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" min="0" value="${Number(line.rate) || 0}" oninput="RecurringPage.recalc()"></td>
                 <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="RecurringPage.recalc()"></td>
-                <td class="col-amount line-amount">$0.00</td>
+                <td class="col-amount line-amount">${formatCurrency(0)}</td>
                 <td><button type="button" class="btn btn-sm btn-danger" aria-label="Remove line" onclick="RecurringPage.removeLine(${idx})">X</button></td>
             </tr>`;
     },

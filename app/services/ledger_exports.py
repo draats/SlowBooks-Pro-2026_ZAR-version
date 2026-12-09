@@ -934,11 +934,11 @@ def aging_section(data: dict, side: str, t=None) -> dict:
 
 
 def _pdf_money(value) -> str:
-    """A money cell for the PDF: "$1,234.56", a negative with a leading
+    """A money cell for the PDF: "R1,234.56", a negative with a leading
     minus (the screen's _money in financial.py)."""
     amount = Decimal(str(value or 0))
     sign = "-" if amount < 0 else ""
-    return f"{sign}${abs(amount):,.2f}"
+    return f"{sign}R{abs(amount):,.2f}"
 
 
 def _qty_text(value) -> str:

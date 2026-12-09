@@ -110,13 +110,19 @@ def credit_memo_pdf(cm_id: int, db: Session = Depends(get_db)):
     from app.services.pdf_service import generate_credit_memo_pdf
 
     cm = _memo_or_404(db, cm_id)
-    pdf_bytes = generate_credit_memo_pdf(cm, get_settings(db))
+    settings = get_settings(db)
+    pdf_bytes = generate_credit_memo_pdf(cm, settings)
+    prefix = (
+        "Tax_Credit_Note"
+        if settings.get("vat_registered") == "true"
+        else "Credit_Note"
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
             "Content-Disposition": content_disposition(
-                f"CreditMemo_{cm.memo_number}.pdf"
+                f"{prefix}_{cm.memo_number}.pdf"
             )
         },
     )
@@ -172,15 +178,28 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
                 )
             ).scalar()
         exempt = bool(original.tax_exempt)
+    from app.services.vat_service import (
+        compute_vat_line_totals,
+        is_vat_registered,
+        sync_sales_line_vat_flags,
+        vat_standard_rate_fraction,
+    )
+
     if tax_rate is None:
-        # no invoice named and no rate sent: the company's Default Tax Rate,
-        # as the Credit Memo form starts (#1129); it was 0
-        tax_rate = default_sales_tax_rate(db)
+        # no invoice named and no rate sent: SA VAT standard rate when registered,
+        # else the company's Default Tax Rate (#1129)
+        tax_rate = (
+            vat_standard_rate_fraction(db)
+            if is_vat_registered(db)
+            else default_sales_tax_rate(db)
+        )
 
     # Tax follows the lines the way an invoice's does: an item's own flag,
     # and nothing at all for a non-taxable customer or an exempt invoice.
-    resolve_line_taxable(db, data.lines, customer, exempt)
-    subtotal, tax_amount, total = compute_line_totals(data.lines, tax_rate)
+    sync_sales_line_vat_flags(db, data.lines, customer, exempt)
+    subtotal, tax_amount, total, breakdowns = compute_vat_line_totals(
+        data.lines, tax_rate, vat_inclusive=bool(data.vat_inclusive)
+    )
     # lines that fit can still come past the column once tax is added
     refuse_total_past_column(subtotal, tax_amount, total)
     confirm_zero_total(total, data.allow_zero_total, "credit memo")
@@ -200,6 +219,8 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
             tax_rate=tax_rate,
             tax_amount=tax_amount,
             total=total,
+            vat_inclusive=bool(data.vat_inclusive),
+            reason=data.reason,
             balance_remaining=total,
             notes=data.notes,
             class_id=data.class_id,
@@ -226,11 +247,10 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
     tax_account_id = get_sales_tax_account_id(db)
     journal_lines = []
 
-    for i, line_data in enumerate(data.lines):
-        # Round per line to match the rounded `total` used for the A/R credit
-        # below — otherwise sub-cent rates make the JE unbalanced and 500
-        # (same class as the invoice JE rounding bug).
-        amt = _q(Decimal(str(line_data.quantity)) * Decimal(str(line_data.rate)))
+    for i, (line_data, b) in enumerate(zip(data.lines, breakdowns)):
+        # Store raw line amount; post VAT-exclusive net to income so GL balances
+        raw_amt = _q(Decimal(str(line_data.quantity)) * Decimal(str(line_data.rate)))
+        net_amt = b.net
         db.add(
             CreditMemoLine(
                 credit_memo_id=cm.id,
@@ -238,15 +258,16 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
                 description=line_data.description,
                 quantity=line_data.quantity,
                 rate=line_data.rate,
-                amount=amt,
+                amount=raw_amt,
                 class_id=line_data.class_id,
                 job_id=line_data.job_id,
                 cost_code_id=line_data.cost_code_id,
                 cost_type=line_data.cost_type,
+                vat_code=getattr(line_data, "vat_code", None),
                 line_order=i,
             )
         )
-        if amt > 0:
+        if net_amt > 0:
             income_id = default_income_id
             if line_data.item_id:
                 item = db.query(Item).filter(Item.id == line_data.item_id).first()
@@ -256,7 +277,7 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
                 journal_lines.append(
                     {
                         "account_id": income_id,
-                        "debit": amt,
+                        "debit": net_amt,
                         "credit": Decimal("0"),
                         "description": line_data.description or "",
                         # the line's own class and job (#640); None takes
@@ -268,6 +289,7 @@ def create_credit_memo(data: CreditMemoCreate, db: Session = Depends(get_db)):
                         # (#1055); the account is the item's
                         "cost_code_id": line_data.cost_code_id,
                         "cost_type": line_data.cost_type,
+                        "vat_code": getattr(line_data, "vat_code", None),
                     }
                 )
 

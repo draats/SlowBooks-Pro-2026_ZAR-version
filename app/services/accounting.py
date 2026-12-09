@@ -185,6 +185,8 @@ def reversing_lines(lines) -> list[dict]:
             "cost_type": ol.cost_type,
             "function": ol.function,
             "basis": getattr(ol, "basis", None),
+            "vat_code": getattr(ol, "vat_code", None),
+            "is_capital_goods": bool(getattr(ol, "is_capital_goods", False)),
         }
         for ol in lines
     ]
@@ -383,7 +385,7 @@ def create_journal_entry(
         # (the journal form's own live wording, not "debits=5000, ...").
         raise DataProblem(
             "Debits and credits must be equal: this entry is out of balance "
-            f"by ${abs(total_debit - total_credit):,.2f}"
+            f"by R{abs(total_debit - total_credit):,.2f}"
         )
 
     # Which basis each line counts on (#483): the line's own word, else the
@@ -411,7 +413,7 @@ def create_journal_entry(
         if out != 0:
             raise DataProblem(
                 f"The {basis}-basis lines of this entry are out of balance "
-                f"by ${abs(out):,.2f}"
+                f"by R{abs(out):,.2f}"
             )
 
     # Invoice edits retain their header identity after removing old splits.
@@ -483,6 +485,8 @@ def create_journal_entry(
             basis=line_data["basis"],
             recognizes_invoice_id=line_data.get("recognizes_invoice_id"),
             recognizes_bill_id=line_data.get("recognizes_bill_id"),
+            vat_code=line_data.get("vat_code"),
+            is_capital_goods=bool(line_data.get("is_capital_goods", False)),
         )
         db.add(txn_line)
 

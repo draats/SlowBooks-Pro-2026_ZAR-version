@@ -16,17 +16,20 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.models.settings import DEFAULT_SETTINGS
 from app.services.settings_service import get_setting_raw
 
 
 def start_month(db: Session) -> int:
-    """First month of the fiscal year, 1-12 (1 = calendar year, the default)."""
+    """First month of the fiscal year, 1-12 (3 = March, standard SA tax year default)."""
     raw = get_setting_raw(db, "fiscal_year_start_month")
+    if raw is None or str(raw).strip() == "":
+        raw = DEFAULT_SETTINGS.get("fiscal_year_start_month", "3")
     try:
         month = int(raw)
     except (TypeError, ValueError):
-        return 1
-    return month if 1 <= month <= 12 else 1
+        return 3
+    return month if 1 <= month <= 12 else 3
 
 
 def _fy_start(month: int, on: date) -> date:

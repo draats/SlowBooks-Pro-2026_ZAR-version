@@ -142,7 +142,7 @@ const DepositsPage = {
             n += 1;
             const cents = Math.round((parseFloat(r.amount) || 0) * 100);
             if (!r.account_id) return { error: `Other deposits, line ${n}: choose the account the money goes to. Nothing was saved.` };
-            if (cents <= 0) return { error: `Other deposits, line ${n}: enter the amount that came in (more than $0.00), or remove the line. Nothing was saved.` };
+            if (cents <= 0) return { error: `Other deposits, line ${n}: enter the amount that came in (more than ${formatCurrency(0)}), or remove the line. Nothing was saved.` };
             const line = {
                 ...DepositsPage.resolveName(r.name, ctx && ctx.customers, ctx && ctx.vendors),
                 account_id: parseInt(r.account_id, 10),

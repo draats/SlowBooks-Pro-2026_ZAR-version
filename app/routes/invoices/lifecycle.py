@@ -724,7 +724,7 @@ def duplicate_invoice(
         bool(data and data.allow_zero_total),
         noun,
         "duplicating it",
-        question=f"This {noun} adds up to $0.00. Duplicate it anyway?",
+        question=f"This {noun} adds up to R0.00. Duplicate it anyway?",
     )
     # Past the payer's credit limit? Asked as a new invoice is (2.31.1
     # gate, W-79): the same 409 "credit_limit", and the copy is made with

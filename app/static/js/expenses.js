@@ -119,9 +119,9 @@ const ExpensesPage = {
                 </table></div>
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="ExpensesPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals">
-                    <div class="total-row"><span class="label">Lines</span><span class="value" id="expense-lines-total">$0.00</span></div>
-                    <div class="total-row grand-total"><span class="label">Amount Paid</span><span class="value" id="expense-paid-total">$0.00</span></div>
-                    <div class="total-row"><span class="label">Left to assign</span><span class="value" id="expense-left">$0.00</span></div>
+                    <div class="total-row"><span class="label">Lines</span><span class="value" id="expense-lines-total">${formatCurrency(0)}</span></div>
+                    <div class="total-row grand-total"><span class="label">Amount Paid</span><span class="value" id="expense-paid-total">${formatCurrency(0)}</span></div>
+                    <div class="total-row"><span class="label">Left to assign</span><span class="value" id="expense-left">${formatCurrency(0)}</span></div>
                 </div>
                 ${PendingFiles.stripHtml()}
                 <div class="form-actions">

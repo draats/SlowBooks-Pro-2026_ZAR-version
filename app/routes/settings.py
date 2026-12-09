@@ -94,6 +94,12 @@ ENUM_SETTINGS = {
     "company_logo_in_app": frozenset({"true", "false"}),
     "class_warn_blank": frozenset({"true", "false"}),
     "new_lines_taxable": frozenset({"true", "false"}),
+    "country_code": frozenset({"ZA", "US"}),
+    "vat_registered": frozenset({"true", "false"}),
+    "vat_basis": frozenset({"invoice", "payments"}),
+    "vat_period": frozenset(
+        {"bi-monthly-odd", "bi-monthly-even", "monthly", "6-monthly"}
+    ),
     "use_account_numbers": frozenset({"true", "false"}),
     "check_stock": frozenset({"plain", "preprinted"}),
     # Where the check face prints (#727): bottom = stub / stub / check,

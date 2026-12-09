@@ -150,10 +150,10 @@ def _over_waiting(total: Decimal, waiting_total: Decimal) -> str:
     """The refusal when the payments ticked come to more than is left in
     Undeposited Funds (an amount typed on an earlier deposit took part)."""
     return (
-        f"The payments ticked add up to ${total:,.2f}, but only "
-        f"${waiting_total:,.2f} is still waiting in Undeposited Funds: an "
+        f"The payments ticked add up to R{total:,.2f}, but only "
+        f"R{waiting_total:,.2f} is still waiting in Undeposited Funds: an "
         "earlier deposit typed as an amount took part of them. Deposit "
-        f"${waiting_total:,.2f} or less (tick fewer payments, or tick none "
+        f"R{waiting_total:,.2f} or less (tick fewer payments, or tick none "
         "and type the amount)."
     )
 
@@ -405,13 +405,13 @@ def create_deposit(data: DepositCreate, db: Session = Depends(get_db)):
                 detail=(
                     (
                         f"The payments ticked and the other lines add up to "
-                        f"${paid + other_total:,.2f}, not ${_q(data.total):,.2f}. "
+                        f"R{paid + other_total:,.2f}, not R{_q(data.total):,.2f}. "
                         "Reload Make Deposits and try again."
                     )
                     if others
                     else (
-                        f"The payments ticked add up to ${paid:,.2f}, not "
-                        f"${_q(data.total):,.2f}. Reload Make Deposits and try again."
+                        f"The payments ticked add up to R{paid:,.2f}, not "
+                        f"R{_q(data.total):,.2f}. Reload Make Deposits and try again."
                     )
                 ),
             )
@@ -432,8 +432,8 @@ def create_deposit(data: DepositCreate, db: Session = Depends(get_db)):
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"The other lines add up to ${other_total:,.2f}, not "
-                    f"${_q(data.total):,.2f}. Reload Make Deposits and try again."
+                    f"The other lines add up to R{other_total:,.2f}, not "
+                    f"R{_q(data.total):,.2f}. Reload Make Deposits and try again."
                 ),
             )
     else:

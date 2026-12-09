@@ -51,6 +51,8 @@ class CustomerCreate(StrictModel):
     terms: Optional[str] = Field(None, max_length=50)
     credit_limit: CreditLimit = None
     tax_id: Optional[str] = Field(None, max_length=50)
+    vat_number: Optional[str] = Field(None, max_length=50)
+    company_reg_number: Optional[str] = Field(None, max_length=50)
     is_taxable: bool = True
     notes: Optional[str] = None
     # Nonprofit donor record
@@ -88,6 +90,8 @@ class CustomerUpdate(StrictModel):
     terms: Optional[str] = Field(None, max_length=50)
     credit_limit: CreditLimit = None
     tax_id: Optional[str] = Field(None, max_length=50)
+    vat_number: Optional[str] = Field(None, max_length=50)
+    company_reg_number: Optional[str] = Field(None, max_length=50)
     is_taxable: Optional[bool] = None
     notes: Optional[str] = None
     # Nonprofit donor record
@@ -141,6 +145,8 @@ class CustomerResponse(BaseModel):
     terms: Optional[str]
     credit_limit: Optional[Decimal]
     tax_id: Optional[str]
+    vat_number: Optional[str] = None
+    company_reg_number: Optional[str] = None
     is_taxable: bool
     notes: Optional[str]
     is_active: bool
@@ -184,6 +190,8 @@ class VendorCreate(StrictModel):
     country: str = Field("US", max_length=100)
     terms: str = Field("Net 30", max_length=50)
     tax_id: Optional[str] = Field(None, max_length=50)
+    vat_number: Optional[str] = Field(None, max_length=50)
+    company_reg_number: Optional[str] = Field(None, max_length=50)
     account_number: Optional[str] = Field(None, max_length=50)
     default_expense_account_id: Optional[int] = None
     is_1099_vendor: bool = False
@@ -222,6 +230,8 @@ class VendorUpdate(StrictModel):
     country: Optional[str] = Field(None, max_length=100)
     terms: Optional[str] = Field(None, max_length=50)
     tax_id: Optional[str] = Field(None, max_length=50)
+    vat_number: Optional[str] = Field(None, max_length=50)
+    company_reg_number: Optional[str] = Field(None, max_length=50)
     account_number: Optional[str] = Field(None, max_length=50)
     default_expense_account_id: Optional[int] = None
     is_1099_vendor: Optional[bool] = None
@@ -257,6 +267,8 @@ class VendorResponse(BaseModel):
     country: Optional[str]
     terms: Optional[str]
     tax_id: Optional[str]
+    vat_number: Optional[str] = None
+    company_reg_number: Optional[str] = None
     account_number: Optional[str]
     default_expense_account_id: Optional[int] = None
     is_1099_vendor: bool = False

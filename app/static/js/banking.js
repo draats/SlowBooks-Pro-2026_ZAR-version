@@ -3905,7 +3905,7 @@ const BankingPage = {
                         onclick="BankingPage.changeStatement(${reconId}, '${data.statement_date}', ${data.statement_balance})">Change…</button></div>
                 <div class="card"><div class="card-header">Difference</div>
                     <div class="card-value" id="recon-diff" style="color:${diffColor}">${formatCurrency(data.difference)}</div>
-                    <div style="font-size:11px; font-weight:600;" role="status">${balanced ? '✓ Balanced — ready to finish' : '⚠ Out of balance — finish when this is $0.00'}</div></div>
+                    <div style="font-size:11px; font-weight:600;" role="status">${balanced ? '✓ Balanced — ready to finish' : `⚠ Out of balance — finish when this is ${formatCurrency(0)}`}</div></div>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;" data-write>
                 <button class="btn btn-sm btn-secondary" onclick="BankingPage.markAll(${reconId}, true)">Mark all</button>
@@ -4002,7 +4002,7 @@ const BankingPage = {
         try {
             const data = await API.get(`/banking/reconciliations/${reconId}/transactions`);
             if (Math.abs(data.difference) >= 0.005) {
-                const why = `Not finished: the difference is ${formatCurrency(data.difference)}, and it must be $0.00. Tick the lines that are on your statement, or check the statement's ending balance.`;
+                const why = `Not finished: the difference is ${formatCurrency(data.difference)}, and it must be ${formatCurrency(0)}. Tick the lines that are on your statement, or check the statement's ending balance.`;
                 if (msg) msg.textContent = why;
                 toast(why, 'error');
                 return;
@@ -4116,7 +4116,7 @@ const BankingPage = {
         openModal('Import Bank File', `
             <form id="ofx-form" onsubmit="BankingPage.previewOFX(event, ${feedId}, ${accountId})">
                 <div class="form-group">
-                    <label>Select an OFX/QFX/QBO file, or a CSV export (Bank of America, Chase checking, Chase credit, PayPal, or any file with date, description and amount columns)</label>
+                    <label>Select an OFX/QFX/QBO file, or a CSV export (FNB, Standard Bank, Absa, Nedbank, Capitec, Investec, TymeBank, Bank of America, Chase, PayPal, or any file with date, description and amount columns)</label>
                     <input type="file" name="file" accept=".ofx,.qfx,.qbo,.csv" required id="ofx-file" onchange="BankingPage._csvMapping = null">
                 </div>
                 <div class="form-actions">
@@ -4159,9 +4159,23 @@ const BankingPage = {
                 return;
             }
             if (isCsv && data.error) throw new Error(data.error);
+            const FORMAT_NAMES = {
+                fnb_sa: 'FNB (South Africa)',
+                standard_bank_sa: 'Standard Bank (SA)',
+                absa_sa: 'Absa (SA)',
+                nedbank_sa: 'Nedbank (SA)',
+                capitec_sa: 'Capitec (SA)',
+                investec_sa: 'Investec (SA)',
+                tymebank_sa: 'TymeBank (SA)',
+                bofa_detail: 'Bank of America',
+                chase_checking: 'Chase Checking',
+                chase_credit: 'Chase Credit',
+                paypal: 'PayPal',
+                paypal_new: 'PayPal',
+            };
             const layout = data.format === 'generic'
                 ? (BankingPage._csvMapping ? 'the columns you chose' : 'date, description and amount columns')
-                : data.format;
+                : (FORMAT_NAMES[data.format] || data.format);
             const rows = data.transactions.map(t => `<tr>
                 <td>${escapeHtml(t.date || '')}</td>
                 <td>${escapeHtml(t.payee || '')}</td>
@@ -4212,7 +4226,7 @@ const BankingPage = {
                     onchange="BankingPage._redrawMapping(this.checked)"> The first row holds column names</label></div>
                 <div class="form-group"><label for="csv-map-date">Date *</label>${pick('date', true)}</div>
                 <div class="form-group"><label for="csv-map-date_format">Date format</label>
-                    <select id="csv-map-date_format">${fmtOpt('auto', 'Work it out')}${fmtOpt('MM/DD/YYYY', 'MM/DD/YYYY')}${fmtOpt('DD/MM/YYYY', 'DD/MM/YYYY')}${fmtOpt('YYYY-MM-DD', 'YYYY-MM-DD')}</select></div>
+                    <select id="csv-map-date_format">${fmtOpt('auto', 'Work it out')}${fmtOpt('DD/MM/YYYY', 'DD/MM/YYYY')}${fmtOpt('YYYY/MM/DD', 'YYYY/MM/DD')}${fmtOpt('YYYY-MM-DD', 'YYYY-MM-DD')}${fmtOpt('MM/DD/YYYY', 'MM/DD/YYYY')}</select></div>
                 <div class="form-group"><label for="csv-map-description">Description *</label>${pick('description', true)}</div>
                 <div class="form-group"><label for="csv-map-payee">Payee</label>${pick('payee')}</div>
                 <div class="form-group"><label for="csv-map-amount">Amount (one column; money out is negative)</label>${pick('amount')}</div>

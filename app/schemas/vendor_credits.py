@@ -1,6 +1,6 @@
 from datetime import date as dt_date, datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, field_validator, model_validator, field_serializer
 
 from app.schemas.common import (
@@ -29,6 +29,8 @@ class VendorCreditLineCreate(StrictModel):
     class_id: Optional[int] = None
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
+    vat_code: Optional[Literal["standard", "zero_rated", "exempt", "out_of_scope"]] = None
+    is_capital_goods: bool = False
     line_order: int = 0
 
     _cost_type = field_validator("cost_type")(clean_line_cost_type)
@@ -57,6 +59,8 @@ class VendorCreditLineResponse(BaseModel):
     class_id: Optional[int] = None
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
+    vat_code: Optional[str] = None
+    is_capital_goods: bool = False
     line_order: int = 0
     model_config = {"from_attributes": True}
 
@@ -76,6 +80,7 @@ class VendorCreditCreate(StrictModel):
     original_bill_id: Optional[int] = None
     ref_number: Optional[str] = None
     tax_rate: TaxRateFloat = 0
+    vat_inclusive: bool = False
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -106,6 +111,7 @@ class VendorCreditResponse(BaseModel):
     tax_rate: TaxRateOut = Decimal("0")
     tax_amount: AmountOut = Decimal("0")
     total: AmountOut = Decimal("0")
+    vat_inclusive: bool = False
     amount_applied: AmountOut = Decimal("0")
     balance_remaining: AmountOut = Decimal("0")
     notes: Optional[str] = None

@@ -181,6 +181,11 @@ class TransactionLine(Base):
     # no foreign key: a line is history and must outlive its document.
     recognizes_invoice_id = Column(Integer, nullable=True, index=True)
     recognizes_bill_id = Column(Integer, nullable=True, index=True)
+    # South African VAT tracking on direct expenses / journal lines
+    vat_code = Column(String(20), nullable=True)
+    is_capital_goods = Column(
+        Boolean, nullable=False, default=False, server_default=sa_false()
+    )
 
     transaction = relationship(
         "Transaction", back_populates="lines", foreign_keys=[transaction_id]

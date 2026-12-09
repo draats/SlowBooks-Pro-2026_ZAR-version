@@ -64,8 +64,23 @@ def _serialize(
 ) -> ExpenseResponse:
     if voided is None:
         voided = txn.id in _void_ids(db, [txn.id])
-    # the expense's lines are the ledger's debit lines, in the order posted
-    debit_lines = sorted((ln for ln in txn.lines if ln.debit > 0), key=lambda x: x.id)
+    # the expense's lines are the ledger's debit lines, excluding any Input VAT split
+    from app.services.vat_service import INPUT_VAT_ACCOUNT_NAME, INPUT_VAT_ACCOUNT_NUMBER
+
+    all_debits = sorted((ln for ln in txn.lines if ln.debit > 0), key=lambda x: x.id)
+    debit_lines = [
+        ln
+        for ln in all_debits
+        if not (
+            ln.account
+            and (
+                ln.account.account_number == INPUT_VAT_ACCOUNT_NUMBER
+                or ln.account.name == INPUT_VAT_ACCOUNT_NAME
+            )
+        )
+    ]
+    if not debit_lines:
+        debit_lines = all_debits
     debit_line = debit_lines[0] if debit_lines else None
     credit_line = next((ln for ln in txn.lines if ln.credit > 0), None)
     vendor = (
@@ -93,6 +108,8 @@ def _serialize(
                 cost_type=ln.cost_type,
                 function=ln.function,
                 is_billable=bool(ln.is_billable),
+                vat_code=getattr(ln, "vat_code", None),
+                is_capital_goods=bool(getattr(ln, "is_capital_goods", False)),
                 line_order=i,
             )
             for i, ln in enumerate(debit_lines)
@@ -103,7 +120,11 @@ def _serialize(
         paid_from_account_name=(
             credit_line.account.name if credit_line and credit_line.account else ""
         ),
-        amount=float(sum((ln.debit for ln in debit_lines), Decimal("0"))),
+        amount=float(
+            credit_line.credit
+            if credit_line is not None
+            else sum((ln.debit for ln in all_debits), Decimal("0"))
+        ),
         reference=txn.reference or "",
         # the memo typed on the expense, kept on its own (#648); a split's
         # debit lines carry their own (#599)
@@ -210,6 +231,8 @@ def _line_specs(data: ExpenseCreate) -> list[dict]:
                 "cost_code_id": data.cost_code_id,
                 "cost_type": data.cost_type,
                 "is_billable": data.is_billable,
+                "vat_code": data.vat_code,
+                "is_capital_goods": bool(data.is_capital_goods),
                 "function": data.function,
                 "set_function": "function" in data.model_fields_set,
             }
@@ -240,6 +263,8 @@ def _line_specs(data: ExpenseCreate) -> list[dict]:
                 "cost_code_id": ln.cost_code_id,
                 "cost_type": ln.cost_type,
                 "is_billable": ln.is_billable,
+                "vat_code": ln.vat_code,
+                "is_capital_goods": bool(ln.is_capital_goods),
                 "function": ln.function,
                 "set_function": "function" in ln.model_fields_set,
             }
@@ -249,8 +274,8 @@ def _line_specs(data: ExpenseCreate) -> list[dict]:
         raise HTTPException(
             status_code=422,
             detail=(
-                f"The lines add up to ${total:,.2f} but the amount paid is "
-                f"${Decimal(str(data.amount)):,.2f}; they must match"
+                f"The lines add up to R{total:,.2f} but the amount paid is "
+                f"R{Decimal(str(data.amount)):,.2f}; they must match"
             ),
         )
     return specs
@@ -316,16 +341,36 @@ def create_expense(
     memo = (data.memo or "").strip()
     # the bank line shows in the register: the memo, else the payee
     line_desc = memo or payee
+    from app.services.vat_service import (
+        compute_expense_line_vat,
+        get_input_vat_account_id,
+        is_vat_registered,
+        vat_standard_rate_fraction,
+    )
+
+    vat_reg = is_vat_registered(db)
+    vat_rate_frac = vat_standard_rate_fraction(db) if vat_reg else Decimal("0")
+    input_vat_acct_id = None
+
     journal_lines = []
     for sp in specs:
+        if vat_reg and sp.get("vat_code") == "standard" and vat_rate_frac > 0:
+            net_amt, vat_amt = compute_expense_line_vat(
+                sp["amount"], sp["vat_code"], vat_rate_frac
+            )
+        else:
+            net_amt, vat_amt = sp["amount"], Decimal("0.00")
+
         line = {
             "account_id": sp["account_id"],
-            "debit": sp["amount"],
+            "debit": net_amt,
             "credit": Decimal("0"),
             "description": sp["description"] or line_desc,
             "cost_code_id": sp["cost_code_id"],
             "cost_type": line_cost_type(db, sp["cost_code_id"], sp["cost_type"]),
             "is_billable": sp["is_billable"],
+            "vat_code": sp.get("vat_code"),
+            "is_capital_goods": bool(sp.get("is_capital_goods", False)),
         }
         # a line's own class and job; left out, the expense's (the ledger
         # fills them in)
@@ -335,6 +380,20 @@ def create_expense(
         if sp["set_function"]:
             line["function"] = sp["function"]
         journal_lines.append(line)
+
+        if vat_amt > 0:
+            if input_vat_acct_id is None:
+                input_vat_acct_id = get_input_vat_account_id(db)
+            journal_lines.append(
+                {
+                    "account_id": input_vat_acct_id,
+                    "debit": vat_amt,
+                    "credit": Decimal("0"),
+                    "description": f"Input VAT - {sp['description'] or line_desc}",
+                    "vat_code": "standard",
+                    "is_capital_goods": bool(sp.get("is_capital_goods", False)),
+                }
+            )
     journal_lines.append(
         {
             "account_id": paid_from.id,

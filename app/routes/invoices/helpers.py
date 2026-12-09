@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 def _zero_total_sentence(noun: str, action: str) -> str:
     return (
-        f"This {noun} adds up to $0.00. Enter a rate on at least one line "
+        f"This {noun} adds up to R0.00. Enter a rate on at least one line "
         f"before {action}."
     )
 
@@ -160,7 +160,7 @@ def confirm_zero_total(
         detail={
             "code": ZERO_TOTAL_CODE,
             "message": _zero_total_sentence(noun, action),
-            "question": question or f"This {noun} adds up to $0.00. Save it anyway?",
+            "question": question or f"This {noun} adds up to R0.00. Save it anyway?",
         },
     )
 
@@ -249,8 +249,8 @@ def confirm_credit_limit(
     if after <= limit:
         return
     sentence = (
-        f"{payer.name}'s credit limit is ${limit:,.2f}. "
-        f"With this {noun} they would owe ${after:,.2f}."
+        f"{payer.name}'s credit limit is R{limit:,.2f}. "
+        f"With this {noun} they would owe R{after:,.2f}."
     )
     raise HTTPException(
         status_code=409,
@@ -357,7 +357,7 @@ def money_applied(db: Session, invoice) -> list[dict]:
 
 
 def _money_phrase(row: dict) -> str:
-    amount = f"${row['amount']:,.2f}"
+    amount = f"R{row['amount']:,.2f}"
     who = f"{row['customer_name']}'s" if row["customer_name"] else "a"
     if row["kind"] == "payment":
         return f"{who} payment of {amount} ({_day(row['date'])})"
@@ -410,7 +410,7 @@ def refuse_moving_money(db: Session, invoice, moved_to, words) -> None:
         )
     else:
         message = (
-            f"{what} while money is applied to it: ${paid:,.2f} is paid on it. "
+            f"{what} while money is applied to it: R{paid:,.2f} is paid on it. "
             f"Void what was paid on it first, then move the {noun}."
         )
     raise HTTPException(
@@ -524,12 +524,16 @@ def kept_tax(invoice, tax_rate, lines):
     return Decimal(str(invoice.tax_amount))
 
 
-def _compute_totals(lines_data, tax_rate):
-    """Tax applies to the lines flagged taxable (QuickBooks-style per-line
-    tax); the rate itself stays on the document."""
-    totals = compute_line_totals(lines_data, tax_rate)
-    refuse_total_past_column(*totals)
-    return totals
+def _compute_totals(lines_data, tax_rate, *, vat_inclusive: bool = False):
+    """Tax applies to the lines flagged taxable / standard VAT; supports
+    both VAT-exclusive and SA VAT-inclusive pricing."""
+    from app.services.vat_service import compute_vat_line_totals
+
+    subtotal, tax_amount, total, _ = compute_vat_line_totals(
+        lines_data, tax_rate, vat_inclusive=vat_inclusive
+    )
+    refuse_total_past_column(subtotal, tax_amount, total)
+    return subtotal, tax_amount, total
 
 
 def _build_invoice_journal_lines(
@@ -542,12 +546,28 @@ def _build_invoice_journal_lines(
     lines_iter,
     invoice_number,
     face: str = "Invoice",
+    *,
+    vat_inclusive: bool = False,
+    tax_rate=Decimal("0"),
 ):
     """Build the journal-line list for an invoice. Used by create/update/duplicate.
 
     `lines_iter` yields objects with .quantity, .rate, and .item_id.
     `face` is the document's own name (donor_documents.document_label).
     """
+    from app.services.vat_service import compute_vat_line_totals
+
+    lines_list = list(lines_iter)
+    if vat_inclusive and tax_rate:
+        _, _, _, breakdowns = compute_vat_line_totals(
+            lines_list, tax_rate, vat_inclusive=True
+        )
+        line_nets = [b.net for b in breakdowns]
+    else:
+        line_nets = [
+            _q(Decimal(str(ld.quantity)) * Decimal(str(ld.rate))) for ld in lines_list
+        ]
+
     journal_lines = []
     journal_lines.append(
         {
@@ -557,12 +577,7 @@ def _build_invoice_journal_lines(
             "description": document_reference(face, invoice_number),
         }
     )
-    for ld in lines_iter:
-        # Round each line to 2dp BEFORE summing — must match compute_line_totals
-        # exactly, or the credits won't sum to the rounded A/R debit and
-        # create_journal_entry rejects the unbalanced entry (sub-cent rates
-        # like fuel @ 1.005 / fractional qty otherwise 500 the whole post).
-        line_amount = _q(Decimal(str(ld.quantity)) * Decimal(str(ld.rate)))
+    for ld, line_amount in zip(lines_list, line_nets):
         if line_amount == 0:
             continue
         income_id = default_income_id
@@ -584,6 +599,7 @@ def _build_invoice_journal_lines(
                 # the revenue's own cost type (#1055); blank takes the
                 # code's in create_journal_entry. The account is the item's.
                 "cost_type": getattr(ld, "cost_type", None),
+                "vat_code": getattr(ld, "vat_code", None),
             }
         )
     if tax_amount and tax_amount > 0 and tax_account_id:
@@ -592,7 +608,7 @@ def _build_invoice_journal_lines(
                 "account_id": tax_account_id,
                 "debit": Decimal("0"),
                 "credit": Decimal(str(tax_amount)),
-                "description": "Sales tax",
+                "description": "Output VAT" if vat_inclusive else "Sales tax",
             }
         )
     return journal_lines
@@ -647,6 +663,8 @@ def _post_invoice_journal(
         lines,
         invoice.invoice_number,
         face=face,
+        vat_inclusive=bool(getattr(invoice, "vat_inclusive", False)),
+        tax_rate=getattr(invoice, "tax_rate", Decimal("0")) or Decimal("0"),
     )
     if balance_on_income:
         short = sum(line["debit"] for line in journal_lines) - sum(

@@ -198,13 +198,25 @@ def post_invoice(data: InvoiceCreate, db: Session, *, number: str | None = None)
     refuse_unknown_line_costs(db, data.lines)
     # the Tax exempt switch: as sent, else the job's, else the customer's
     # (#864); on, no line is taxed
+    from app.services.vat_service import (
+        is_vat_registered,
+        sync_sales_line_vat_flags,
+        vat_standard_rate_fraction,
+    )
+
     exempt = settle_tax_exempt(db, data.tax_exempt, customer, data.job_id)
-    resolve_line_taxable(db, data.lines, customer, exempt)
-    # No rate sent: the company's Default Tax Rate, as the form starts one
+    sync_sales_line_vat_flags(db, data.lines, customer, exempt)
+    # No rate sent: SA standard VAT rate when VAT-registered, else Default Tax Rate
     # (#1129); a rate sent, 0 included, is kept.
     if data.tax_rate is None:
-        data.tax_rate = default_sales_tax_rate(db)
-    subtotal, tax_amount, total = _compute_totals(data.lines, data.tax_rate)
+        data.tax_rate = (
+            vat_standard_rate_fraction(db)
+            if is_vat_registered(db)
+            else default_sales_tax_rate(db)
+        )
+    subtotal, tax_amount, total = _compute_totals(
+        data.lines, data.tax_rate, vat_inclusive=bool(data.vat_inclusive)
+    )
     # discounts past the lines, or a taxable one past the taxed lines: said
     # in a sentence before the $0.00 question, never a 500 at the posting
     refuse_negative_sale(data.lines, data.tax_rate, total, noun)
@@ -261,6 +273,7 @@ def post_invoice(data: InvoiceCreate, db: Session, *, number: str | None = None)
             tax_rate=data.tax_rate,
             tax_amount=tax_amount,
             total=total,
+            vat_inclusive=bool(data.vat_inclusive),
             balance_due=total,
             notes=data.notes,
             class_id=data.class_id,
@@ -314,6 +327,7 @@ def post_invoice(data: InvoiceCreate, db: Session, *, number: str | None = None)
             is_taxable=(
                 line_data.is_taxable if line_data.is_taxable is not None else True
             ),
+            vat_code=getattr(line_data, "vat_code", None),
             line_order=i,
         )
         db.add(line)
@@ -528,12 +542,15 @@ def update_invoice(invoice_id: int, data: InvoiceUpdate, db: Session = Depends(g
         "job_id",
         "customer_id",
         "tax_exempt",
+        "vat_inclusive",
     }
     needs_recompute = data.lines is not None or any(
         key in update_data and update_data[key] != getattr(invoice, key)
         for key in repost_fields
     )
     if needs_recompute:
+        from app.services.vat_service import sync_sales_line_vat_flags
+
         # Validate the proposed total before changing headers, lines or journals.
         if data.lines is not None:
             refuse_negative_lines(db, data.lines, invoice)
@@ -541,7 +558,7 @@ def update_invoice(invoice_id: int, data: InvoiceUpdate, db: Session = Depends(g
             customer = db.get(
                 Customer, update_data.get("customer_id", invoice.customer_id)
             )
-            resolve_line_taxable(db, data.lines, customer, exempt_after)
+            sync_sales_line_vat_flags(db, data.lines, customer, exempt_after)
             effective_lines = data.lines
         else:
             effective_lines = list(invoice.lines)
@@ -550,7 +567,7 @@ def update_invoice(invoice_id: int, data: InvoiceUpdate, db: Session = Depends(g
                 # A new customer without resending the lines: a non-taxable
                 # customer's exemption covers the stored lines too, as it
                 # does on create (found integrating the 2.17.3 fixes).
-                resolve_line_taxable(
+                sync_sales_line_vat_flags(
                     db,
                     effective_lines,
                     db.get(Customer, new_customer_id),
@@ -558,9 +575,14 @@ def update_invoice(invoice_id: int, data: InvoiceUpdate, db: Session = Depends(g
                 )
             elif exempt_after and not invoice.tax_exempt:
                 # switched on without resending the lines (#864)
-                resolve_line_taxable(db, effective_lines, None, True)
+                sync_sales_line_vat_flags(db, effective_lines, None, True)
         tax_rate = data.tax_rate if data.tax_rate is not None else invoice.tax_rate
-        subtotal, tax_amount, total = _compute_totals(effective_lines, tax_rate)
+        vat_incl_after = bool(
+            update_data.get("vat_inclusive", getattr(invoice, "vat_inclusive", False))
+        )
+        subtotal, tax_amount, total = _compute_totals(
+            effective_lines, tax_rate, vat_inclusive=vat_incl_after
+        )
         kept = kept_tax(invoice, tax_rate, effective_lines)
         if kept is not None:
             tax_amount, total = kept, _q(subtotal + kept)
@@ -586,7 +608,7 @@ def update_invoice(invoice_id: int, data: InvoiceUpdate, db: Session = Depends(g
                     "{} total cannot be less than the amount already paid",
                     invoice_name(invoice, words),
                 )
-                + (f" (${invoice.amount_paid:,.2f}{part})" if part else ""),
+                + (f" (R{invoice.amount_paid:,.2f}{part})" if part else ""),
             )
         # An edit that raises what this invoice leaves owing, or moves it to
         # another customer, asks about the credit limit as a new invoice
@@ -742,6 +764,7 @@ def update_invoice(invoice_id: int, data: InvoiceUpdate, db: Session = Depends(g
                             if line_data.is_taxable is not None
                             else True
                         ),
+                        vat_code=getattr(line_data, "vat_code", None),
                         line_order=i,
                     )
                 )

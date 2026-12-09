@@ -1,6 +1,6 @@
 from datetime import date as dt_date
 from decimal import Decimal
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 from app.schemas.common import StrictModel, clean_line_cost_type
@@ -21,6 +21,8 @@ class ExpenseLineIn(StrictModel):
     cost_type: Optional[str] = None
     function: Optional[str] = None  # nonprofit: program | management | fundraising
     is_billable: bool = False
+    vat_code: Optional[Literal["standard", "zero_rated", "exempt", "out_of_scope"]] = None
+    is_capital_goods: bool = False
 
     _cost_type = field_validator("cost_type")(clean_line_cost_type)
 
@@ -47,6 +49,8 @@ class ExpenseCreate(StrictModel):
     cost_type: Optional[str] = None
     function: Optional[str] = None  # nonprofit: program | management | fundraising
     is_billable: bool = False
+    vat_code: Optional[Literal["standard", "zero_rated", "exempt", "out_of_scope"]] = None
+    is_capital_goods: bool = False
     # Files attached on the form before this first save (#796)
     pending_attachments: PendingAttachmentIds = []
 
@@ -64,6 +68,8 @@ class ExpenseLineOut(BaseModel):
     cost_type: Optional[str] = None
     function: Optional[str] = None
     is_billable: bool = False
+    vat_code: Optional[str] = None
+    is_capital_goods: bool = False
     line_order: int = 0
 
 

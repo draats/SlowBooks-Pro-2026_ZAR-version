@@ -231,16 +231,40 @@ def _post_bill_lines(
 
     inv_receipts = []  # [(item, quantity, unit_cost, line number), ...]
 
-    # Round per line so stored BillLine.amount matches compute_line_totals
+    from app.services.vat_service import (
+        compute_vat_line_totals,
+        get_input_vat_account_id,
+        is_vat_registered,
+    )
+
+    vat_reg = is_vat_registered(db)
+    vat_incl = bool(getattr(bill, "vat_inclusive", False))
+    bill_tax_rate = getattr(bill, "tax_rate", Decimal("0")) or Decimal("0")
+
+    # Round per line so stored BillLine.amount matches totals
     # and the JE debit lands on the same cents as the rounded AP credit.
-    amounts = [_q(Decimal(str(ln.quantity)) * Decimal(str(ln.rate))) for ln in lines]
-    # Tax on a purchase is part of what the lines cost: each line's debit
-    # carries its share, and nothing is posted to Sales Tax Payable.
-    tax_shares = spread(tax_amount, amounts)
+    raw_amounts = [_q(Decimal(str(ln.quantity)) * Decimal(str(ln.rate))) for ln in lines]
+    if vat_reg or vat_incl:
+        _, _, _, breakdowns = compute_vat_line_totals(
+            lines, bill_tax_rate, vat_inclusive=vat_incl, default_taxable=True
+        )
+        net_amounts = [b.net for b in breakdowns]
+    else:
+        breakdowns = None
+        net_amounts = raw_amounts
+    # When VAT-registered, reclaimable Input VAT posts to 2215 Input VAT instead
+    # of being capitalized into expense / inventory cost.
+    reclaim_input_vat = vat_reg and tax_amount > 0
+    tax_shares = (
+        [Decimal("0.00") for _ in lines]
+        if reclaim_input_vat
+        else spread(tax_amount, net_amounts)
+    )
 
     journal_lines = []
     for i, line_data in enumerate(lines):
-        amt = amounts[i]
+        raw_amt = raw_amounts[i]
+        amt = net_amounts[i]
         # The line's cost type, validated and filled from the code when blank.
         eff_cost_type = line_cost_type(db, line_data.cost_code_id, line_data.cost_type)
         item = None
@@ -267,13 +291,18 @@ def _post_bill_lines(
                     ),
                 )
             if line_data.quantity > 0:
+                eff_unit_rate = (
+                    amt / Decimal(str(line_data.quantity))
+                    if vat_incl
+                    else line_data.rate
+                )
                 inv_receipts.append(
                     (
                         item,
                         Decimal(str(line_data.quantity)),
-                        # unit cost from the bill, with the line's tax share
+                        # unit cost from the bill (excl. Input VAT when VAT-registered)
                         unit_cost_with_tax(
-                            amt, tax_shares[i], line_data.quantity, line_data.rate
+                            amt, tax_shares[i], line_data.quantity, eff_unit_rate
                         ),
                         i + 1,
                     )
@@ -305,7 +334,7 @@ def _post_bill_lines(
             description=line_data.description,
             quantity=line_data.quantity,
             rate=line_data.rate,
-            amount=amt,
+            amount=raw_amt,
             job_id=line_data.job_id,
             class_id=line_data.class_id,
             cost_code_id=line_data.cost_code_id,
@@ -314,6 +343,8 @@ def _post_bill_lines(
             function=line_data.function,
             is_billable=line_data.is_billable,
             use_tax=getattr(line_data, "use_tax", None),
+            vat_code=getattr(line_data, "vat_code", None),
+            is_capital_goods=bool(getattr(line_data, "is_capital_goods", False)),
             line_order=i,
         )
         db.add(bill_line)
@@ -330,6 +361,8 @@ def _post_bill_lines(
                     "cost_code_id": line_data.cost_code_id,
                     "cost_type": eff_cost_type,
                     "is_billable": line_data.is_billable,
+                    "vat_code": getattr(line_data, "vat_code", None),
+                    "is_capital_goods": bool(getattr(line_data, "is_capital_goods", False)),
                     # absent = default from the fund; explicit null = unassigned
                     **(
                         {"function": line_data.function}
@@ -357,6 +390,18 @@ def _post_bill_lines(
                 journal_lines.extend(
                     use_tax_lines(db, journal_lines[-1], accrual, job_id, ut_rate)
                 )
+
+    # When VAT-registered, post reclaimable Input VAT to 2215 Input VAT.
+    if reclaim_input_vat and journal_lines:
+        input_vat_id = get_input_vat_account_id(db)
+        journal_lines.append(
+            {
+                "account_id": input_vat_id,
+                "debit": tax_amount,
+                "credit": Decimal("0"),
+                "description": f"Input VAT - Bill {bill.bill_number}",
+            }
+        )
 
     # Credit AP for the net; any retainage held rides on Retainage Payable
     # (2050) instead, so Pay Bills pays only the net (#553). #555 releases it
@@ -553,7 +598,14 @@ def create_bill(data: BillCreate, db: Session = Depends(get_db)):
             status_code=422,
             detail="A new bill has no lines yet; send its lines without an id.",
         )
-    subtotal, tax_amount, total = compute_line_totals(data.lines, data.tax_rate)
+    from app.services.vat_service import compute_vat_line_totals
+
+    subtotal, tax_amount, total, _ = compute_vat_line_totals(
+        data.lines,
+        data.tax_rate,
+        vat_inclusive=bool(data.vat_inclusive),
+        default_taxable=True,
+    )
     refuse_total_past_column(subtotal, tax_amount, total)
     if total <= 0:
         raise HTTPException(
@@ -594,6 +646,7 @@ def create_bill(data: BillCreate, db: Session = Depends(get_db)):
         tax_rate=data.tax_rate,
         tax_amount=tax_amount,
         total=total,
+        vat_inclusive=bool(data.vat_inclusive),
         retainage_held=retainage_held,
         retainage_manual="retainage_held" in data.model_fields_set,
         lien_waiver_status=data.lien_waiver_status,
@@ -737,6 +790,7 @@ def update_bill(bill_id: int, data: BillUpdate, db: Session = Depends(get_db)):
         "job_id",
         "vendor_id",
         "bill_number",
+        "vat_inclusive",
         "retainage_held",  # moves the A/P vs 2050 split (#553)
     }
     needs_repost = data.lines is not None or any(
@@ -791,6 +845,8 @@ def update_bill(bill_id: int, data: BillUpdate, db: Session = Depends(get_db)):
                 purchase_order_line_id=ln.purchase_order_line_id,
                 is_billable=bool(ln.is_billable),
                 use_tax=ln.use_tax,
+                vat_code=getattr(ln, "vat_code", None),
+                is_capital_goods=bool(getattr(ln, "is_capital_goods", False)),
                 id=ln.id,
                 description=ln.description,
                 # the stored Decimals, not a float round trip (everything
@@ -808,8 +864,18 @@ def update_bill(bill_id: int, data: BillUpdate, db: Session = Depends(get_db)):
     amount_paid = bill.amount_paid or Decimal("0")
     retally: dict[int, Decimal] = {}
     if needs_repost:
+        from app.services.vat_service import compute_vat_line_totals
+
         tax_rate = data.tax_rate if data.tax_rate is not None else bill.tax_rate
-        subtotal, tax_amount, total = compute_line_totals(effective_lines, tax_rate)
+        vat_incl_after = bool(
+            update_data.get("vat_inclusive", getattr(bill, "vat_inclusive", False))
+        )
+        subtotal, tax_amount, total, _ = compute_vat_line_totals(
+            effective_lines,
+            tax_rate,
+            vat_inclusive=vat_incl_after,
+            default_taxable=True,
+        )
         # the same refusal create gives, before anything is torn down: a
         # figure past the money column would otherwise be stored as it came
         refuse_total_past_column(subtotal, tax_amount, total)

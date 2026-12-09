@@ -69,7 +69,7 @@ const BillQuickEntry = {
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="BillQuickEntry.addLine()">+ Add Line</button>
                 ${PendingFiles.stripHtml()}
                 <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                    <div id="bqe-total" aria-live="polite" style="font-size:16px; font-weight:700; color:var(--qb-navy);">Total: $0.00</div>
+                    <div id="bqe-total" aria-live="polite" style="font-size:16px; font-weight:700; color:var(--qb-navy);">Total: ${formatCurrency(0)}</div>
                     <div class="form-actions" style="margin:0;">
                         <button type="submit" class="btn btn-primary" data-write>Save &amp; Next (Ctrl+Enter)</button>
                     </div>

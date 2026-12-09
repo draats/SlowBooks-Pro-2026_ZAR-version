@@ -299,3 +299,67 @@ def chart_for_entity(family: str) -> list[dict]:
             out.extend(equity_entries(family))
             placed = True
     return out
+
+
+# ============================================================================
+# South African Chart of Accounts preset (Companies Act 71 of 2008 / IFRS for SMEs)
+# ============================================================================
+# Renames default US control/seeded names to SA IFRS terminology (control
+# account numbers stay untouched so posting never drifts), and adds standard
+# South African statutory accounts.
+SA_ACCOUNT_RENAMES: dict[str, tuple[str, str]] = {
+    # number: (default US name, SA IFRS name)
+    "1000": ("Checking", "Bank / Current Account"),
+    "1100": ("Accounts Receivable", "Trade Receivables"),
+    "2000": ("Accounts Payable", "Trade Payables"),
+    "2200": ("Sales Tax Payable", "VAT Control / Output VAT"),
+    "3000": ("Owner's Equity", "Share Capital / Members' Contributions"),
+    "3100": ("Owner's Draw", "Drawings"),
+}
+
+SA_EXTRA_ACCOUNTS: list[dict] = [
+    {
+        "account_number": "2215",
+        "name": "Input VAT",
+        "account_type": "liability",
+        "detail_type": "other_current_liability",
+    },
+    {
+        "account_number": "2250",
+        "name": "Provisional Tax Payable (IRP6)",
+        "account_type": "liability",
+        "detail_type": "other_current_liability",
+    },
+    {
+        "account_number": "2260",
+        "name": "Income Tax Payable (SARS)",
+        "account_type": "liability",
+        "detail_type": "other_current_liability",
+    },
+    {
+        "account_number": "2450",
+        "name": "Director's Loan Account",
+        "account_type": "liability",
+        "detail_type": "long_term_liability",
+    },
+    {
+        "account_number": "6250",
+        "name": "SARS Penalties & Interest",
+        "account_type": "expense",
+    },
+    {
+        "account_number": "6970",
+        "name": "Income Tax Expense",
+        "account_type": "expense",
+    },
+    {
+        "account_number": "6980",
+        "name": "Accounting & Audit Fees",
+        "account_type": "expense",
+    },
+    {
+        "account_number": "6985",
+        "name": "CIPC Annual Return & Statutory Fees",
+        "account_type": "expense",
+    },
+]

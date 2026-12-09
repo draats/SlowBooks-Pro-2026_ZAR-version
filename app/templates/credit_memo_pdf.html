@@ -1,99 +1,371 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Credit Memo</title>
+    {% set vat_reg = (company.vat_registered == 'true') %}
+    {% set doc_heading = 'TAX CREDIT NOTE' if vat_reg else 'CREDIT NOTE' %}
+    {% set doc_title_short = 'Tax Credit Note' if vat_reg else 'Credit Note' %}
+    <title>{{ doc_title_short }}</title>
 <style>
 {% include '_print_text.html' %}
-    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.6in 0.75in; }
+    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.55in 0.7in 0.6in 0.7in; }
     /* every page after the first names its document and page, in the top margin (#1035) */
-    @page { @top-center { content: {{ ('Credit memo ' ~ (cm.memo_number or ''))|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7pt; color: #999; overflow-wrap: anywhere; } }
+    @page { @top-center { content: {{ (doc_title_short ~ ' ' ~ (cm.memo_number or ''))|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; overflow-wrap: anywhere; } }
     @page :first { @top-center { content: none; } }
-    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10pt; color: #1a1a2e; line-height: 1.4; }
-    .header { display: flex; justify-content: space-between; margin-bottom: 14px; }
-    .company-info { font-size: 9pt; color: #4a4a6a; }
-    .company-name { font-size: 16pt; font-weight: 700; color: #003366; margin-bottom: 4px; }
-    .company-logo { display: block; max-height: 60px; max-width: 200px; margin-bottom: 6px; }
-    .doc-title { text-align: right; }
-    .doc-title h1 { font-size: 22pt; font-weight: 700; color: #003366; margin: 0; letter-spacing: 0.05em; }
-    .doc-number { font-size: 12pt; color: #666; margin-top: 2px; }
-    .void { color: #b00020; font-weight: 700; }
-    /* The dates and terms sit beside the title, label and value on a row
-       each (#1041): a band of their own across the page pushed the line
-       table a fifth of the way down the sheet. */
-    .meta-table { margin: 6px 0 0 auto; border-collapse: collapse; }
-    .meta-table th { padding: 1px 8px 1px 0; font-size: 8pt; font-weight: 700; color: #4a4a6a; text-align: right; white-space: nowrap; }
-    .meta-table td { padding: 1px 0; font-size: 9pt; vertical-align: top; white-space: nowrap; text-align: right; }
-    .addresses { display: flex; gap: 40px; margin-bottom: 14px; }
-    .address-block { flex: 1; }
-    .address-label { font-size: 8pt; font-weight: 700; text-transform: uppercase; color: #003366; letter-spacing: 0.05em; margin-bottom: 4px; border-bottom: 1px solid #003366; padding-bottom: 2px; }
-    .address-text { font-size: 9pt; color: #333; }
-    table.line-items { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-    table.line-items > thead > tr > th { background: #003366; color: white; padding: 5px 8px; font-size: 8pt; text-transform: uppercase; text-align: left; letter-spacing: 0.03em; }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 9.5pt;
+        color: #1a2420;
+        line-height: 1.45;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Forest green top accent strip */
+    .brand-bar {
+        height: 5px;
+        background: #1b4332;
+        border-radius: 3px;
+        margin-bottom: 18px;
+    }
+
+    /* Header */
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 24px;
+        padding-bottom: 16px;
+        margin-bottom: 18px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        flex: 1;
+        min-width: 0;
+    }
+    .company-logo {
+        display: block;
+        max-height: 68px;
+        max-width: 190px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        flex: 0 0 auto;
+    }
+    .brand-text { min-width: 0; }
+    .company-name {
+        font-size: 16pt;
+        font-weight: 700;
+        color: #1b4332;
+        letter-spacing: -0.01em;
+        line-height: 1.2;
+        margin: 0 0 5px 0;
+    }
+    .company-info {
+        font-size: 8.5pt;
+        color: #4f5d57;
+        line-height: 1.45;
+    }
+    .company-reg {
+        margin-top: 3px;
+        font-size: 8pt;
+        color: #2d6a4f;
+        font-weight: 600;
+    }
+
+    .doc-title {
+        text-align: right;
+        flex: 0 0 auto;
+    }
+    .title-row {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+    }
+    .doc-title h1 {
+        font-size: 20pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin: 0;
+        letter-spacing: 0.06em;
+        line-height: 1.1;
+    }
+    .status-pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 7.5pt;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        vertical-align: middle;
+    }
+    .status-pill--void {
+        background: #fdecec;
+        color: #b00020;
+        border: 1px solid #f0b4bc;
+    }
+    .doc-number {
+        font-size: 11pt;
+        font-weight: 600;
+        color: #2d6a4f;
+        margin-top: 3px;
+    }
+
+    /* Dates and references beside the title (#1041) */
+    .meta-table {
+        margin: 8px 0 0 auto;
+        border-collapse: collapse;
+    }
+    .meta-table th {
+        padding: 2px 10px 2px 0;
+        font-size: 8pt;
+        font-weight: 600;
+        color: #5c6b64;
+        text-align: right;
+        white-space: nowrap;
+    }
+    .meta-table td {
+        padding: 2px 0;
+        font-size: 8.5pt;
+        font-weight: 600;
+        color: #1a2420;
+        vertical-align: top;
+        white-space: nowrap;
+        text-align: right;
+    }
+    .meta-table td.text {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        max-width: 210px;
+    }
+
+    /* Credit To & Summary */
+    .addresses {
+        display: flex;
+        gap: 28px;
+        align-items: flex-start;
+        margin-bottom: 20px;
+    }
+    .address-block {
+        flex: 1;
+        min-width: 0;
+    }
+    .address-label {
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #2d6a4f;
+        letter-spacing: 0.08em;
+        margin-bottom: 5px;
+        border-bottom: 1px solid #cfe0d7;
+        padding-bottom: 3px;
+    }
+    .address-text {
+        font-size: 9pt;
+        color: #2b3832;
+        line-height: 1.45;
+    }
+    .address-text strong {
+        color: #1a2420;
+        font-size: 9.5pt;
+    }
+    .credit-box {
+        flex: 0 0 auto;
+        min-width: 165px;
+        align-self: flex-start;
+        background: #f2f7f4;
+        border: 1px solid #b7d3c5;
+        border-top: 3px solid #1b4332;
+        border-radius: 6px;
+        padding: 9px 14px;
+        text-align: right;
+    }
+    .credit-box-label {
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #2d6a4f;
+        letter-spacing: 0.08em;
+    }
+    .credit-box-value {
+        font-size: 15.5pt;
+        font-weight: 700;
+        color: #1b4332;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        margin-top: 2px;
+    }
+
+    .reason-banner {
+        margin: -6px 0 14px;
+        padding: 6px 10px;
+        background: #f2f7f4;
+        border-left: 3px solid #2d6a4f;
+        border-radius: 0 4px 4px 0;
+        font-size: 8.5pt;
+        color: #1b4332;
+    }
+
+    /* Line-item table */
+    table.line-items {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 14px;
+    }
+    table.line-items > thead > tr > th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 7px 10px;
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        text-align: left;
+        letter-spacing: 0.06em;
+    }
+    table.line-items > thead > tr > th:first-child { border-radius: 4px 0 0 0; }
+    table.line-items > thead > tr > th:last-child { border-radius: 0 4px 0 0; }
     table.line-items > thead > tr > th.r { text-align: right; }
-    table.line-items > tbody > tr > td { padding: 5px 8px; font-size: 9pt; border-bottom: 1px solid #e0e0e0; }
-    table.line-items > tbody > tr > td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    table.line-items > tbody > tr:nth-child(even) { background: #f7f9fb; }
-    /* The last line row, the totals, the notes and the footer are one
-       unbreakable group of the line table (W-183, #1039): the totals never start a
-       page with no row above them, nor the notes without the totals, on
-       WeasyPrint's PDF and on Chromium's print alike (a row's own
-       break-after: avoid is not honoured by Chromium). */
+    table.line-items > tbody > tr > td {
+        padding: 7px 10px;
+        font-size: 9pt;
+        color: #1a2420;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    table.line-items > tbody > tr > td.r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    table.line-items > tbody > tr:nth-child(even) { background: #f8fbf9; }
+
+    /* Unbreakable closing group of the line table (W-183, #1039) */
     table.line-items > tbody.doc-tail { break-inside: avoid; page-break-inside: avoid; }
     table.line-items > tbody.doc-tail > tr:nth-child(even) { background: none; }
-    table.line-items > tbody.doc-tail > tr.doc-end > td { padding: 16px 0 0; border-bottom: 0; }
-    table.line-items > tbody.doc-tail > tr.alt { background: #f7f9fb; }
-    /* A long last line is cut in two (W-187): its last lines open the group,
-       so the totals keep a row above them even when the rest of it ends a page. */
+    table.line-items > tbody.doc-tail > tr.doc-end > td { padding: 14px 0 0; border-bottom: 0; }
+    table.line-items > tbody.doc-tail > tr.alt { background: #f8fbf9; }
     table.line-items > tbody > tr.row-head > td { border-bottom: 0; padding-bottom: 0; }
     table.line-items > tbody > tr.row-end > td { padding-top: 0; }
-    /* W-201: a row's figures sit on its first line, so a cut row's are where
-       any row's are. A cut is at a line boundary of the layout, so the first
-       part's last line is the layout's own, set as usual: never stretched to
-       the column's width (NEW-271). */
-    table.line-items > tbody > tr > td { vertical-align: top; }
+
     /* The end of long notes and the footer are one block (W-188). */
     .doc-close { break-inside: avoid; page-break-inside: avoid; }
     .notes.notes-end { margin-top: 0; padding-top: 0; border-top: 0; break-before: auto; page-break-before: auto; }
-    .totals { margin-left: auto; break-inside: avoid; page-break-inside: avoid; } /* a block, not a float, so the footer's break-before: avoid binds to it (#1032); never broken inside (#1033) */
-    /* the block's table is 240px at the right, and wider, to the left, when a label and its figure need it: no label wraps (W-214) */
-    .totals table { width: 240px; margin-left: auto; }
-    .totals td { padding: 3px 8px; font-size: 9pt; }
-    .totals td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .totals .label { font-weight: 700; color: #4a4a6a; white-space: nowrap; }
-    .totals .grand { font-size: 12pt; font-weight: 700; color: #003366; border-top: 2px solid #003366; padding-top: 4px; }
-    .notes { clear: both; break-before: avoid; page-break-before: avoid; margin-top: 16px; padding-top: 12px; border-top: 1px solid #ccc; font-size: 9pt; color: #666; }
-    .footer { clear: both; margin-top: 12px; break-before: avoid; page-break-before: avoid; break-inside: avoid; page-break-inside: avoid; text-align: center; font-size: 7pt; color: #999; padding: 8px 0; }
+
+    /* Totals */
+    .totals {
+        margin-left: auto;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .totals table {
+        width: 260px;
+        margin-left: auto;
+        border-collapse: collapse;
+    }
+    .totals td {
+        padding: 4px 10px;
+        font-size: 9pt;
+    }
+    .totals td.r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        color: #1a2420;
+    }
+    .totals .label {
+        font-weight: 600;
+        color: #4f5d57;
+        white-space: nowrap;
+    }
+    .totals .grand {
+        font-size: 11.5pt;
+        font-weight: 700;
+        color: #1b4332;
+        background: #f2f7f4;
+        border-top: 2px solid #1b4332;
+        border-bottom: 1px solid #b7d3c5;
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
+
+    .notes {
+        clear: both;
+        break-before: avoid;
+        page-break-before: avoid;
+        margin-top: 16px;
+        padding-top: 10px;
+        border-top: 1px solid #dde8e2;
+        font-size: 8.5pt;
+        color: #4f5d57;
+        line-height: 1.5;
+    }
+    .notes strong { color: #1b4332; }
+    .footer {
+        clear: both;
+        margin-top: 16px;
+        break-before: avoid;
+        page-break-before: avoid;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        text-align: center;
+        font-size: 8pt;
+        color: #5c6b64;
+        border-top: 1px solid #e3ece7;
+        padding-top: 8px;
+    }
 </style>
 </head>
 <body>
     {% set customer = cm.customer %}
+    <div class="brand-bar"></div>
+
     <div class="header">
-        <div>
+        <div class="brand-col">
             {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="">{% endif %}
-            {# The display name (DBA, #679) when one is set; tax and payroll forms keep the legal name.
-               Logo only (#682) leaves the heading out, but only when a logo printed. #}
-            {% if not (company_logo_data_uri and company.invoice_logo_only == 'true') %}
-            <div class="company-name">{{ company.display_name or company.company_name }}</div>
-            {% endif %}
-            <div class="company-info">
-                {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
-                {% if company.company_address2 %}{{ company.company_address2 }}<br>{% endif %}
-                {% set company_city = city_line(company.company_city, company.company_state, company.company_zip) %}
-                {% if company_city %}{{ company_city }}<br>{% endif %}
-                {% if company.company_phone %}{{ company.company_phone }}<br>{% endif %}
-                {% if company.company_email %}{{ company.company_email }}{% endif %}
+            <div class="brand-text">
+                {% if not (company_logo_data_uri and company.invoice_logo_only == 'true') %}
+                <div class="company-name">{{ company.display_name or company.company_name }}</div>
+                {% endif %}
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
+                    {% if company.company_address2 %}{{ company.company_address2 }}<br>{% endif %}
+                    {% set company_city = city_line(company.company_city, company.company_state, company.company_zip) %}
+                    {% if company_city %}{{ company_city }}<br>{% endif %}
+                    {% if company.company_phone %}{{ company.company_phone }}{% if company.company_email %} &middot; {{ company.company_email }}{% endif %}<br>{% elif company.company_email %}{{ company.company_email }}<br>{% endif %}
+                    {% if company.company_website %}{{ company.company_website }}{% endif %}
+                </div>
+                {% if company.company_reg_number or (vat_reg and company.company_vat_number) %}
+                <div class="company-reg">
+                    {% if company.company_reg_number %}Reg. No: {{ company.company_reg_number }}{% endif %}
+                    {% if company.company_reg_number and vat_reg and company.company_vat_number %} &middot; {% endif %}
+                    {% if vat_reg and company.company_vat_number %}VAT Reg. No: {{ company.company_vat_number }}{% endif %}
+                </div>
+                {% endif %}
             </div>
         </div>
         <div class="doc-title">
-            <h1>CREDIT MEMO</h1>
-            <div class="doc-number">#{{ cm.memo_number }}{% if cm.status.value == 'void' %} · <span class="void">VOID</span>{% endif %}</div>
+            <div class="title-row">
+                <h1>{{ doc_heading }}</h1>
+                {% if cm.status.value == 'void' %}<span class="status-pill status-pill--void">VOID</span>{% endif %}
+            </div>
+            <div class="doc-number">#{{ cm.memo_number }}</div>
             <table class="meta-table">
                 <tr><th scope="row">Date:</th><td>{{ cm.date | fdate }}</td></tr>
-                {% if cm.original_invoice %}<tr><th scope="row">For {{ for_label or terms('Invoice') }} #:</th><td class="text">{{ cm.original_invoice.invoice_number }}</td></tr>{% endif %}
+                {% if cm.original_invoice %}<tr><th scope="row">{% if vat_reg %}Original Tax Invoice #{% else %}For {{ for_label or terms('Invoice') }} #{% endif %}:</th><td class="text">{{ cm.original_invoice.invoice_number }}</td></tr>{% endif %}
                 {% if cm.is_write_off %}<tr><th scope="row">Type:</th><td>Write-off</td></tr>{% endif %}
             </table>
         </div>
     </div>
+
+    {% if cm.reason %}
+    <div class="reason-banner"><strong>Reason for Credit Note:</strong> {{ cm.reason }}</div>
+    {% endif %}
 
     <div class="addresses">
         <div class="address-block">
@@ -105,48 +377,55 @@
                 {% if customer.bill_address2 %}{{ customer.bill_address2 }}<br>{% endif %}
                 {% set bill_city = city_line(customer.bill_city, customer.bill_state, customer.bill_zip) %}
                 {% if bill_city %}{{ bill_city }}<br>{% endif %}
-                {% if customer.bill_address1 or bill_city %}{% set bill_country = country_line(customer.bill_country) %}{% if bill_country %}{{ bill_country }}{% endif %}{% endif %}
+                {% if customer.bill_address1 or bill_city %}{% set bill_country = country_line(customer.bill_country) %}{% if bill_country %}{{ bill_country }}<br>{% endif %}{% endif %}
+                {% if vat_reg and customer.vat_number %}<span style="font-size:8pt;color:#2d6a4f;font-weight:600;">VAT No: {{ customer.vat_number }}</span><br>{% endif %}
+                {% if customer.company_reg_number %}<span style="font-size:8pt;color:#5c6b64;">Reg. No: {{ customer.company_reg_number }}</span>{% endif %}
                 {% endif %}
             </div>
         </div>
+        {% if cm.status.value != 'void' %}
+        <div class="credit-box">
+            <div class="credit-box-label">Total Credit</div>
+            <div class="credit-box-value">{{ (cm.total or 0) | currency }}</div>
+        </div>
+        {% endif %}
     </div>
 
     <table class="line-items">
-        <thead><tr><th scope="col">Description</th><th scope="col" class="r" style="width:60px;">Qty</th><th scope="col" class="r" style="width:80px;">Rate</th><th scope="col" class="r" style="width:80px;">Amount</th></tr></thead>
+        <thead><tr><th scope="col">Description</th><th scope="col" class="r" style="width:60px;">Qty</th><th scope="col" class="r" style="width:90px;">Rate</th><th scope="col" class="r" style="width:95px;">Amount</th></tr></thead>
         <tbody>
-        {#- What is short stays in the last group (#1045): a last line with a long
-           description is not bound to the totals, and long notes follow the
-           table as a block of their own, free to break, with no column
-           headings over them. #}
+        {#- What is short stays in the last group (#1045) #}
         {%- set long_last = cm.lines and ((cm.lines|last).description or '')|length > 600 and last_line_cut != 'kept' %}
         {%- set long_notes = (cm.notes or '')|length > 1000 %}
         {% for line in cm.lines %}
             {% if loop.last and not long_last %}</tbody><tbody class="doc-tail">{% endif %}
-            {#- a long last line: its end opens the group (W-187) #}
             {%- set cut = loop.last and long_last %}
             {%- set d_head, d_end = line_cut(line.description or '') if cut else (line.description or '', '') %}
+            {%- set vat_tag %}{% if vat_reg and line.vat_code == 'zero_rated' %} <span style="font-size:8px;color:#5c6b64;">(Zero-Rated)</span>{% elif vat_reg and line.vat_code == 'exempt' %} <span style="font-size:8px;color:#5c6b64;">(Exempt)</span>{% elif vat_reg and line.vat_code == 'out_of_scope' %} <span style="font-size:8px;color:#5c6b64;">(No VAT)</span>{% endif %}{% endset %}
             <tr{% if loop.index is even or cut %} class="{{ ['alt' if loop.index is even, 'row-head' if cut, 'joined' if d_end] | select | join(' ') }}"{% endif %}{% if cut %} data-last-line{% endif %}>
-                <td>{{ d_head | desc }}</td>
+                <td>{{ d_head | desc }}{% if not d_end %}{{ vat_tag }}{% endif %}</td>
                 <td class="r">{{ line.quantity | qty }}</td>
                 <td class="r">{{ line.rate | rate }}</td>
                 <td class="r">{{ line.amount | currency }}</td>
             </tr>
-            {% if cut %}</tbody><tbody class="doc-tail"><tr class="{% if loop.index is even %}alt {% endif %}row-end"><td>{{ d_end | desc }}</td><td colspan="3"></td></tr>{% endif %}
+            {% if cut %}</tbody><tbody class="doc-tail"><tr class="{% if loop.index is even %}alt {% endif %}row-end"><td>{{ d_end | desc }}{% if d_end %}{{ vat_tag }}{% endif %}</td><td colspan="3"></td></tr>{% endif %}
         {% endfor %}
         {% if not cm.lines %}</tbody><tbody class="doc-tail">{% endif %}
         <tr class="doc-end"><td colspan="4">
 
     <div class="totals">
         <table>
-            <tr><td class="label">Subtotal</td><td class="r">{{ cm.subtotal | currency }}</td></tr>
-            {% if cm.tax_amount and cm.tax_amount != 0 %}
+            <tr><td class="label">{% if vat_reg %}Subtotal (Excl. VAT){% else %}Subtotal{% endif %}</td><td class="r">{{ cm.subtotal | currency }}</td></tr>
+            {% if vat_reg %}
+            <tr><td class="label">VAT ({{ cm.tax_rate | tax_percent }}%)</td><td class="r">{{ (cm.tax_amount or 0) | currency }}</td></tr>
+            {% elif cm.tax_amount and cm.tax_amount != 0 %}
             <tr><td class="label">Tax ({{ cm.tax_rate | tax_percent }}%)</td><td class="r">{{ cm.tax_amount | currency }}</td></tr>
             {% endif %}
-            <tr><td class="label grand">Total Credit</td><td class="r grand">{{ cm.total | currency }}</td></tr>
+            <tr><td class="label grand">{% if vat_reg %}Total Credit (Incl. VAT){% else %}Total Credit{% endif %}</td><td class="r grand">{{ cm.total | currency }}</td></tr>
             {% if cm.amount_applied and cm.amount_applied != 0 %}
             <tr><td class="label">Applied</td><td class="r">{{ cm.amount_applied | currency }}</td></tr>
             {% endif %}
-            {% if cm.status.value != 'void' %}
+            {% if cm.status.value != 'void' and cm.amount_applied and cm.amount_applied != 0 %}
             <tr><td class="label grand">Remaining Credit</td><td class="r grand">{{ cm.balance_remaining | currency }}</td></tr>
             {% endif %}
         </table>
@@ -156,8 +435,8 @@
     <div class="notes"><strong>Notes:</strong> {{ cm.notes }}</div>
     {% endif %}
 
-    {% if not long_notes %}
-    <div class="footer">Generated by SlowBooks Pro 2026</div>
+    {% if not long_notes and company.invoice_footer %}
+    <div class="footer">{{ company.invoice_footer }}</div>
     {% endif %}
         </td></tr>
         </tbody>
@@ -167,7 +446,7 @@
     {% set n_head, n_end = tail_split(cm.notes) %}
     <div class="notes"><strong>Notes:</strong> {{ n_head }}</div>
     <div class="doc-close"><div class="notes notes-end">{{ n_end }}</div>
-    <div class="footer">Generated by SlowBooks Pro 2026</div></div>
+    {% if company.invoice_footer %}<div class="footer">{{ company.invoice_footer }}</div>{% endif %}</div>
     {% endif %}
 </body>
 </html>

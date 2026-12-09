@@ -64,6 +64,7 @@ class VendorCredit(Base):
     tax_rate = Column(DocumentTaxRate, default=0)  # a fraction: 8.875% is 0.08875
     tax_amount = Column(Numeric(15, 2), default=0)
     total = Column(Numeric(15, 2), default=0)
+    vat_inclusive = Column(Boolean, nullable=False, default=False, server_default=false())
     amount_applied = Column(Numeric(15, 2), default=0)
     balance_remaining = Column(Numeric(15, 2), default=0)
 
@@ -137,6 +138,8 @@ class VendorCreditLine(Base):
     cost_code_id = Column(Integer, ForeignKey("cost_codes.id"), nullable=True)
     # Per-line cost type; NULL falls back to the cost code's default.
     cost_type = Column(String(20), nullable=True)
+    vat_code = Column(String(20), nullable=True)
+    is_capital_goods = Column(Boolean, nullable=False, default=False, server_default=false())
     line_order = Column(Integer, default=0)
 
     vendor_credit = relationship("VendorCredit", back_populates="lines")

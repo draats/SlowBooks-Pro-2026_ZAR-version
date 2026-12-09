@@ -1,6 +1,6 @@
 from datetime import date as dt_date, datetime
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import (
     BaseModel,
     Field,
@@ -57,6 +57,8 @@ class BillLineCreate(StrictModel):
     # Use tax (construction): null follows the job's sales tax rule, true
     # accrues it on this line anyway, false never does.
     use_tax: Optional[bool] = None
+    vat_code: Optional[Literal["standard", "zero_rated", "exempt", "out_of_scope"]] = None
+    is_capital_goods: bool = False
     description: Optional[str] = None
     quantity: Optional[float] = None
     rate: Optional[float] = None
@@ -135,6 +137,8 @@ class BillLineResponse(BaseModel):
     function: Optional[str] = None
     is_billable: bool = False
     use_tax: Optional[bool] = None
+    vat_code: Optional[str] = None
+    is_capital_goods: bool = False
     description: Optional[str] = None
     quantity: Decimal = Decimal("0")
     rate: RateOut = Decimal("0")
@@ -161,6 +165,7 @@ class BillCreate(StrictModel):
     ref_number: Optional[str] = None
     po_id: Optional[int] = None
     tax_rate: TaxRateFloat = 0
+    vat_inclusive: bool = False
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -208,6 +213,7 @@ class BillUpdate(StrictModel):
     payment_term_id: Optional[int] = Field(None, ge=1, le=9223372036854775807)
     ref_number: Optional[str] = None
     tax_rate: Optional[TaxRateFloat] = None
+    vat_inclusive: Optional[bool] = None
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -249,6 +255,7 @@ class BillResponse(BaseModel):
     tax_rate: TaxRateOut = Decimal("0")
     tax_amount: AmountOut = Decimal("0")
     total: AmountOut = Decimal("0")
+    vat_inclusive: bool = False
     amount_paid: AmountOut = Decimal("0")
     balance_due: AmountOut = Decimal("0")
     retainage_held: Decimal = Decimal("0")

@@ -100,8 +100,9 @@
             }
             if (numeric) {
                 if (ch === '$') { i = next; continue; }
+                if (ch === 'R' && (!last() || last() === ' ' || last() === '-') && /^\s*[0-9.]/.test(text.slice(next, next + 4))) { i = next; continue; }
                 if (ch === ',' && DIGIT.test(last() || '') && DIGIT.test(text[next] || '')) { i = next; continue; }
-                if (ch === '(' && /^\s*\$?\s*[0-9.]/.test(text.slice(next, next + 8))) { emit('-', i, next); i = next; continue; }
+                if (ch === '(' && /^\s*(?:\$|R)?\s*[0-9.]/.test(text.slice(next, next + 8))) { emit('-', i, next); i = next; continue; }
                 if (ch === ')') {
                     const spaced = last() === ' ';
                     if (DIGIT.test((spaced ? out[out.length - 2] : last()) || '')) {

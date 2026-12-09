@@ -308,10 +308,21 @@ def import_vendors(db: Session, csv_text: str) -> dict:
 
 def _amount(row: dict, key: str) -> Decimal | None:
     """The cell as an amount (blank is 0), or None when it is not one."""
-    raw = (row.get(key) or "").strip().replace(",", "").lstrip("$")
+    raw = (row.get(key) or "").strip().replace("\u00a0", "").replace(",", "")
     # "varies": a price list's word for a price set on each sale, as an
     # item at 0 is (#710's sample list); any other word is refused.
     if not raw or raw.lower() in ("varies", "variable"):
+        return Decimal("0")
+    sign = ""
+    if raw.startswith("-"):
+        sign = "-"
+        raw = raw[1:].strip()
+    if raw.upper().startswith("ZAR"):
+        raw = raw[3:].strip()
+    elif raw[:1] in ("R", "r", "$", "€", "£"):
+        raw = raw[1:].strip()
+    raw = sign + raw.replace(" ", "")
+    if not raw or raw == "-":
         return Decimal("0")
     try:
         value = Decimal(raw)

@@ -5,23 +5,184 @@
 <style>
 {% include '_print_text.html' %}
     {# The paper follows the pdf_paper_size setting, as the report PDFs do (#807). #}
-    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.6in 0.75in; }
-    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10pt; color: #1a1a2e; line-height: 1.4; }
-    .header { display: flex; justify-content: space-between; margin-bottom: 20px; }
-    .company-info { font-size: 9pt; color: #4a4a6a; }
-    .company-name { font-size: 16pt; font-weight: 700; color: #003366; margin-bottom: 4px; }
-    .company-logo { display: block; max-height: 60px; max-width: 200px; margin-bottom: 6px; }
-    .doc-title { text-align: right; }
-    .doc-title h1 { font-size: 22pt; font-weight: 700; color: #003366; margin: 0; letter-spacing: 0.05em; }
-    .as-of { font-size: 10pt; color: #666; margin-top: 4px; }
-    .customer-block { margin-bottom: 20px; padding: 12px; background: #f7f9fb; border: 1px solid #e0e0e0; }
-    .customer-name { font-size: 14pt; font-weight: 700; color: #003366; margin-bottom: 4px; }
-    .customer-info { font-size: 9pt; color: #333; }
-    table.activity { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-    table.activity > thead > tr > th { background: #003366; color: white; padding: 5px 8px; font-size: 8pt; text-transform: uppercase; text-align: left; letter-spacing: 0.03em; }
+    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.55in 0.7in 0.6in 0.7in; }
+    @page { @top-center { content: "Statement \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 9.5pt;
+        color: #1a2420;
+        line-height: 1.45;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Forest green top accent strip */
+    .brand-bar {
+        height: 5px;
+        background: #1b4332;
+        border-radius: 3px;
+        margin-bottom: 18px;
+    }
+
+    /* Header */
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 24px;
+        padding-bottom: 16px;
+        margin-bottom: 18px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+        flex: 1;
+        min-width: 0;
+    }
+    .company-logo {
+        display: block;
+        max-height: 68px;
+        max-width: 190px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        flex: 0 0 auto;
+    }
+    .brand-text { min-width: 0; }
+    .company-name {
+        font-size: 16pt;
+        font-weight: 700;
+        color: #1b4332;
+        letter-spacing: -0.01em;
+        line-height: 1.2;
+        margin: 0 0 5px 0;
+    }
+    .company-info {
+        font-size: 8.5pt;
+        color: #4f5d57;
+        line-height: 1.45;
+    }
+    .company-reg {
+        margin-top: 3px;
+        font-size: 8pt;
+        color: #2d6a4f;
+        font-weight: 600;
+    }
+    .doc-title {
+        text-align: right;
+        flex: 0 0 auto;
+    }
+    .doc-title h1 {
+        font-size: 20pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin: 0;
+        letter-spacing: 0.06em;
+        line-height: 1.1;
+    }
+    .as-of {
+        font-size: 9pt;
+        font-weight: 600;
+        color: #2d6a4f;
+        margin-top: 5px;
+    }
+
+    /* Customer & Balance Due card */
+    .customer-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 24px;
+        margin-bottom: 20px;
+    }
+    .customer-block {
+        flex: 1;
+        min-width: 0;
+        padding: 10px 14px;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-radius: 6px;
+    }
+    .customer-label {
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #2d6a4f;
+        letter-spacing: 0.08em;
+        margin-bottom: 4px;
+    }
+    .customer-name {
+        font-size: 12.5pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin-bottom: 3px;
+    }
+    .customer-info {
+        font-size: 8.5pt;
+        color: #2b3832;
+        line-height: 1.45;
+    }
+    .balance-box {
+        flex: 0 0 auto;
+        min-width: 170px;
+        background: #f2f7f4;
+        border: 1px solid #b7d3c5;
+        border-top: 3px solid #1b4332;
+        border-radius: 6px;
+        padding: 10px 14px;
+        text-align: right;
+    }
+    .balance-box-label {
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #2d6a4f;
+        letter-spacing: 0.08em;
+    }
+    .balance-box-value {
+        font-size: 15.5pt;
+        font-weight: 700;
+        color: #1b4332;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        margin-top: 2px;
+    }
+
+    /* Activity table */
+    table.activity {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 14px;
+    }
+    table.activity > thead > tr > th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 7px 9px;
+        font-size: 7.5pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        text-align: left;
+        letter-spacing: 0.05em;
+    }
+    table.activity > thead > tr > th:first-child { border-radius: 4px 0 0 0; }
+    table.activity > thead > tr > th:last-child { border-radius: 0 4px 0 0; }
     table.activity > thead > tr > th.r { text-align: right; }
-    table.activity > tbody > tr > td { padding: 5px 8px; font-size: 9pt; border-bottom: 1px solid #e0e0e0; }
-    table.activity > tbody > tr > td.r { text-align: right; font-variant-numeric: tabular-nums; }
+    table.activity > tbody > tr > td {
+        padding: 6px 9px;
+        font-size: 8.75pt;
+        color: #1a2420;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    table.activity > tbody > tr > td.r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
     /* Date, type, number and the amounts never wrap; Description takes the
        rest of the width and wraps inside it. */
     table.activity > thead > tr > th, table.activity > tbody > tr > td.nw, table.activity > tbody > tr > td.r { white-space: nowrap; }
@@ -29,44 +190,66 @@
     /* a number is on one line in a column as wide as that line and no
        wider than this, and a longer one wraps there */
     table.activity > tbody > tr > td.number { max-width: 1.1in; }
-    table.activity > tbody > tr.alt { background: #f7f9fb; }
-    /* The last line, the summary and the footer are one unbreakable group of
-       the activity table (#1047, as #1039 for the invoice): the summary never
-       starts a page with no line above it, on WeasyPrint's PDF and on
-       Chromium's print alike. */
+    table.activity > tbody > tr.alt { background: #f8fbf9; }
+    /* The last line and the summary are one unbreakable group of the activity
+       table (#1047, as #1039 for the invoice): the summary never starts a page
+       with no line above it, on WeasyPrint's PDF and on Chromium's print alike. */
     table.activity > tbody.doc-tail { break-inside: avoid; page-break-inside: avoid; }
     table.activity > tbody.doc-tail > tr.doc-end > td { padding: 0; border-bottom: 0; }
+
     .aging-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-    .aging-table th { background: #4a4a6a; color: white; padding: 5px 8px; font-size: 8pt; text-transform: uppercase; text-align: right; }
+    .aging-table th { background: #2d6a4f; color: white; padding: 5px 8px; font-size: 8pt; text-transform: uppercase; text-align: right; }
     .aging-table th:first-child { text-align: left; }
     .aging-table td { padding: 5px 8px; font-size: 10pt; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
     .aging-table td:first-child { text-align: left; }
+
     .summary { margin-left: auto; margin-top: 16px; break-inside: avoid; page-break-inside: avoid; }
     /* the table is 260px at the right, and wider, to the left, when a label and its figure need it: no label wraps (W-214, NEW-273) */
-    .summary table { width: 260px; margin-left: auto; }
-    .summary td { padding: 3px 8px; font-size: 10pt; white-space: nowrap; }
-    .summary td.r { text-align: right; font-variant-numeric: tabular-nums; }
-    .summary .label { font-weight: 700; color: #4a4a6a; }
-    .summary .grand { font-size: 14pt; font-weight: 700; color: #003366; border-top: 2px solid #003366; padding-top: 4px; }
-    .footer { clear: both; margin-top: 12px; break-before: avoid; page-break-before: avoid; break-inside: avoid; page-break-inside: avoid; text-align: center; font-size: 7pt; color: #999; padding: 8px 0; }
+    .summary table { width: 260px; margin-left: auto; border-collapse: collapse; }
+    .summary td { padding: 4px 10px; font-size: 9pt; white-space: nowrap; }
+    .summary td.r { text-align: right; font-variant-numeric: tabular-nums; color: #1a2420; }
+    .summary .label { font-weight: 600; color: #4f5d57; }
+    .summary .grand {
+        font-size: 11.5pt;
+        font-weight: 700;
+        color: #1b4332;
+        background: #f2f7f4;
+        border-top: 2px solid #1b4332;
+        border-bottom: 1px solid #b7d3c5;
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
 </style>
 </head>
 <body>
+    {% set vat_reg = (company.vat_registered == 'true') %}
+    {% macro money(v) %}{% if v < 0 %}-{{ (-v) | currency }}{% else %}{{ v | currency }}{% endif %}{% endmacro %}
+
+    <div class="brand-bar"></div>
+
     <div class="header">
-        <div>
+        <div class="brand-col">
             {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="">{% endif %}
-            {# The display name (DBA, #679) when one is set; tax and payroll forms keep the legal name.
-               Logo only (#682) leaves the heading out, but only when a logo printed. #}
-            {% if not (company_logo_data_uri and company.invoice_logo_only == 'true') %}
-            <div class="company-name">{{ company.display_name or company.company_name }}</div>
-            {% endif %}
-            <div class="company-info">
-                {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
-                {% if company.company_address2 %}{{ company.company_address2 }}<br>{% endif %}
-                {% set company_city = city_line(company.company_city, company.company_state, company.company_zip) %}
-                {% if company_city %}{{ company_city }}<br>{% endif %}
-                {% if company.company_phone %}{{ company.company_phone }}<br>{% endif %}
-                {% if company.company_email %}{{ company.company_email }}{% endif %}
+            <div class="brand-text">
+                {# The display name (DBA, #679) when one is set; tax and payroll forms keep the legal name.
+                   Logo only (#682) leaves the heading out, but only when a logo printed. #}
+                {% if not (company_logo_data_uri and company.invoice_logo_only == 'true') %}
+                <div class="company-name">{{ company.display_name or company.company_name }}</div>
+                {% endif %}
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
+                    {% if company.company_address2 %}{{ company.company_address2 }}<br>{% endif %}
+                    {% set company_city = city_line(company.company_city, company.company_state, company.company_zip) %}
+                    {% if company_city %}{{ company_city }}<br>{% endif %}
+                    {% if company.company_phone %}{{ company.company_phone }}<br>{% endif %}
+                    {% if company.company_email %}{{ company.company_email }}{% endif %}
+                </div>
+                {% if vat_reg and company.company_vat_number %}
+                <div class="company-reg">VAT Reg. No: {{ company.company_vat_number }}</div>
+                {% endif %}
+                {% if company.company_ein %}
+                <div class="company-reg">Reg. No: {{ company.company_ein }}</div>
+                {% endif %}
             </div>
         </div>
         <div class="doc-title">
@@ -75,14 +258,22 @@
         </div>
     </div>
 
-    <div class="customer-block">
-        <div class="customer-name">{{ customer.name }}</div>
-        <div class="customer-info">
-            {% if customer.bill_address1 %}{{ customer.bill_address1 }}<br>{% endif %}
-            {% if customer.bill_address2 %}{{ customer.bill_address2 }}<br>{% endif %}
-            {% set bill_city = city_line(customer.bill_city, customer.bill_state, customer.bill_zip) %}
-            {% if bill_city %}{{ bill_city }}<br>{% endif %}
-            {% if customer.bill_address1 or bill_city %}{% set bill_country = country_line(customer.bill_country) %}{% if bill_country %}{{ bill_country }}{% endif %}{% endif %}
+    <div class="customer-row">
+        <div class="customer-block">
+            <div class="customer-label">Statement For</div>
+            <div class="customer-name">{{ customer.name }}</div>
+            <div class="customer-info">
+                {% if customer.bill_address1 %}{{ customer.bill_address1 }}<br>{% endif %}
+                {% if customer.bill_address2 %}{{ customer.bill_address2 }}<br>{% endif %}
+                {% set bill_city = city_line(customer.bill_city, customer.bill_state, customer.bill_zip) %}
+                {% if bill_city %}{{ bill_city }}<br>{% endif %}
+                {% if customer.bill_address1 or bill_city %}{% set bill_country = country_line(customer.bill_country) %}{% if bill_country %}{{ bill_country }}<br>{% endif %}{% endif %}
+                {% if vat_reg and customer.vat_number %}VAT No: {{ customer.vat_number }}{% endif %}
+            </div>
+        </div>
+        <div class="balance-box">
+            <div class="balance-box-label">Balance Due</div>
+            <div class="balance-box-value">{{ money(activity.balance_due) }}</div>
         </div>
     </div>
 
@@ -98,7 +289,6 @@
         {# One chronological list — invoices, payments and credit memos
            interleaved by date — with the running balance after each line
            (routes/reports/receivables.statement_activity). #}
-        {% macro money(v) %}{% if v < 0 %}-{{ (-v) | currency }}{% else %}{{ v | currency }}{% endif %}{% endmacro %}
         {% for line in activity.lines %}
             {% if loop.last %}</tbody><tbody class="doc-tail">{% endif %}
             <tr{% if loop.index is even %} class="alt"{% endif %}>
@@ -106,7 +296,7 @@
                 <td class="nw">{{ line.type }}</td>
                 <td class="number">{{ line.number | own_width }}</td>
                 <td class="desc">{{ line.description | desc }}</td>
-                <td class="r"{% if line.amount < 0 %} style="color: #006600;"{% endif %}>{{ money(line.amount) }}</td>
+                <td class="r"{% if line.amount < 0 %} style="color: #2d6a4f; font-weight: 600;"{% endif %}>{{ money(line.amount) }}</td>
                 <td class="r">{{ money(line.balance) }}</td>
             </tr>
         {% endfor %}
@@ -122,8 +312,6 @@
             {% if activity.retainage_held %}<tr><td class="label">Retainage held, not yet due</td><td class="r">{{ money(activity.retainage_held) }}</td></tr>{% endif %}
         </table>
     </div>
-
-    <div class="footer">Generated by SlowBooks Pro 2026</div>
         </td></tr>
         </tbody>
     </table>

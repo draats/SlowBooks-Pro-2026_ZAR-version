@@ -62,14 +62,30 @@ PAYPAL_NEW_SIG = {
 }
 BOFA_DETAIL_SIG = {"Date", "Description", "Amount", "Running Bal."}
 
+# South African bank CSV signatures
+CAPITEC_SA_SIG = {"Posting Date", "Transaction Date", "Description", "Money In", "Money Out"}
+CAPITEC_SA_ALT_SIG = {"Description", "Original Description", "Money In", "Money Out"}
+TYMEBANK_SA_SIG = {"Date", "Description", "Fees", "Money Out", "Money In"}
+INVESTEC_SA_SIG = {"Posted Date", "Transaction Date", "Description", "Debit", "Credit"}
+INVESTEC_SA_ALT_SIG = {"Posted Date", "Description", "Action", "Debit", "Credit"}
+STANDARD_BANK_SA_SIG = {"Date", "Description 1", "Amount"}
+STANDARD_BANK_SA_ALT_SIG = {"Account Number", "Date", "Description", "Amount"}
+ABSA_SA_SIG = {"Date", "Transaction Description", "Amount", "Balance"}
+ABSA_SA_REF_SIG = {"Date", "Description", "Reference", "Amount", "Balance"}
+NEDBANK_SA_SIG = {"Transaction Date", "Description", "Amount", "Balance"}
+FNB_SA_SIG = {"Date", "Amount", "Balance", "Description"}
+
 # How far into a file parse_csv will look for the header row. Bank of
-# America puts a statement summary of roughly eight lines above it;
-# every other supported export puts the header on row 1.
+# America, FNB, and Nedbank put a statement summary above the header.
 PREAMBLE_SCAN_LINES = 25
 
 
-def detect_format(headers: set[str]) -> str:
-    """Detect CSV format by header column signature (not filename)."""
+def detect_format(
+    headers: set[str],
+    preamble: str = "",
+    raw_headers: Optional[list[str]] = None,
+) -> str:
+    """Detect CSV format by header column signature and optional preamble text."""
     if CHASE_CHECKING_SIG.issubset(headers):
         return "chase_checking"
     if CHASE_CREDIT_SIG.issubset(headers):
@@ -80,13 +96,80 @@ def detect_format(headers: set[str]) -> str:
         return "paypal_new"
     if BOFA_DETAIL_SIG.issubset(headers):
         return "bofa_detail"
+
+    # South African banks — distinctive column sets first
+    if CAPITEC_SA_SIG.issubset(headers) or CAPITEC_SA_ALT_SIG.issubset(headers):
+        return "capitec_sa"
+    if TYMEBANK_SA_SIG.issubset(headers):
+        return "tymebank_sa"
+    if INVESTEC_SA_SIG.issubset(headers) or INVESTEC_SA_ALT_SIG.issubset(headers):
+        return "investec_sa"
+    if STANDARD_BANK_SA_SIG.issubset(headers) or STANDARD_BANK_SA_ALT_SIG.issubset(headers):
+        return "standard_bank_sa"
+
+    preamble_lower = (preamble or "").lower()
+    has_date = bool(headers & {"Date", "Transaction Date", "Posting Date", "Posted Date", "Value Date"})
+    has_desc = bool(headers & {"Description", "Description 1", "Transaction Description", "Narrative", "Details"})
+    has_amt = "Amount" in headers or ({"Debit", "Credit"}.issubset(headers)) or ({"Money In", "Money Out"}.issubset(headers))
+
+    if has_date and has_desc and has_amt:
+        if "tymebank" in preamble_lower or "tyme bank" in preamble_lower:
+            return "tymebank_sa"
+        if "capitec" in preamble_lower:
+            return "capitec_sa"
+        if "investec" in preamble_lower:
+            return "investec_sa"
+        if "standard bank" in preamble_lower or "sbsa" in preamble_lower:
+            return "standard_bank_sa"
+        if "nedbank" in preamble_lower or "statement enquiry" in preamble_lower:
+            return "nedbank_sa"
+        if "absa" in preamble_lower:
+            return "absa_sa"
+        if (
+            "fnb" in preamble_lower
+            or "first national bank" in preamble_lower
+            or "account transaction history" in preamble_lower
+        ):
+            return "fnb_sa"
+
+    if ABSA_SA_SIG.issubset(headers) or ABSA_SA_REF_SIG.issubset(headers):
+        return "absa_sa"
+    if NEDBANK_SA_SIG.issubset(headers):
+        return "nedbank_sa"
+    if FNB_SA_SIG.issubset(headers):
+        # FNB's signature column order puts Amount and Balance before Description,
+        # or includes Service Fee / Accrued Bank Charges.
+        cleaned = [h.strip().strip('"').strip("'") for h in (raw_headers or []) if h]
+        if (
+            "Service Fee" in headers
+            or "Accrued Bank Charges" in headers
+            or (len(cleaned) >= 4 and cleaned[:4] == ["Date", "Amount", "Balance", "Description"])
+        ):
+            return "fnb_sa"
+
     return "unknown"
 
 
-def parse_date(val: str) -> date:
-    """Parse a date string with broad format tolerance."""
+def parse_date(val: str, *, dmy_first: bool = False) -> date:
+    """Parse a date string with broad format tolerance (US and SA bank formats)."""
     val = val.strip()
-    for fmt in ("%m/%d/%Y", "%Y-%m-%d", "%m-%d-%Y", "%d/%m/%Y"):
+    unambiguous = (
+        "%Y-%m-%d",
+        "%Y/%m/%d",
+        "%Y%m%d",
+        "%d %b %Y",
+        "%d%b%Y",
+        "%d-%b-%Y",
+        "%d/%b/%Y",
+        "%d %B %Y",
+        "%d-%B-%Y",
+    )
+    ambiguous = (
+        ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%m/%d/%Y", "%m-%d-%Y")
+        if dmy_first
+        else ("%m/%d/%Y", "%m-%d-%Y", "%d/%m/%Y", "%d-%m-%Y")
+    )
+    for fmt in (*unambiguous, *ambiguous):
         try:
             return datetime.strptime(val, fmt).date()
         except ValueError:
@@ -96,7 +179,7 @@ def parse_date(val: str) -> date:
     except ImportError:
         raise DataProblem(f"Cannot parse date: {val}")
     try:
-        return dateparser.parse(val).date()
+        return dateparser.parse(val, dayfirst=dmy_first).date()
     except (ValueError, OverflowError, TypeError) as exc:
         # dateutil raises OverflowError (not ValueError) on an absurd number
         # like 99999999999999999999; keep every unparseable date one kind of
@@ -355,6 +438,210 @@ def parse_bofa_detail(reader: csv.DictReader) -> list[dict]:
     return transactions
 
 
+# ── South African bank CSV parsers ───────────────────────────────────────
+
+_SA_BALANCE_METADATA = (
+    "opening balance",
+    "closing balance",
+    "balance brought forward",
+    "balance carried forward",
+    "brought forward",
+    "carried forward",
+    "statement opening balance",
+    "statement closing balance",
+)
+
+
+def _row_first(row: dict, *keys: str) -> str:
+    """Return the first non-empty stripped value among candidate column names."""
+    for key in keys:
+        val = row.get(key)
+        if val is not None and str(val).strip():
+            return str(val).strip()
+    return ""
+
+
+def _parse_sa_bank(
+    reader: csv.DictReader,
+    *,
+    bank_label: str,
+    date_cols: tuple[str, ...],
+    desc_cols: tuple[str, ...],
+    extra_desc_cols: tuple[str, ...] = (),
+    amount_cols: tuple[str, ...] = ("Amount",),
+    debit_cols: tuple[str, ...] = ("Debit", "Money Out"),
+    credit_cols: tuple[str, ...] = ("Credit", "Money In"),
+    fee_cols: tuple[str, ...] = ("Fee", "Fees", "Service Fee"),
+) -> list[dict]:
+    """Shared parser for South African bank CSV exports (FNB, Standard Bank,
+    Absa, Nedbank, Capitec, Investec, TymeBank).
+
+    Handles SA date formats (YYYY/MM/DD, YYYYMMDD, DD/MM/YYYY, DD MMM YYYY,
+    DDMMMYYYY), R/ZAR currency prefixes, space/NBSP thousands separators,
+    single signed amount or Debit/Credit (Money Out/Money In) pairs, and
+    skips statement balance summary rows.
+    """
+    # Normalize DictReader fieldnames so leading/trailing spaces never miss.
+    if reader.fieldnames:
+        reader.fieldnames = [
+            (h.strip().strip('"').strip("'") if h else h) for h in reader.fieldnames
+        ]
+    transactions = []
+    for row in reader:
+        date_str = _row_first(row, *date_cols)
+        if not date_str:
+            continue
+
+        primary_desc = _row_first(row, *desc_cols)
+        extra_parts = [
+            _row_first(row, col) for col in extra_desc_cols if _row_first(row, col)
+        ]
+        # Avoid repeating the exact same text if Reference duplicates Description
+        desc_parts = [p for p in [primary_desc, *extra_parts] if p]
+        deduped_parts: list[str] = []
+        for p in desc_parts:
+            if not deduped_parts or p.lower() != deduped_parts[-1].lower():
+                deduped_parts.append(p)
+        description = " - ".join(deduped_parts)
+
+        if description.lower().startswith(_SA_BALANCE_METADATA):
+            continue
+
+        amount_str = _row_first(row, *amount_cols)
+        debit_str = _row_first(row, *debit_cols)
+        credit_str = _row_first(row, *credit_cols)
+        fee_str = _row_first(row, *fee_cols)
+
+        if not amount_str and not debit_str and not credit_str:
+            continue
+
+        try:
+            txn_date = parse_date(date_str, dmy_first=True)
+            if amount_str:
+                amount = _parse_amount(amount_str)
+            else:
+                money_out = abs(_parse_amount(debit_str)) if debit_str else Decimal("0")
+                money_in = abs(_parse_amount(credit_str)) if credit_str else Decimal("0")
+                amount = _q(money_in - money_out)
+            fee = _parse_amount(fee_str) if fee_str else Decimal("0")
+        except (ValueError, InvalidOperation, DataProblem) as e:
+            logger.warning("Skipping %s row: %s", bank_label, e)
+            continue
+
+        if amount == 0:
+            continue
+
+        entry = {
+            "date": txn_date,
+            "amount": amount,
+            "payee": primary_desc or description or bank_label,
+            "description": description or primary_desc or bank_label,
+            "check_number": None,
+        }
+        if fee != 0:
+            entry["fee"] = fee
+        transactions.append(entry)
+    return transactions
+
+
+def parse_fnb_sa(reader: csv.DictReader) -> list[dict]:
+    """Parse FNB South Africa CSV export (Date, Amount, Balance, Description[, Reference, Service Fee])."""
+    return _parse_sa_bank(
+        reader,
+        bank_label="FNB",
+        date_cols=("Date", "Transaction Date", "Posting Date"),
+        desc_cols=("Description", "Narrative"),
+        extra_desc_cols=("Reference",),
+        amount_cols=("Amount",),
+        fee_cols=("Service Fee", "Accrued Bank Charges", "Fee"),
+    )
+
+
+def parse_standard_bank_sa(reader: csv.DictReader) -> list[dict]:
+    """Parse Standard Bank SA CSV export (Date, Description[ 1/2], Amount, Balance)."""
+    return _parse_sa_bank(
+        reader,
+        bank_label="Standard Bank",
+        date_cols=("Date", "Transaction Date", "Value Date"),
+        desc_cols=("Description 1", "Description"),
+        extra_desc_cols=("Description 2", "Reference"),
+        amount_cols=("Amount",),
+        debit_cols=("Debit", "Money Out"),
+        credit_cols=("Credit", "Money In"),
+    )
+
+
+def parse_absa_sa(reader: csv.DictReader) -> list[dict]:
+    """Parse Absa SA CSV export (Date, [Transaction ]Description, [Reference, ]Amount or Debit/Credit, Balance)."""
+    return _parse_sa_bank(
+        reader,
+        bank_label="Absa",
+        date_cols=("Date", "Transaction Date"),
+        desc_cols=("Transaction Description", "Description"),
+        extra_desc_cols=("Reference",),
+        amount_cols=("Amount",),
+        debit_cols=("Debit", "Money Out"),
+        credit_cols=("Credit", "Money In"),
+    )
+
+
+def parse_nedbank_sa(reader: csv.DictReader) -> list[dict]:
+    """Parse Nedbank SA CSV export (Transaction Date / Date, Description, Amount or Debit/Credit, Balance)."""
+    return _parse_sa_bank(
+        reader,
+        bank_label="Nedbank",
+        date_cols=("Transaction Date", "Date", "Posting Date"),
+        desc_cols=("Description", "Transaction Description", "Narrative"),
+        extra_desc_cols=("Reference",),
+        amount_cols=("Amount",),
+        debit_cols=("Debit", "Money Out"),
+        credit_cols=("Credit", "Money In"),
+    )
+
+
+def parse_capitec_sa(reader: csv.DictReader) -> list[dict]:
+    """Parse Capitec SA CSV export (Posting Date, Transaction Date, Description, Money In, Money Out, Fee, Balance)."""
+    return _parse_sa_bank(
+        reader,
+        bank_label="Capitec",
+        date_cols=("Transaction Date", "Posting Date", "Date"),
+        desc_cols=("Description", "Original Description"),
+        extra_desc_cols=("Category",),
+        amount_cols=("Amount",),
+        debit_cols=("Money Out", "Debit"),
+        credit_cols=("Money In", "Credit"),
+        fee_cols=("Fee", "Fees"),
+    )
+
+
+def parse_investec_sa(reader: csv.DictReader) -> list[dict]:
+    """Parse Investec SA CSV export (Posted Date, Transaction Date, Description, Action, Debit, Credit, Running Balance)."""
+    return _parse_sa_bank(
+        reader,
+        bank_label="Investec",
+        date_cols=("Transaction Date", "Posted Date", "Posting Date", "Date", "Value Date"),
+        desc_cols=("Description",),
+        extra_desc_cols=("Reference", "Action"),
+        amount_cols=("Amount",),
+        debit_cols=("Debit", "Money Out"),
+        credit_cols=("Credit", "Money In"),
+    )
+
+
+def parse_tymebank_sa(reader: csv.DictReader) -> list[dict]:
+    """Parse TymeBank SA CSV export (Date, Description, Fees, Money Out, Money In, Balance)."""
+    return _parse_sa_bank(
+        reader,
+        bank_label="TymeBank",
+        date_cols=("Date", "Transaction Date"),
+        desc_cols=("Description",),
+        amount_cols=("Amount",),
+        debit_cols=("Money Out", "Debit"),
+        credit_cols=("Money In", "Credit"),
+        fee_cols=("Fees", "Fee"),
+    )
+
+
 # ── Generic layouts: date, description, amount (or money out / money in) ──
 #
 # A plain "Date,Description,Amount" export from a bank we have no named
@@ -388,7 +675,10 @@ _ROLE_HEADERS = {
     ),
     "description": (
         "description",
+        "description 1",
         "transaction description",
+        "original description",
+        "statement description",
         "details",
         "transaction details",
         "narrative",
@@ -399,6 +689,10 @@ _ROLE_HEADERS = {
     "amount": (
         "amount",
         "transaction amount",
+        "amount (zar)",
+        "amount zar",
+        "zar amount",
+        "amount (r)",
         "amount (usd)",
         "amount usd",
         "usd amount",
@@ -408,20 +702,24 @@ _ROLE_HEADERS = {
         "debit",
         "debits",
         "debit amount",
+        "debit (zar)",
         "withdrawal",
         "withdrawals",
         "withdrawal amount",
         "money out",
+        "money out (zar)",
         "paid out",
     ),
     "credit": (
         "credit",
         "credits",
         "credit amount",
+        "credit (zar)",
         "deposit",
         "deposits",
         "deposit amount",
         "money in",
+        "money in (zar)",
         "paid in",
     ),
     "check_number": (
@@ -434,11 +732,13 @@ _ROLE_HEADERS = {
         "chk #",
         "cheque",
         "cheque number",
+        "cheque no",
+        "cheque no.",
         "check or slip #",
     ),
 }
 
-DATE_FORMATS = ("auto", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD")
+DATE_FORMATS = ("auto", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD", "YYYY/MM/DD")
 
 UNKNOWN_LAYOUT_TEXT = (
     "SlowBooks doesn't recognise this file's columns. Choose which column holds "
@@ -477,7 +777,12 @@ def _date_order(date_format: str, values: list[str]) -> str:
     """ "mdy" | "dmy" | "ymd" for the whole file. "auto" reads the values: a
     four-digit first part is year-first, a first part over 12 can only be a
     day; otherwise the US month-first order."""
-    explicit = {"MM/DD/YYYY": "mdy", "DD/MM/YYYY": "dmy", "YYYY-MM-DD": "ymd"}
+    explicit = {
+        "MM/DD/YYYY": "mdy",
+        "DD/MM/YYYY": "dmy",
+        "YYYY-MM-DD": "ymd",
+        "YYYY/MM/DD": "ymd",
+    }
     if date_format in explicit:
         return explicit[date_format]
     for value in values:
@@ -508,14 +813,26 @@ def _mapped_date(value: str, order: str) -> date:
 
 
 def _parse_amount(value: str) -> Decimal:
-    """1,234.56 · $1,234.56 · -25.00 · (25.00) · 25.00- → Decimal."""
-    text = value.strip().replace(",", "").replace("$", "").replace(" ", "")
+    """1,234.56 · $1,234.56 · R 1 234.56 · -R25.00 · (25.00) · 25.00- → Decimal."""
+    text = value.strip().replace("\u00a0", "").replace(" ", "").replace(",", "")
     negative = False
     if text.startswith("(") and text.endswith(")"):
         text, negative = text[1:-1], True
     if text.endswith("-"):
         text, negative = text[:-1], not negative
-    amount = Decimal(text.lstrip("+"))
+    if text.startswith("-"):
+        text, negative = text[1:], not negative
+    elif text.startswith("+"):
+        text = text[1:]
+    for prefix in ("ZAR", "USD", "R", "$", "€", "£"):
+        if text.upper().startswith(prefix):
+            text = text[len(prefix) :]
+            break
+    if text.startswith("-"):
+        text, negative = text[1:], not negative
+    elif text.startswith("+"):
+        text = text[1:]
+    amount = Decimal(text)
     return _q(-amount if negative else amount)
 
 
@@ -719,7 +1036,10 @@ def parse_csv(csv_text: str, mapping: Optional[dict] = None) -> dict:
     for index, line in enumerate(lines[:PREAMBLE_SCAN_LINES]):
         candidate = next(csv.reader([line]), [])
         candidate_headers = {h.strip().strip('"').strip("'") for h in candidate if h}
-        candidate_format = detect_format(candidate_headers)
+        preamble_text = "\n".join(lines[:index])
+        candidate_format = detect_format(
+            candidate_headers, preamble=preamble_text, raw_headers=candidate
+        )
         if candidate_format != "unknown":
             fmt = candidate_format
             reader = csv.DictReader(io.StringIO("\n".join(lines[index:])))
@@ -748,6 +1068,13 @@ def parse_csv(csv_text: str, mapping: Optional[dict] = None) -> dict:
         "paypal": parse_paypal,
         "paypal_new": parse_paypal_new,
         "bofa_detail": parse_bofa_detail,
+        "fnb_sa": parse_fnb_sa,
+        "standard_bank_sa": parse_standard_bank_sa,
+        "absa_sa": parse_absa_sa,
+        "nedbank_sa": parse_nedbank_sa,
+        "capitec_sa": parse_capitec_sa,
+        "investec_sa": parse_investec_sa,
+        "tymebank_sa": parse_tymebank_sa,
     }
 
     transactions = parsers[fmt](reader)
@@ -763,6 +1090,13 @@ _IMPORT_ID_PREFIX = {
     "paypal": "pp",
     "paypal_new": "pp",
     "bofa_detail": "bofa",
+    "fnb_sa": "fnb",
+    "standard_bank_sa": "sbsa",
+    "absa_sa": "absa",
+    "nedbank_sa": "ned",
+    "capitec_sa": "cap",
+    "investec_sa": "inv",
+    "tymebank_sa": "tyme",
 }
 
 

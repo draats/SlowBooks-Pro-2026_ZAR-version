@@ -27,6 +27,9 @@ const ReportsPage = {
         'ar-aging':             { label: () => T('Accounts Receivable Aging'), open: (p) => ReportsPage.arAging(p), asOf: true },
         'ap-aging':             { label: 'Accounts Payable Aging',    open: (p) => ReportsPage.apAging(p), asOf: true },
         'sales-tax':            { label: 'Sales Tax Report',   open: (p) => ReportsPage.salesTax(p) },
+        'vat201':               { label: 'SARS VAT201 Return', open: (p) => ReportsPage.vat201(p) },
+        'irp6':                 { label: 'Provisional Tax (IRP6)', open: (p) => ReportsPage.irp6(p) },
+        'sars-audit-export':    { label: 'SARS Audit Export (5-Year Pack)', open: (p) => ReportsPage.sarsAuditExport(p) },
         'general-ledger':       { label: 'General Ledger',     open: (p) => ReportsPage.generalLedger(p), keep: ['class_id'] },
         'income-by-customer':   { label: () => T('Income by Customer'), open: (p) => ReportsPage.incomeByCustomer(p) },
         'past-customers':       { label: () => Terms.text('Past customers'), open: (p) => ReportsPage.pastCustomers(p) },
@@ -431,6 +434,9 @@ const ReportsPage = {
             card('ar-aging', T('A/R Aging'), 'Outstanding receivables by age'),
             card('ap-aging', 'A/P Aging', 'Outstanding payables by age'),
             card('sales-tax', 'Sales Tax', 'Tax collected by invoice'),
+            card('vat201', 'SARS VAT201 Return', 'South African VAT201 summary (Fields 1–4, 14–15, 19–20), ledger reconciliation & CSV export'),
+            card('irp6', 'Provisional Tax (IRP6)', 'Estimated taxable income & SARS tax (SBC, Company 27%, or Sole Proprietor) for 1st & 2nd IRP6 periods'),
+            card('sars-audit-export', 'SARS Audit Export (5-Year Pack)', 'One ZIP: Trial Balance, General Ledger, VAT201, Sales/Purchases registers & Audit Log (Tax Admin Act)'),
             card('general-ledger', 'General Ledger', 'All journal entries by account'),
             card('income-by-customer', T('Income by Customer'), Terms.isNonprofit() ? 'Contribution totals per donor' : 'Sales totals per customer'),
             card('past-customers', Terms.text('Past customers'), Terms.text('Past customers: a mailing list by service address and last job date')),
@@ -446,7 +452,9 @@ const ReportsPage = {
             card('reclassify', 'Reclassify Transactions', 'Move many lines from one account to another, or onto a class, as one audited change'),
             card('possible-duplicates', 'Possible Duplicates', 'Bank and card entries that look entered twice: same amount, same or similar payee, a few days apart'),
             card('cash-flow', 'Cash Flow', 'Operating, investing, financing'),
-            card('1099-summary', '1099 Summary', 'Vendor payments for 1099 filing'),
+            ...(((typeof App !== 'undefined' && App.settings && App.settings.country_code) || 'ZA') === 'ZA'
+                ? []
+                : [card('1099-summary', '1099 Summary', 'Vendor payments for 1099 filing')]),
             card('budget-vs-actual', 'Budget vs Actual', 'Monthly budget variance analysis'),
         ];
         // The job reports are construction-only cards (a Business or
@@ -495,7 +503,7 @@ const ReportsPage = {
         'cash-flow': 'statements', 'financial-statements': 'statements',
         'statement-of-activities': 'statements', 'statement-of-financial-position': 'statements',
         'fund-balances': 'statements', 'functional-expenses': 'statements',
-        'ar-aging': 'customers', 'sales-tax': 'payroll', 'income-by-customer': 'customers',
+        'ar-aging': 'customers', 'sales-tax': 'payroll', 'vat201': 'payroll', 'irp6': 'payroll', 'sars-audit-export': 'payroll', 'income-by-customer': 'customers',
         'past-customers': 'customers', 'sales-by-item': 'customers',
         'estimate-closing-rate': 'customers', 'customer-statement': 'customers',
         'pledges': 'customers', 'giving-statements': 'customers',
@@ -2124,6 +2132,178 @@ const ReportsPage = {
                     </tbody>
                 </table></div>`;
         }, "As Of", true, { reportType: 'balance_sheet', view: 'balance-sheet', prefill, params: bsParams, toolbar: opts.toolbar + ReportsPage._compareToolbar(bsParams, 'Compare to same date last year'), wide: bsParams.compare === 'prior_year' });
+    },
+
+    async irp6(prefill) {
+        const profile = (prefill && prefill.entity_profile) || 'sbc';
+        const firstPaid = (prefill && prefill.first_payment_paid) || '0';
+        const taxYear = (prefill && prefill.tax_year) || '';
+        const run = async (p) => {
+            const qs = new URLSearchParams();
+            if (p.tax_year) qs.set('tax_year', p.tax_year);
+            qs.set('entity_profile', p.entity_profile || 'sbc');
+            qs.set('first_payment_paid', p.first_payment_paid || '0');
+            const data = await API.get(`/reports/irp6?${qs.toString()}`);
+            const p1 = data.period_1 || {};
+            const p2 = data.period_2 || {};
+            return `
+                <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin-bottom:14px; padding:10px; background:var(--gray-50); border:1px solid var(--gray-200); border-radius:4px;">
+                    <div><label style="font-size:11px; display:block; font-weight:600;">Taxpayer Profile</label>
+                        <select id="irp6-profile" style="width:auto;" onchange="ReportsPage._reloadIrp6()">
+                            <option value="sbc" ${data.entity_profile === 'sbc' ? 'selected' : ''}>Small Business Corporation (SBC)</option>
+                            <option value="company" ${data.entity_profile === 'company' ? 'selected' : ''}>Standard Company (27%)</option>
+                            <option value="individual" ${data.entity_profile === 'individual' ? 'selected' : ''}>Sole Proprietor / Individual</option>
+                        </select></div>
+                    <div><label style="font-size:11px; display:block; font-weight:600;">Tax Year (ending)</label>
+                        <input id="irp6-year" type="number" min="2020" max="2040" value="${data.tax_year}" style="width:90px;" onchange="ReportsPage._reloadIrp6()"></div>
+                    <div><label style="font-size:11px; display:block; font-weight:600;">1st Payment Already Paid (R)</label>
+                        <input id="irp6-p1-paid" type="number" step="0.01" min="0" value="${p2.first_payment_paid || 0}" style="width:130px;" onchange="ReportsPage._reloadIrp6()"></div>
+                    <button type="button" class="btn btn-sm btn-primary" onclick="ReportsPage._reloadIrp6()">Recalculate</button>
+                </div>
+                <p style="font-size:12px; color:var(--gray-500); margin-bottom:12px;">
+                    Financial Year: <strong>${formatDate(data.fy_start)} &mdash; ${formatDate(data.fy_end)}</strong> (FY${data.tax_year}) &middot; ${escapeHtml(data.entity_profile_label)}
+                </p>
+                <div class="table-container" style="margin-bottom:14px;"><table>
+                    <thead><tr><th scope="col">Provisional Tax Schedule</th><th scope="col" class="amount">1st Period (6 Months)</th><th scope="col" class="amount">2nd Period (Full Year)</th></tr></thead>
+                    <tbody>
+                        <tr><td>Period Dates</td><td class="amount">${formatDate(p1.start_date)} – ${formatDate(p1.end_date)}</td><td class="amount">${formatDate(data.fy_start)} – ${formatDate(p2.end_date)}</td></tr>
+                        <tr><td>Due Date</td><td class="amount"><strong>${formatDate(p1.due_date)}</strong></td><td class="amount"><strong>${formatDate(p2.due_date)}</strong></td></tr>
+                        <tr><td>Revenue / Income</td><td class="amount">${formatCurrency(p1.income)}</td><td class="amount">${formatCurrency(p2.ytd_income)}</td></tr>
+                        <tr><td>Cost of Goods Sold</td><td class="amount">${formatCurrency(p1.cogs)}</td><td class="amount">${formatCurrency(p2.ytd_cogs)}</td></tr>
+                        <tr><td>Operating Expenses</td><td class="amount">${formatCurrency(p1.expenses)}</td><td class="amount">${formatCurrency(p2.ytd_expenses)}</td></tr>
+                        <tr style="font-weight:600;"><td>Actual Net Profit (YTD)</td><td class="amount">${formatCurrency(p1.actual_net_profit)}</td><td class="amount">${formatCurrency(p2.ytd_net_profit)}</td></tr>
+                        <tr><td>Estimated Annual Taxable Income</td><td class="amount">${formatCurrency(p1.annualized_taxable_income)}</td><td class="amount">${formatCurrency(p2.projected_annual_taxable_income)}</td></tr>
+                        <tr><td>Estimated Full-Year Tax</td><td class="amount">${formatCurrency(p1.estimated_annual_tax)}</td><td class="amount">${formatCurrency(p2.estimated_annual_tax)}</td></tr>
+                        <tr><td>Less: 1st Provisional Tax Paid</td><td class="amount">—</td><td class="amount">${formatCurrency(p2.first_payment_paid)}</td></tr>
+                        <tr style="background:#e3f4ea; font-weight:700; color:#1b4332; font-size:13px;">
+                            <td>Estimated IRP6 Payment Due</td>
+                            <td class="amount">${formatCurrency(p1.estimated_payment)}</td>
+                            <td class="amount">${formatCurrency(p2.estimated_payment)}</td>
+                        </tr>
+                    </tbody>
+                </table></div>
+                <p style="font-size:11px; color:var(--text-muted);">${escapeHtml(data.disclaimer || '')}</p>`;
+        };
+        const html = await run({ tax_year: taxYear, entity_profile: profile, first_payment_paid: firstPaid });
+        openModal('Provisional Tax (IRP6) Helper', `<div id="irp6-body">${html}</div>`, { wide: true });
+        ReportsPage._reloadIrp6 = async () => {
+            const body = document.getElementById('irp6-body');
+            if (!body) return;
+            body.innerHTML = await run({
+                tax_year: document.getElementById('irp6-year')?.value || '',
+                entity_profile: document.getElementById('irp6-profile')?.value || 'sbc',
+                first_payment_paid: document.getElementById('irp6-p1-paid')?.value || '0',
+            });
+        };
+    },
+
+    async sarsAuditExport(prefill) {
+        const range = ReportsPage.periodRange('this_fy');
+        const start = (prefill && prefill.start_date) || range.start;
+        const end = (prefill && prefill.end_date) || range.end;
+        openModal('SARS 5-Year Audit Export Pack', `
+            <p style="font-size:12px; color:var(--text-muted); margin-top:0;">
+                Under Section 29 of the <strong>Tax Administration Act 28 of 2011</strong>, South African taxpayers must retain accounting records and supporting schedules for at least <strong>5 years</strong>.
+                Download a single ZIP bundle containing your Trial Balance, General Ledger, SARS VAT201 Return, Sales &amp; Purchases registers, and immutable Audit Log.
+            </p>
+            <div class="form-grid" style="margin:12px 0;">
+                <div class="form-group"><label for="sars-exp-start">Financial Year Start</label>
+                    <input id="sars-exp-start" type="date" value="${escapeHtml(start)}"></div>
+                <div class="form-group"><label for="sars-exp-end">Financial Year End</label>
+                    <input id="sars-exp-end" type="date" value="${escapeHtml(end)}"></div>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+                <button type="button" class="btn btn-primary" onclick="window.location='/api/reports/sars-audit-export?start_date=' + encodeURIComponent(document.getElementById('sars-exp-start').value) + '&end_date=' + encodeURIComponent(document.getElementById('sars-exp-end').value)">Download SARS Audit ZIP</button>
+            </div>`);
+    },
+
+    async vat201(prefill) {
+        const s = (typeof App !== 'undefined' && App.settings) || {};
+        const defaultBasis = (prefill && prefill.basis) || s.vat_basis || 'invoice';
+        const vatParams = { basis: defaultBasis };
+        await ReportsPage.openPeriodModal("SARS VAT201 Return", ReportsPage.defaultPeriod(), async (_period, range, params) => {
+            const b = params.basis || defaultBasis;
+            const qs = `start_date=${range.start}&end_date=${range.end}&basis=${encodeURIComponent(b)}`;
+            const data = await API.get(`/reports/vat201?${qs}`);
+            const f = data.fields || {};
+            const ledger = data.ledger || {};
+            const agrees = Math.abs(ledger.difference || 0) < 0.005;
+            const netLabel = (f.field_20_net_vat || 0) >= 0 ? 'Net VAT Payable to SARS' : 'Net VAT Refundable from SARS';
+
+            const presetBtns = (data.presets || []).map(p =>
+                `<button type="button" class="btn btn-sm btn-secondary" style="margin-right:4px; margin-bottom:4px;" onclick="document.getElementById('rpt-start').value='${p.start_date}'; document.getElementById('rpt-end').value='${p.end_date}'; document.getElementById('rpt-period').value='custom'; document.getElementById('rpt-run-btn').click();">${escapeHtml(p.label)}</button>`
+            ).join('');
+
+            const vatBadge = (code) => {
+                const map = { standard: 'Standard 15%', zero_rated: 'Zero-Rated', exempt: 'Exempt', out_of_scope: 'Out of Scope' };
+                return map[code] || code || '—';
+            };
+
+            const txnRows = (data.transactions || []).map(t => `<tr>
+                <td>${formatDate(t.date)}</td>
+                <td>${escapeHtml(t.type.replace('_', ' '))}</td>
+                <td>${escapeHtml(t.number)}</td>
+                <td>${escapeHtml(t.party)}</td>
+                <td>${escapeHtml(vatBadge(t.vat_code))}${t.is_capital_goods ? ' <span class="badge" style="font-size:9px">Capital</span>' : ''}</td>
+                <td>${escapeHtml(t.vat201_field)}</td>
+                <td class="amount">${formatCurrency(t.excl_amount)}</td>
+                <td class="amount">${formatCurrency(t.vat_amount)}</td>
+                <td class="amount">${formatCurrency(t.incl_amount)}</td>
+            </tr>`).join('');
+
+            return `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <div>
+                        <a class="btn btn-sm btn-secondary" href="/api/reports/vat201/csv?${qs}" download>Export VAT201 CSV</a>
+                        <select style="margin-left:8px; width:auto;" onchange="ReportsPage._rerunWith({basis: this.value})">
+                            <option value="invoice" ${b === 'invoice' ? 'selected' : ''}>Invoice Basis (Accrual)</option>
+                            <option value="payments" ${b === 'payments' ? 'selected' : ''}>Payments Basis (Cash)</option>
+                        </select>
+                    </div>
+                    <div style="font-size:11px; color:var(--text-muted);">
+                        ${data.company_vat_number ? `VAT Reg. No: <strong>${escapeHtml(data.company_vat_number)}</strong>` : '<em>No VAT Reg. No. set in Settings</em>'}
+                        ${!data.vat_registered ? ' &middot; <span style="color:var(--warning-dark, #b45309);">VAT Registration is currently OFF in Settings</span>' : ''}
+                    </div>
+                </div>
+                ${presetBtns ? `<div style="margin-bottom:10px;"><span style="font-size:11px; color:var(--text-muted); margin-right:6px;">SA VAT Periods:</span>${presetBtns}</div>` : ''}
+                <p style="margin-bottom:10px; color:var(--gray-500);">${formatDate(data.start_date)} &mdash; ${formatDate(data.end_date)} &middot; ${b === 'payments' ? 'Payments' : 'Invoice'} Basis</p>
+                <div class="table-container" style="margin-bottom:14px;"><table>
+                    <thead><tr><th scope="col" style="width:90px;">VAT201 Field</th><th scope="col">Description</th><th scope="col" class="amount" style="width:150px;">Amount (ZAR)</th></tr></thead>
+                    <tbody>
+                        <tr style="background:#f2f7f4;"><td colspan="3" style="font-weight:700; color:#1b4332;">A. Calculation of Output Tax</td></tr>
+                        <tr><td><strong>Field 1</strong></td><td>Standard-rated supplies (Incl. VAT)</td><td class="amount">${formatCurrency(f.field_1_standard_supplies_incl)}</td></tr>
+                        <tr><td><strong>Field 2</strong></td><td>Zero-rated supplies</td><td class="amount">${formatCurrency(f.field_2_zero_rated_supplies)}</td></tr>
+                        <tr><td><strong>Field 3</strong></td><td>Exempt supplies</td><td class="amount">${formatCurrency(f.field_3_exempt_supplies)}</td></tr>
+                        <tr style="font-weight:700;"><td><strong>Field 4</strong></td><td>Total Output Tax</td><td class="amount">${formatCurrency(f.field_4_output_vat)}</td></tr>
+                        <tr style="background:#f2f7f4;"><td colspan="3" style="font-weight:700; color:#1b4332;">B. Calculation of Input Tax</td></tr>
+                        <tr><td><strong>Field 14</strong></td><td>Input Tax on Capital Goods (Excl. purchases: ${formatCurrency(f.capital_purchases_excl)})</td><td class="amount">${formatCurrency(f.field_14_capital_goods_input_vat)}</td></tr>
+                        <tr><td><strong>Field 15</strong></td><td>Input Tax on Other Goods &amp; Services (Excl. purchases: ${formatCurrency(f.other_purchases_excl)})</td><td class="amount">${formatCurrency(f.field_15_other_goods_input_vat)}</td></tr>
+                        <tr style="font-weight:700;"><td><strong>Field 19</strong></td><td>Total Input Tax</td><td class="amount">${formatCurrency(f.field_19_total_input_vat)}</td></tr>
+                        <tr style="background:#e3f4ea; font-weight:700; font-size:13px; color:#1b4332;">
+                            <td><strong>Field 20</strong></td>
+                            <td>${netLabel}</td>
+                            <td class="amount">${formatCurrency(f.field_20_net_vat)}</td>
+                        </tr>
+                    </tbody>
+                </table></div>
+                <div style="margin-bottom:14px; padding:8px 10px; background:var(--gray-50); border:1px solid var(--gray-200); font-size:12px;">
+                    <strong>General Ledger Reconciliation:</strong>
+                    ${escapeHtml(ledger.output_account || '2200')}: <strong>${formatCurrency(ledger.ledger_output_vat)}</strong> &minus;
+                    ${escapeHtml(ledger.input_account || '2215')}: <strong>${formatCurrency(ledger.ledger_input_vat)}</strong> =
+                    <strong>${formatCurrency(ledger.ledger_net_vat)}</strong>
+                    ${agrees ? ' &mdash; <span style="color:#1b4332; font-weight:700;">agrees with VAT201.</span>' : ` &mdash; <span style="color:var(--danger); font-weight:700;">differs by ${formatCurrency(ledger.difference)}</span>.`}
+                </div>
+                <h4 style="margin:12px 0 6px;">Source Transactions (${(data.transactions || []).length})</h4>
+                <div class="table-container"><table>
+                    <thead><tr>
+                        <th scope="col">Date</th><th scope="col">Type</th><th scope="col">Number</th><th scope="col">Party</th>
+                        <th scope="col">VAT Code</th><th scope="col">VAT201</th>
+                        <th scope="col" class="amount">Excl. VAT</th><th scope="col" class="amount">VAT</th><th scope="col" class="amount">Incl. VAT</th>
+                    </tr></thead>
+                    <tbody>${txnRows || '<tr><td colspan="9" style="text-align:center; color:var(--gray-400);">No VAT transactions in this period</td></tr>'}</tbody>
+                </table></div>`;
+        }, "Dates", false, { reportType: 'vat201', view: 'vat201', prefill, params: vatParams, wide: true });
     },
 
     async salesTax(prefill) {

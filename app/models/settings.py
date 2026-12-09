@@ -37,11 +37,14 @@ DEFAULT_SETTINGS = {
     # pay page. Tax and payroll forms keep company_name, the legal name. Empty
     # prints the company name, as before.
     "display_name": "",
-    # First month of the fiscal year, "1"-"12" (#444). "1" = the calendar
-    # year (the default) and changes nothing. Moves reports' fiscal-year
+    # First month of the fiscal year, "1"-"12" (#444). Default "3" (1 March –
+    # 28/29 February, standard South African tax year). Moves reports' fiscal-year
     # presets and default periods, the dashboard's profit card and nonprofit
-    # FY-to-date; payroll forms (W-2, 941) stay on the calendar year by law.
-    "fiscal_year_start_month": "1",
+    # FY-to-date.
+    "fiscal_year_start_month": "3",
+    # Region / Country mode: "ZA" (South Africa — hides US-only Payroll, IRS
+    # forms, 1099, Reseller Permits, ACH & US check stock) or "US".
+    "country_code": "ZA",
     # Which basis the Profit & Loss and Balance Sheet run on unless the
     # report says otherwise (#483, docs/design/cash-basis.md): accrual |
     # cash. Every other report reads accrual until it takes the switch.
@@ -78,6 +81,13 @@ DEFAULT_SETTINGS = {
     "company_website": "",
     "company_reg_number": "",
     "company_tax_id": "",
+    # South African SARS VAT settings (opt-in: false by default so non-VAT
+    # businesses continue printing INVOICE with no VAT).
+    "vat_registered": "false",
+    "company_vat_number": "",
+    "vat_basis": "invoice",  # invoice (accrual) | payments (cash)
+    "vat_period": "bi-monthly-odd",  # bi-monthly-odd | bi-monthly-even | monthly | 6-monthly
+    "vat_standard_rate": "15.0",
     # Construction mode: the contractor's license number, printed in the
     # estimate PDF's header, and the default terms / inclusions / exclusions
     # text a new construction estimate starts with (editable on each one).

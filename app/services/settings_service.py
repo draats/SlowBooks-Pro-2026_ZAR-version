@@ -198,6 +198,7 @@ def upgrade_plaintext_secrets(db: Session) -> int:
 # words of the field it was typed into.
 _PERCENT_SETTINGS = {
     "default_tax_rate": "Default tax rate",
+    "vat_standard_rate": "Standard VAT rate",
     "late_fee_rate": "Late fee rate",
     "use_tax_rate": "Use tax rate",
     "estimate_default_markup_pct": "Default markup",
@@ -208,6 +209,7 @@ _PERCENT_MAX = {"estimate_default_markup_pct": Decimal("1000")}
 # City's 8.875%, 7.0625%), so the default that fills it in can have no more.
 _FOUR_PLACE_PERCENTS = {
     "default_tax_rate",
+    "vat_standard_rate",
     "use_tax_rate",
     "estimate_default_markup_pct",
 }
@@ -712,6 +714,15 @@ def clean_setting_value(key: str, value) -> str:
     """The string to store for ``key``, or SettingValueError saying what to
     type instead. Settings without a rule are stored as given."""
     text = "" if value is None else str(value).strip()
+    if key == "company_vat_number":
+        digits = re.sub(r"[\s-]+", "", text)
+        if digits == "":
+            return ""
+        if not (len(digits) == 10 and digits.isdigit() and digits.startswith("4")):
+            raise SettingValueError(
+                "South African VAT registration number must be 10 digits starting with 4 (e.g. 4123456789)."
+            )
+        return digits
     if key == "deposit_account_ids":
         return _clean_deposit_account_ids(value, text)
     if key == "customer_deposit_account_ids":

@@ -121,7 +121,17 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
                 detail="That bill belongs to a different vendor.",
             )
 
-    subtotal, tax_amount, total = compute_line_totals(data.lines, data.tax_rate)
+    from app.services.vat_service import (
+        compute_vat_line_totals,
+        get_input_vat_account_id,
+        is_vat_registered,
+    )
+
+    vat_reg = is_vat_registered(db)
+    vat_incl = bool(data.vat_inclusive)
+    subtotal, tax_amount, total, breakdowns = compute_vat_line_totals(
+        data.lines, data.tax_rate, vat_inclusive=vat_incl, default_taxable=True
+    )
     # lines that fit can still come past the column once tax is added
     refuse_total_past_column(subtotal, tax_amount, total)
     if total <= 0:
@@ -155,6 +165,7 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
             tax_rate=data.tax_rate,
             tax_amount=tax_amount,
             total=total,
+            vat_inclusive=vat_incl,
             balance_remaining=total,
             notes=data.notes,
             class_id=data.class_id,
@@ -179,18 +190,20 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
     journal_lines = []
     returns = []  # [(item, quantity, unit_cost, line_no), ...] for inventory lines
 
-    # Round per line so the stored line amount matches compute_line_totals
-    # and the credits land on the same cents as the rounded A/P debit.
-    amounts = [
+    raw_amounts = [
         _q(Decimal(str(ln.quantity)) * Decimal(str(ln.rate))) for ln in data.lines
     ]
-    # The mirror of a bill: tax on a purchase was part of what the lines
-    # cost, so the tax coming back reduces those same lines. It never
-    # credits Sales Tax Payable, which is the tax owed on sales.
-    tax_shares = spread(tax_amount, amounts)
+    net_amounts = [b.net for b in breakdowns]
+    reclaim_input_vat = vat_reg and tax_amount > 0
+    tax_shares = (
+        [Decimal("0.00") for _ in data.lines]
+        if reclaim_input_vat
+        else spread(tax_amount, net_amounts)
+    )
 
     for i, line_data in enumerate(data.lines):
-        amt = amounts[i]
+        raw_amt = raw_amounts[i]
+        amt = net_amounts[i]
         # The line's cost type, validated and filled from the code when blank.
         eff_cost_type = line_cost_type(db, line_data.cost_code_id, line_data.cost_type)
         item = None
@@ -249,11 +262,13 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
                 description=line_data.description,
                 quantity=line_data.quantity,
                 rate=line_data.rate,
-                amount=amt,
+                amount=raw_amt,
                 job_id=line_data.job_id,
                 class_id=line_data.class_id,
                 cost_code_id=line_data.cost_code_id,
                 cost_type=eff_cost_type,
+                vat_code=getattr(line_data, "vat_code", None),
+                is_capital_goods=bool(getattr(line_data, "is_capital_goods", False)),
                 line_order=i,
             )
         )
@@ -268,9 +283,22 @@ def create_vendor_credit(data: VendorCreditCreate, db: Session = Depends(get_db)
                     "job_id": line_data.job_id,
                     "class_id": line_data.class_id,
                     "cost_code_id": line_data.cost_code_id,
+                    "vat_code": getattr(line_data, "vat_code", None),
+                    "is_capital_goods": bool(getattr(line_data, "is_capital_goods", False)),
                     "cost_type": eff_cost_type,
                 }
             )
+
+    if reclaim_input_vat and journal_lines:
+        input_vat_id = get_input_vat_account_id(db)
+        journal_lines.append(
+            {
+                "account_id": input_vat_id,
+                "debit": Decimal("0"),
+                "credit": tax_amount,
+                "description": f"Input VAT credit - {vc.credit_number}",
+            }
+        )
 
     ap_id = get_ap_account_id(db)
     journal_lines.append(

@@ -366,7 +366,7 @@ def create_payment(
                 raise HTTPException(
                     status_code=400,
                     detail=said(
-                        "${:,.2f} is more than the ${:,.2f} still due on {} {}.",
+                        "R{:,.2f} is more than the R{:,.2f} still due on {} {}.",
                         _q(alloc_data.amount),
                         invoice.balance_due,
                         _invoice_name(db, invoice).lower(),
@@ -378,8 +378,8 @@ def create_payment(
                 raise HTTPException(
                     status_code=400,
                     detail=said(
-                        "${:,.2f} paid and a ${:,.2f} discount is more than the"
-                        " ${:,.2f} still due on {} {}.",
+                        "R{:,.2f} paid and a R{:,.2f} discount is more than the"
+                        " R{:,.2f} still due on {} {}.",
                         _q(alloc_data.amount),
                         discount,
                         invoice.balance_due,
@@ -588,8 +588,8 @@ def apply_payment(payment_id: int, data: PaymentApply, db: Session = Depends(get
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Only ${unapplied:,.2f} of this payment is not applied yet; "
-                f"lower the amounts (they add up to ${wanted:,.2f})."
+                f"Only R{unapplied:,.2f} of this payment is not applied yet; "
+                f"lower the amounts (they add up to R{wanted:,.2f})."
             ),
         )
 
@@ -627,7 +627,7 @@ def apply_payment(payment_id: int, data: PaymentApply, db: Session = Depends(get
                 raise HTTPException(
                     status_code=400,
                     detail=said(
-                        "${:,.2f} is more than the ${:,.2f} still due on {} {}.",
+                        "R{:,.2f} is more than the R{:,.2f} still due on {} {}.",
                         amount,
                         invoice.balance_due,
                         _invoice_name(db, invoice).lower(),
@@ -814,8 +814,8 @@ def add_discount(
         raise HTTPException(
             status_code=400,
             detail=(
-                f"A ${discount:,.2f} discount is more than the "
-                f"${invoice.balance_due:,.2f} still due on invoice {number}."
+                f"A R{discount:,.2f} discount is more than the "
+                f"R{invoice.balance_due:,.2f} still due on invoice {number}."
             ),
         )
     early_pay_discounts.refuse_foreign(

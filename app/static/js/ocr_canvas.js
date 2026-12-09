@@ -220,9 +220,8 @@ const OcrCanvas = {
      *  sit below the line items, and "CASH 29.68" repeats the total. */
     _findAmountWord(value, used, key) {
         const plain = String(value);                    // "49.13"
-        const variants = [plain, '$' + plain,
-            plain.replace(/\B(?=(\d{3})+(?!\d))/g, ','),
-            '$' + plain.replace(/\B(?=(\d{3})+(?!\d))/g, ',')];
+        const grouped = plain.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        const variants = [plain, '$' + plain, 'R' + plain, grouped, '$' + grouped, 'R' + grouped];
         const hits = this._words.filter(w => !used.has(w) && variants.includes(w.text));
         if (!hits.length) return null;
         const hint = key && this.LINE_HINTS[key];

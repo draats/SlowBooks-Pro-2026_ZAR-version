@@ -838,19 +838,25 @@ const InvoicesPage = {
         InvoicesPage._messages = messages;
         const defaultMessage = messages.find(m => m.is_default);
 
+        const vatReg = VatUI.isRegistered(settings);
+        const defaultRatePct = vatReg
+            ? VatUI.standardRatePct(settings)
+            : (parseFloat(settings.default_tax_rate || '0') || 0);
         let inv = {
             customer_id: prefillCustomerId || '',
             job_id: (opts && opts.jobId) || null,
             date: todayISO(),
             terms: settings.default_terms || 'Net 30',
             po_number: '',
-            tax_rate: (parseFloat(settings.default_tax_rate || '0') || 0) / 100,
+            tax_rate: defaultRatePct / 100,
+            vat_inclusive: false,
             // a new invoice starts with the default message; with none, the
             // Default Invoice Notes setting as before
             notes: defaultMessage ? defaultMessage.body : (settings.invoice_notes || ''),
             lines: [],
         };
         if (id) inv = await API.get(`/invoices/${id}`);
+        InvoicesPage._vatReg = vatReg;
         // the invoice being edited, whose own terms answer by its own rule
         InvoicesPage._formInvoiceId = id || null;
         // A tax amount with no rate behind it (QuickBooks Online's, when its
@@ -910,16 +916,18 @@ const InvoicesPage = {
                         <input name="po_number" value="${escapeHtml(inv.po_number || '')}"></div>
                     ${classGroup}${jobGroup}${TaxExempt.switchHtml(!!inv.tax_exempt, 'InvoicesPage.recalc()')}${pledgeGroup}
                     ${currencyFormGroupsHtml(inv.currency, inv.exchange_rate)}
-                    <div class="form-group"><label>Tax Rate (%)</label>
+                    ${VatUI.inclusiveGroupHtml(!!inv.vat_inclusive, 'InvoicesPage.recalc()', settings)}
+                    <div class="form-group"><label>${vatReg ? 'VAT Rate (%)' : 'Tax Rate (%)'}</label>
                         <input name="tax_rate" type="number" step="0.0001" value="${+((inv.tax_rate || 0) * 100).toFixed(4)}"
                             oninput="InvoicesPage.recalc()">
                         ${InvoicesPage._keptTax != null ? `<div class="hint" id="inv-kept-tax">Tax stays at ${formatCurrency(InvoicesPage._keptTax)}, the amount it came in with. Enter a rate to work it out instead, or untick Tax on the lines for none.</div>` : ''}</div>
                 </div>
+                <div id="inv-sars-vat-warn" style="display:none; margin:10px 0 0; padding:8px 10px; background:#fef3c7; border:1px solid #f59e0b; border-radius:4px; font-size:12px; color:#92400e;"></div>
                 <h3 style="margin:16px 0 8px; font-size:14px; color:var(--gray-600);">Line Items</h3>
                 <table class="line-items-table">
                     <thead><tr>
                         <th scope="col">Item</th><th scope="col">Description</th>${InvoicesPage.lineClasses() ? Nonprofit.classHeadHtml() : ''}${InvoicesPage.costCells() ? SalesCost.headHtml() : ''}<th scope="col" class="col-qty">Qty</th>
-                        <th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">Tax</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>
+                        <th scope="col" class="col-rate">Rate</th><th scope="col" title="${vatReg ? 'South African VAT code' : 'Sales tax applies to this line'}">${vatReg ? 'VAT' : 'Tax'}</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>
                     </tr></thead>
                     <tbody id="inv-lines">
                         ${inv.lines.map((l, i) => InvoicesPage.lineRowHtml(i, l, items)).join('')}
@@ -1057,7 +1065,9 @@ const InvoicesPage = {
             ${InvoicesPage.costCells() ? SalesCost.cellHtml(line) : ''}
             <td><input class="line-qty" type="number" step="0.0001" value="${line.quantity || 1}" oninput="InvoicesPage.recalc()">${SalesLines.onHandHtml(line.item_id, items)}</td>
             <td><input class="line-rate money" type="number" step="0.0001" ${Number(line.rate) < 0 || items.some(i => i.is_discount && i.id == line.item_id) ? '' : 'min="0" '}value="${Number(line.rate) || 0}" oninput="InvoicesPage.recalc()"></td>
-            <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="InvoicesPage.recalc()"></td>
+            ${InvoicesPage._vatReg
+                ? `<td><select class="line-vat-code" style="min-width:86px;" onchange="InvoicesPage.recalc()">${VatUI.codeOptionsHtml(line.vat_code || (line.is_taxable === false ? 'out_of_scope' : 'standard'))}</select></td>`
+                : `<td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="InvoicesPage.recalc()"></td>`}
             <td class="col-amount line-amount">${formatCurrency((line.quantity||1) * (line.rate||0))}</td>
             <td><button type="button" class="btn btn-sm btn-danger" aria-label="Remove line" onclick="InvoicesPage.removeLine(${idx})">X</button></td>
         </tr>`;
@@ -1090,9 +1100,16 @@ const InvoicesPage = {
         if (InvoicesPage.costCells()) SalesCost.sync($('#invoice-form'), $('#inv-lines'));
         const cur = $('#invoice-form [name="currency"]')?.value;
         const rate = $('#invoice-form [name="tax_rate"]')?.value;
-        const t = SalesLines.totals($('#inv-lines'), rate, cur);
+        const vatIncl = VatUI.isInclusive($('#invoice-form'));
+        const t = InvoicesPage._vatReg
+            ? VatUI.computeSalesTotals($('#inv-lines'), rate, vatIncl, cur)
+            : SalesLines.totals($('#inv-lines'), rate, cur);
         const kept = InvoicesPage._keptTax;
-        const taxable = $$('#inv-lines tr').some(row => row.querySelector('.line-taxable')?.checked !== false);
+        const taxable = $$('#inv-lines tr').some(row => {
+            const sel = row.querySelector('.line-vat-code');
+            if (sel) return sel.value === 'standard';
+            return row.querySelector('.line-taxable')?.checked !== false;
+        });
         const keeping = kept != null && !(parseFloat(rate) > 0) && taxable;
         if (keeping) {
             t.tax = kept;
@@ -1101,6 +1118,18 @@ const InvoicesPage = {
         const hint = document.getElementById('inv-kept-tax');
         if (hint) hint.style.display = keeping ? '' : 'none';
         SalesLines.show(t, ['inv-subtotal', 'inv-tax', 'inv-total'], cur);
+        // SARS Section 20 warning: full Tax Invoice > R5,000 should carry customer's VAT No.
+        const warnEl = document.getElementById('inv-sars-vat-warn');
+        if (warnEl && InvoicesPage._vatReg) {
+            const custId = $('#inv-customer-select')?.value;
+            const cust = (InvoicesPage._customers || []).find(c => String(c.id) === String(custId));
+            if (t.total > 5000 && cust && !cust.vat_number) {
+                warnEl.textContent = `SARS Section 20 notice: Tax Invoices over R5,000 require the recipient's VAT Registration Number for a full Tax Invoice. ${cust.name} currently has no VAT No. on file.`;
+                warnEl.style.display = '';
+            } else {
+                warnEl.style.display = 'none';
+            }
+        }
         return t;
     },
 
@@ -1139,11 +1168,13 @@ const InvoicesPage = {
         }
         const lines = [];
         $$('#inv-lines tr').forEach((row, i) => {
+            const vatSel = row.querySelector('.line-vat-code');
             lines.push({
                 item_id: ItemQuickAdd.itemId(row.querySelector('.line-item')),
                 description: row.querySelector('.line-desc')?.value || '',
                 quantity: parseFloat(row.querySelector('.line-qty')?.value) || 1,
-                is_taxable: row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null,
+                is_taxable: vatSel ? (vatSel.value === 'standard') : (row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null),
+                vat_code: vatSel ? vatSel.value : null,
                 rate: parseFloat(row.querySelector('.line-rate')?.value) || 0,
                 // a stored line job of another customer is dropped, so the
                 // save clears it (the server refuses one it is asked to keep)
@@ -1170,6 +1201,7 @@ const InvoicesPage = {
             tax_exempt: TaxExempt.value(form),
             ...currencyPayloadFromForm(form),
             tax_rate: (parseFloat(form.tax_rate.value) || 0) / 100,
+            vat_inclusive: VatUI.isInclusive(form),
             notes: form.notes.value || null,
             lines,
         };

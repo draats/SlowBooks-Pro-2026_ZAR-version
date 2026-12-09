@@ -67,6 +67,7 @@ class Bill(Base):
     tax_rate = Column(DocumentTaxRate, default=0)  # a fraction: 8.875% is 0.08875
     tax_amount = Column(Numeric(15, 2), default=0)
     total = Column(Numeric(15, 2), default=0)
+    vat_inclusive = Column(Boolean, nullable=False, default=False, server_default=false())
     amount_paid = Column(Numeric(15, 2), default=0)
     balance_due = Column(Numeric(15, 2), default=0)
 
@@ -156,6 +157,8 @@ class BillLine(Base):
     # first accrues; an edit re-posts at it, not at today's setting. None for
     # a line that accrued none.
     use_tax_rate = Column(Numeric(7, 6), nullable=True)
+    vat_code = Column(String(20), nullable=True)
+    is_capital_goods = Column(Boolean, nullable=False, default=False, server_default=false())
 
     bill = relationship("Bill", back_populates="lines")
     item = relationship("Item")

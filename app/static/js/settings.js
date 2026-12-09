@@ -152,6 +152,12 @@ const SettingsPage = {
         if (box && fields) fields.hidden = !box.checked;
     },
 
+    _toggleVatFields() {
+        const box = document.getElementById('settings-vat-registered');
+        const fields = document.getElementById('settings-vat-fields');
+        if (box && fields) fields.hidden = !box.checked;
+    },
+
     // Make Deposits' destination (#734, #735): a labelled picker of the
     // chart's active bank accounts, blank for none (the list's first, as
     // before), and a labelled box per bank account for the list it offers,
@@ -384,7 +390,7 @@ const SettingsPage = {
             + box('pref-enter-moves', 'enter_moves', 'Enter key moves between fields',
                 'Enter goes to the next field; Enter in the last field (or Save) saves. Off: Enter saves the form, and posts the register&rsquo;s new entry.')
             + box('pref-auto-decimal', 'auto_decimal', 'Automatically place the decimal point',
-                'Type 12345 in an amount for $123.45. A decimal point you type yourself is kept.')
+                'Type 12345 in an amount for ' + formatCurrency(123.45) + '. A decimal point you type yourself is kept.')
             + box('pref-report-refresh', null, 'Refresh reports automatically',
                 'An open report runs again after a change to the books, here or in another window, and when you come back to the window. '
                 + 'Off: use the report&rsquo;s Refresh button.', 'SettingsPage.saveReportRefresh(this)')
@@ -626,10 +632,17 @@ const SettingsPage = {
                                 Use account numbers
                             </label>
                         </div>
-                        <div class="form-group full-width"><label for="fiscal-year-start-month">First month of fiscal year</label>
-                            <select id="fiscal-year-start-month" name="fiscal_year_start_month" aria-describedby="fiscal-year-start-month-help">
-                                ${SettingsPage._monthOptions(s.fiscal_year_start_month || '1')}
+                        <div class="form-group"><label for="settings-country-code">Region / Statutory Mode</label>
+                            <select id="settings-country-code" name="country_code">
+                                <option value="ZA" ${(s.country_code || 'ZA') === 'ZA' ? 'selected' : ''}>South Africa (ZAR / SARS — hides US-only modules)</option>
+                                <option value="US" ${s.country_code === 'US' ? 'selected' : ''}>United States (USD / IRS — shows US Payroll &amp; IRS forms)</option>
                             </select>
+                        </div>
+                        <div class="form-group"><label for="fiscal-year-start-month">First month of financial year</label>
+                            <select id="fiscal-year-start-month" name="fiscal_year_start_month" aria-describedby="fiscal-year-start-month-help">
+                                ${SettingsPage._monthOptions(s.fiscal_year_start_month || '3')}
+                            </select>
+                            <div class="hint">March (1 Mar – 28/29 Feb) is the standard South African tax year.</div>
                         </div>
                     </div>
                 </div>
@@ -662,6 +675,41 @@ const SettingsPage = {
                                     Show the company logo in SlowBooks Pro
                                 </label>` : ''}
                             </div>` : ''}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-section" data-group="sales" role="group" aria-labelledby="settings-h-sa-vat">
+                    <div class="settings-h-row"><h3 id="settings-h-sa-vat">South African VAT (SARS)</h3></div>
+                    <p style="font-size:11px; color:var(--text-muted); margin:0 0 10px;">
+                        Leave unchecked if your business is not VAT-registered — invoices will continue printing as <strong>INVOICE</strong> with no VAT. Turn on for full SARS Section 20 <strong>TAX INVOICE</strong>, Input/Output VAT accounts, and VAT201 reporting.
+                    </p>
+                    <div class="form-grid">
+                        <div class="form-group full-width">
+                            <label for="settings-vat-registered" style="font-weight:600;">
+                                <input type="checkbox" id="settings-vat-registered" name="vat_registered" value="true" data-bool onchange="SettingsPage._toggleVatFields()" style="width:auto; vertical-align:middle; margin-right:6px;" ${s.vat_registered === 'true' ? 'checked' : ''}>
+                                Registered for South African VAT (SARS)
+                            </label>
+                        </div>
+                    </div>
+                    <div id="settings-vat-fields" ${s.vat_registered === 'true' ? '' : 'hidden'}>
+                        <div class="form-grid" style="margin-top:8px;">
+                            <div class="form-group"><label for="settings-company-vat-number">VAT Registration No. (10 digits)</label>
+                                <input id="settings-company-vat-number" name="company_vat_number" placeholder="e.g. 4123456789" maxlength="20" value="${escapeHtml(s.company_vat_number || '')}"></div>
+                            <div class="form-group"><label for="settings-vat-standard-rate">Standard VAT Rate (%)</label>
+                                <input id="settings-vat-standard-rate" name="vat_standard_rate" type="number" min="0" max="100" step="0.01" value="${escapeHtml(SettingsPage._ratePercent(s.vat_standard_rate || '15.0'))}"></div>
+                            <div class="form-group"><label for="settings-vat-basis">VAT Accounting Basis</label>
+                                <select id="settings-vat-basis" name="vat_basis">
+                                    <option value="invoice" ${(s.vat_basis || 'invoice') === 'invoice' ? 'selected' : ''}>Invoice basis (Accrual — standard)</option>
+                                    <option value="payments" ${s.vat_basis === 'payments' ? 'selected' : ''}>Payments basis (Cash)</option>
+                                </select></div>
+                            <div class="form-group"><label for="settings-vat-period">VAT Return Period (VAT201)</label>
+                                <select id="settings-vat-period" name="vat_period">
+                                    <option value="bi-monthly-odd" ${(s.vat_period || 'bi-monthly-odd') === 'bi-monthly-odd' ? 'selected' : ''}>Category A — Bi-monthly (Jan/Feb, Mar/Apr, …)</option>
+                                    <option value="bi-monthly-even" ${s.vat_period === 'bi-monthly-even' ? 'selected' : ''}>Category B — Bi-monthly (Feb/Mar, Apr/May, …)</option>
+                                    <option value="monthly" ${s.vat_period === 'monthly' ? 'selected' : ''}>Category C — Monthly</option>
+                                    <option value="6-monthly" ${s.vat_period === '6-monthly' ? 'selected' : ''}>Category D — 6-Monthly (Mar–Aug / Sep–Feb)</option>
+                                </select></div>
                         </div>
                     </div>
                 </div>
@@ -867,7 +915,7 @@ const SettingsPage = {
                     </div>
                 </div>
 
-                <div class="settings-section" data-group="payroll" role="group" aria-labelledby="settings-h-direct-deposit">
+                <div class="settings-section" data-group="payroll" ${(s.country_code || 'ZA') === 'ZA' ? 'hidden' : ''} role="group" aria-labelledby="settings-h-direct-deposit">
                     <div class="settings-h-row"><h3 id="settings-h-direct-deposit">Direct Deposit (ACH)</h3>${hintList('Direct Deposit (ACH)', [
                         { id: 'settings-direct-deposit-help', text: `What the bank prints on its ACH origination agreement. With these saved, a processed
                         pay run has a <strong>Direct deposit file</strong> button; upload the file to the bank.
@@ -888,7 +936,7 @@ const SettingsPage = {
                     </div>
                 </div>
 
-                <div class="settings-section" data-group="payroll" id="settings-payroll-accounts" role="group" aria-labelledby="settings-h-payroll-accounts">
+                <div class="settings-section" data-group="payroll" id="settings-payroll-accounts" ${(s.country_code || 'ZA') === 'ZA' ? 'hidden' : ''} role="group" aria-labelledby="settings-h-payroll-accounts">
                     <div class="settings-h-row"><h3 id="settings-h-payroll-accounts">Payroll Accounts</h3>${hintList('Payroll Accounts', [
                         { id: 'settings-payroll-accounts-help', text: `Where a pay run posts. Each piece goes to its usual account unless another is chosen here.
                         Net pay leaves the bank account when the run is processed; choose 2300 Payroll Liabilities
@@ -900,7 +948,7 @@ const SettingsPage = {
                     ${SettingsPage._payrollAccountsHtml(payrollAccounts)}
                 </div>
 
-                <div class="settings-section" data-group="payroll" id="settings-leave-employer-share" role="group" aria-labelledby="settings-h-leave-employer-share">
+                <div class="settings-section" data-group="payroll" id="settings-leave-employer-share" ${(s.country_code || 'ZA') === 'ZA' ? 'hidden' : ''} role="group" aria-labelledby="settings-h-leave-employer-share">
                     <div class="settings-h-row"><h3 id="settings-h-leave-employer-share">Paid Leave Employer Share</h3>${hintList('Paid Leave Employer Share', [
                         { id: 'settings-leave-employer-share-help', text: `Washington PFML and Paid Leave Oregon charge the employer share only from a size of employer.
                         A pay run counts the active employees when it is figured; the agency counts over its own period.
@@ -1318,7 +1366,7 @@ const SettingsPage = {
                     <div id="equipment-list"></div>
                 </div>
 
-                <div class="settings-section" data-group="payroll" role="group" aria-labelledby="settings-h-check-printing">
+                <div class="settings-section" data-group="payroll" ${(s.country_code || 'ZA') === 'ZA' ? 'hidden' : ''} role="group" aria-labelledby="settings-h-check-printing">
                     <div class="settings-h-row"><h3 id="settings-h-check-printing">Check Printing</h3>${hintList('Check Printing', [
                         { name: 'Check Stock', id: 'settings-check-stock-help', text: 'Pre-printed stock already carries the "Pay to the order of", memo and signature lines. Choose it to print only the values — payee, amount, amount in words, date and memo — in their places, with no labels, lines or borders. The two stubs are unchanged either way.' },
                         { name: 'Check Position', id: 'settings-check-position-help', text: 'Where the check sits on the sheet. Check at the bottom prints two stubs and then the check. Check on top prints the check first and two vouchers below it, the layout of standard top-check voucher stock, so that stock can be used. The stock and the nudges apply to the check either way.' },

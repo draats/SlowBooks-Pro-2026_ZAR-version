@@ -109,11 +109,15 @@ const CreditMemosPage = {
         // credited switches to that invoice's rate. It defaulted to 0%, so
         // returned taxable goods were credited without their tax (W-L14, F14).
         // A rate keeps four places of a percent (8.875).
-        const defaultPct = +(parseFloat(settings.default_tax_rate || '0') || 0).toFixed(4);
+        const vatReg = VatUI.isRegistered(settings);
+        CreditMemosPage._vatReg = vatReg;
+        const defaultPct = vatReg
+            ? +VatUI.standardRatePct(settings).toFixed(4)
+            : +(parseFloat(settings.default_tax_rate || '0') || 0).toFixed(4);
 
         const custOpts = customers.map(c => `<option value="${c.id}">${escapeHtml(customerLabel(c))}</option>`).join('');
 
-        openModal('New Credit Memo', `
+        openModal(vatReg ? 'New Tax Credit Note' : 'New Credit Note', `
             <form id="cm-form" onsubmit="CreditMemosPage.save(event)">
                 <div class="form-grid">
                     <div class="form-group"><label>${T('Customer')} *</label>
@@ -122,20 +126,23 @@ const CreditMemosPage = {
                         <input name="date" type="date" required value="${todayISO()}"></div>
                     <div class="form-group"><label>For ${T('Invoice')}</label>
                         <select name="original_invoice_id" id="cm-invoice-select" onchange="CreditMemosPage.invoiceSelected(this.value)"><option value="">None</option></select></div>
-                    <div class="form-group"><label>Tax Rate (%)</label>
+                    <div class="form-group"><label>${vatReg ? 'VAT Rate (%)' : 'Tax Rate (%)'}</label>
                         <input name="tax_rate" type="number" step="0.0001" value="${defaultPct}" oninput="CreditMemosPage.recalc()"></div>
+                    ${VatUI.inclusiveGroupHtml(false, 'CreditMemosPage.recalc()', settings)}
+                    <div class="form-group"><label>Reason for Credit Note</label>
+                        <input name="reason" placeholder="e.g. Returned goods, price adjustment"></div>
                     ${classGroup}
                 </div>
                 <h3 style="margin:12px 0 8px;font-size:14px;">Credit Lines</h3>
                 <table class="line-items-table">
-                    <thead><tr><th scope="col">Item</th><th scope="col">Description</th>${CreditMemosPage.lineClasses() ? Nonprofit.classHeadHtml() : ''}<th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">Tax</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th></tr></thead>
+                    <thead><tr><th scope="col">Item</th><th scope="col">Description</th>${CreditMemosPage.lineClasses() ? Nonprofit.classHeadHtml() : ''}<th scope="col" class="col-qty">Qty</th><th scope="col" class="col-rate">Rate</th><th scope="col" title="${vatReg ? 'South African VAT code' : 'Sales tax applies to this line'}">${vatReg ? 'VAT' : 'Tax'}</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th></tr></thead>
                     <tbody id="cm-lines">${CreditMemosPage.lineRowHtml(0)}</tbody>
                 </table>
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="CreditMemosPage.addLine()">+ Add Line</button>
                 <div class="invoice-totals" id="cm-totals">
-                    <div class="total-row"><span class="label">Subtotal</span><span class="value" id="cm-subtotal">$0.00</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value" id="cm-tax">$0.00</span></div>
-                    <div class="total-row grand-total"><span class="label">Total Credit</span><span class="value" id="cm-total">$0.00</span></div>
+                    <div class="total-row"><span class="label">Subtotal</span><span class="value" id="cm-subtotal">R0.00</span></div>
+                    <div class="total-row"><span class="label">${vatReg ? 'VAT' : 'Tax'}</span><span class="value" id="cm-tax">R0.00</span></div>
+                    <div class="total-row grand-total"><span class="label">Total Credit</span><span class="value" id="cm-total">R0.00</span></div>
                 </div>
                 <div class="form-group" style="margin-top:12px;"><label>Notes</label>
                     <textarea name="notes"></textarea></div>
@@ -181,8 +188,10 @@ const CreditMemosPage = {
                 ${CreditMemosPage.lineClasses() ? Nonprofit.classCellHtml('line-class', null) : ''}
                 <td><input class="line-qty" type="number" step="0.0001" value="1" oninput="CreditMemosPage.recalc()"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" min="0" value="0" oninput="CreditMemosPage.recalc()"></td>
-                <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked()} onchange="CreditMemosPage.recalc()"></td>
-                <td class="col-amount line-amount">$0.00</td>
+                ${CreditMemosPage._vatReg
+                    ? `<td><select class="line-vat-code" style="min-width:86px;" onchange="CreditMemosPage.recalc()">${VatUI.codeOptionsHtml('standard')}</select></td>`
+                    : `<td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked()} onchange="CreditMemosPage.recalc()"></td>`}
+                <td class="col-amount line-amount">R0.00</td>
                 <td><button type="button" class="btn btn-sm btn-danger" aria-label="Remove line" onclick="CreditMemosPage.removeLine(${idx})">X</button></td>
             </tr>`;
     },
@@ -234,7 +243,10 @@ const CreditMemosPage = {
 
     recalc() {
         TaxExempt.enforce(CreditMemosPage._customers, $('#cm-customer-select')?.value, $('#cm-lines'));
-        const t = SalesLines.totals($('#cm-lines'), $('#cm-form [name="tax_rate"]')?.value);
+        const rate = $('#cm-form [name="tax_rate"]')?.value;
+        const t = CreditMemosPage._vatReg
+            ? VatUI.computeSalesTotals($('#cm-lines'), rate, VatUI.isInclusive($('#cm-form')))
+            : SalesLines.totals($('#cm-lines'), rate);
         SalesLines.show(t, ['cm-subtotal', 'cm-tax', 'cm-total']);
         return t;
     },
@@ -306,12 +318,14 @@ const CreditMemosPage = {
         const form = e.target;
         const lines = [];
         $$('#cm-lines tr').forEach((row, i) => {
+            const vatSel = row.querySelector('.line-vat-code');
             lines.push({
                 item_id: ItemQuickAdd.itemId(row.querySelector('.line-item')),
                 description: row.querySelector('.line-desc')?.value || '',
                 quantity: parseFloat(row.querySelector('.line-qty')?.value) || 1,
                 rate: parseFloat(row.querySelector('.line-rate')?.value) || 0,
-                is_taxable: row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null,
+                is_taxable: vatSel ? (vatSel.value === 'standard') : (row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null),
+                vat_code: vatSel ? vatSel.value : null,
                 class_id: CreditMemosPage.lineClassFromRow(row),
                 ...CreditMemosPage.lineJobFromRow(row, form),
                 line_order: i,
@@ -322,6 +336,8 @@ const CreditMemosPage = {
             original_invoice_id: form.original_invoice_id.value ? parseInt(form.original_invoice_id.value) : null,
             date: form.date.value,
             tax_rate: (parseFloat(form.tax_rate.value) || 0) / 100,
+            vat_inclusive: VatUI.isInclusive(form),
+            reason: form.reason ? (form.reason.value.trim() || null) : null,
             notes: form.notes.value || null,
             class_id: classIdFromForm(form),
             lines,
