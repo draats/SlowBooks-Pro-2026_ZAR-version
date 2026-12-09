@@ -43,6 +43,9 @@ class Estimate(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     estimate_number = Column(String(50), unique=True, nullable=False)
+    doc_type = Column(
+        String(20), nullable=False, default="quote", server_default="quote", index=True
+    )
     customer_id = Column(
         Integer, ForeignKey("customers.id"), nullable=False, index=True
     )
@@ -50,6 +53,9 @@ class Estimate(Base):
 
     date = Column(Date, nullable=False)
     expiration_date = Column(Date, nullable=True)
+    po_number = Column(String(100), nullable=True)
+    currency = Column(String(3), nullable=True)
+    exchange_rate = Column(Numeric(18, 8), nullable=True)
 
     bill_address1 = Column(String(200), nullable=True)
     bill_address2 = Column(String(200), nullable=True)
@@ -95,6 +101,9 @@ class Estimate(Base):
     converted_invoice_id = Column(
         Integer, ForeignKey("invoices.id", ondelete="SET NULL"), nullable=True
     )
+    converted_proforma_id = Column(
+        Integer, ForeignKey("estimates.id", ondelete="SET NULL"), nullable=True
+    )
 
     # Class tracking dimension (QB-style); NULL groups with Uncategorized
     class_id = Column(Integer, ForeignKey("classes.id"), nullable=True)
@@ -126,6 +135,12 @@ class Estimate(Base):
         order_by="EstimateLine.line_order",
     )
     converted_invoice = relationship("Invoice", foreign_keys=[converted_invoice_id])
+    converted_proforma = relationship(
+        "Estimate",
+        remote_side=[id],
+        foreign_keys=[converted_proforma_id],
+        uselist=False,
+    )
     job = relationship("Job", foreign_keys=[job_id])
 
 

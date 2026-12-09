@@ -1,42 +1,136 @@
 /**
- * Estimates — same form as invoices (see invoices.js), green tint
- * instead of yellow. "Create Invoice" deep-copies every field and line
- * item, then marks the estimate CONVERTED.
+ * Quotes, Proforma Invoices & Estimates — non-posting customer documents.
+ * Supports Quote -> Proforma Invoice and Quote / Proforma -> Final Invoice
+ * conversion (deep-copying customer, PO #, currency, lines, and notes).
  */
 const EstimatesPage = {
     showAll() { EstimatesPage._showAll = true; App.navigate(location.hash); },
 
-    async render() {
-        const { rows: estimates, note: capNote } = await listRows(EstimatesPage, '/estimates', 'EstimatesPage.showAll()', 'estimates');
-        const con = Terms.isConstruction();
-        return renderListPage({
-            title: 'Estimates',
-            // a bid log needs a status filter; a business estimate list is as it was
-            filter: con ? {
-                id: 'est-status-filter',
-                rowSelector: '.est-row',
-                options: [['pending', 'Pending'], ['accepted', 'Accepted'], ['rejected', 'Lost'], ['converted', 'Converted'], ['void', 'Void']],
-            } : null,
-            headerHtml: `<button class="btn btn-primary" onclick="EstimatesPage.showForm()">+ New Estimate</button>` + capNote,
-            empty: `<p>No estimates yet.</p>
-                <button class="btn btn-primary" onclick="EstimatesPage.showForm()" style="margin-top:10px;">+ Create your first estimate</button>`,
-            columns: ['#', T('Customer'), 'Date', 'Expires', 'Status',
-                { label: 'Total', cls: 'amount' }, 'Actions'],
-            items: estimates,
-            row: est => `<tr class="est-row" data-status="${est.status}">
-                    <td><strong>${escapeHtml(est.estimate_number)}</strong></td>
-                    <td>${escapeHtml(est.customer_name || '')}</td>
-                    <td>${formatDate(est.date)}</td>
-                    <td>${formatDate(est.expiration_date)}</td>
-                    <td>${con && est.status === 'rejected' ? '<span class="badge badge-rejected">lost</span>' : statusBadge(est.status)}${con ? EstimatesPage.acceptNoteHtml(est) : ''}</td>
-                    <td class="amount">${formatCurrency(est.total)}</td>
-                    <td class="actions">
-                        <button class="btn btn-sm btn-secondary" onclick="EstimatesPage.view(${est.id})">View</button>
-                        ${est.status === 'void' ? '' : `<button class="btn btn-sm btn-secondary" onclick="EstimatesPage.showForm(${est.id})">Edit</button>`}
-                        ${est.status === 'void' ? '' : con ? EstimatesPage.constructionActionsHtml(est) : (est.status !== 'converted' ? `<button class="btn btn-sm btn-primary" onclick="EstimatesPage.convert(${est.id})">Convert</button>` : '')}
-                    </td>
-                </tr>`,
+    docLabel(docType) {
+        const dt = String(docType || 'quote').toLowerCase();
+        if (dt === 'proforma') return 'Proforma Invoice';
+        if (dt === 'estimate') return 'Estimate';
+        return 'Quote';
+    },
+
+    docBadge(docType) {
+        const dt = String(docType || 'quote').toLowerCase();
+        if (dt === 'proforma') {
+            return '<span class="badge" style="background:#e3f4ea;color:#1b4332;border:1px solid #9fd0b6;">Proforma</span>';
+        }
+        if (dt === 'estimate') {
+            return '<span class="badge" style="background:#eef2f6;color:#334155;border:1px solid #cbd5e1;">Estimate</span>';
+        }
+        return '<span class="badge" style="background:#f2f7f4;color:#2d6a4f;border:1px solid #cfe0d7;">Quote</span>';
+    },
+
+    addDaysISO(isoDate, days) {
+        if (!isoDate || !Number.isFinite(days) || days <= 0) return '';
+        const parts = String(isoDate).split('-').map(Number);
+        if (parts.length !== 3 || parts.some(Number.isNaN)) return '';
+        const dt = new Date(parts[0], parts[1] - 1, parts[2] + days);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    },
+
+    applyFilters() {
+        const typeVal = ($('#est-type-filter')?.value || '').toLowerCase();
+        const statusVal = ($('#est-status-filter')?.value || '').toLowerCase();
+        $$('.est-row').forEach(tr => {
+            const rowType = (tr.dataset.docType || 'quote').toLowerCase();
+            const rowStatus = (tr.dataset.status || '').toLowerCase();
+            const matchType = !typeVal || rowType === typeVal;
+            const matchStatus = !statusVal || rowStatus === statusVal;
+            tr.style.display = (matchType && matchStatus) ? '' : 'none';
         });
+    },
+
+    async render() {
+        const { rows: estimates, note: capNote } = await listRows(EstimatesPage, '/estimates', 'EstimatesPage.showAll()', 'quotes & proformas');
+        const con = Terms.isConstruction();
+        const hasLegacyEstimates = estimates.some(e => (e.doc_type || 'quote') === 'estimate');
+
+        const headerButtons = con
+            ? `<button class="btn btn-primary" onclick="EstimatesPage.showForm(null, 'estimate')">+ New Estimate</button>`
+                + ` <button class="btn btn-secondary" onclick="EstimatesPage.showForm(null, 'quote')">+ New Quote</button>`
+                + ` <button class="btn btn-secondary" onclick="EstimatesPage.showForm(null, 'proforma')">+ New Proforma</button>`
+            : `<button class="btn btn-primary" onclick="EstimatesPage.showForm(null, 'quote')">+ New Quote</button>`
+                + ` <button class="btn btn-secondary" onclick="EstimatesPage.showForm(null, 'proforma')">+ New Proforma Invoice</button>`;
+
+        const typeFilterHtml = `<select id="est-type-filter" aria-label="Document Type" onchange="EstimatesPage.applyFilters()">
+                <option value="">All Types</option>
+                <option value="quote">Quotes</option>
+                <option value="proforma">Proforma Invoices</option>
+                ${(con || hasLegacyEstimates) ? '<option value="estimate">Estimates</option>' : ''}
+            </select>`;
+        const statusFilterHtml = `<select id="est-status-filter" aria-label="Status" onchange="EstimatesPage.applyFilters()">
+                <option value="">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="accepted">Accepted</option>
+                <option value="rejected">${con ? 'Lost' : 'Declined'}</option>
+                <option value="converted">Converted</option>
+                <option value="void">Void</option>
+            </select>`;
+
+        let html = `
+            <div class="page-header">
+                <h2>${con ? 'Estimates, Quotes &amp; Proformas' : 'Quotes &amp; Proformas'}</h2>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">${headerButtons}${capNote}</div>
+            </div>
+            <div class="toolbar" style="display:flex; gap:8px; flex-wrap:wrap;">
+                ${typeFilterHtml}
+                ${statusFilterHtml}
+            </div>`;
+
+        if (estimates.length === 0) {
+            return html + `<div class="empty-state">
+                <p>No quotes or proforma invoices yet.</p>
+                <div style="display:flex; gap:8px; justify-content:center; margin-top:10px;">
+                    <button class="btn btn-primary" onclick="EstimatesPage.showForm(null, 'quote')">+ Create your first Quote</button>
+                    <button class="btn btn-secondary" onclick="EstimatesPage.showForm(null, 'proforma')">+ Create a Proforma Invoice</button>
+                </div>
+            </div>`;
+        }
+
+        const rowsHtml = estimates.map(est => {
+            const dt = (est.doc_type || 'quote').toLowerCase();
+            const isProforma = dt === 'proforma';
+            const canConvertInv = est.status !== 'void' && est.status !== 'converted';
+            const canConvertPro = !con && !isProforma && canConvertInv && !est.converted_proforma_id;
+            return `<tr class="est-row" data-status="${est.status}" data-doc-type="${dt}">
+                <td><strong>${escapeHtml(est.estimate_number)}</strong></td>
+                <td>${EstimatesPage.docBadge(dt)}</td>
+                <td>${escapeHtml(est.customer_name || '')}</td>
+                <td>${escapeHtml(est.po_number || '')}</td>
+                <td>${formatDate(est.date)}</td>
+                <td>${formatDate(est.expiration_date)}</td>
+                <td>${con && est.status === 'rejected' ? '<span class="badge badge-rejected">lost</span>' : statusBadge(est.status)}${con ? EstimatesPage.acceptNoteHtml(est) : ''}</td>
+                <td class="amount">${SalesLines.money(est.total, est.currency)}</td>
+                <td class="actions">
+                    <button class="btn btn-sm btn-secondary" onclick="EstimatesPage.view(${est.id})">View</button>
+                    ${est.status === 'void' ? '' : `<button class="btn btn-sm btn-secondary" onclick="EstimatesPage.showForm(${est.id})">Edit</button>`}
+                    ${canConvertPro ? `<button class="btn btn-sm btn-secondary" onclick="EstimatesPage.convertToProforma(${est.id})" title="Create a Proforma Invoice from this Quote">To Proforma</button>` : ''}
+                    ${est.status === 'void' ? '' : con ? EstimatesPage.constructionActionsHtml(est) : (est.status !== 'converted' ? `<button class="btn btn-sm btn-primary" onclick="EstimatesPage.convert(${est.id})">To Invoice</button>` : '')}
+                </td>
+            </tr>`;
+        }).join('');
+
+        return html + `<div class="table-container"><table>
+            <thead><tr>
+                <th scope="col">#</th>
+                <th scope="col">Type</th>
+                <th scope="col">${T('Customer')}</th>
+                <th scope="col">PO #</th>
+                <th scope="col">Date</th>
+                <th scope="col">Valid Until</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="amount">Total</th>
+                <th scope="col">Actions</th>
+            </tr></thead>
+            <tbody>${rowsHtml}</tbody>
+        </table></div>`;
     },
 
     // A construction estimate's main action is Accept (the job is won), then
@@ -59,6 +153,9 @@ const EstimatesPage = {
     async view(id) {
         const est = await API.get(`/estimates/${id}`);
         const construction = Terms.isConstruction();
+        const dt = (est.doc_type || 'quote').toLowerCase();
+        const label = EstimatesPage.docLabel(dt);
+        const money = v => SalesLines.money(v, est.currency);
 
         let bodyHtml;
         if (construction && est.totals) {
@@ -66,26 +163,39 @@ const EstimatesPage = {
         } else {
             const linesHtml = est.lines.map(l =>
                 `<tr><td>${escapeHtml(l.description || '')}</td><td class="amount">${l.quantity}</td>
-                 <td class="amount">${SalesLines.rate(l.rate)}</td><td class="amount">${formatCurrency(l.amount)}</td></tr>`
+                 <td class="amount">${SalesLines.rate(l.rate, est.currency)}</td><td class="amount">${money(l.amount)}</td></tr>`
             ).join('');
             bodyHtml = `<div class="table-container"><table>
                     <thead><tr><th scope="col">Description</th><th scope="col" class="amount">Qty</th><th scope="col" class="amount">Rate</th><th scope="col" class="amount">Amount</th></tr></thead>
                     <tbody>${linesHtml}</tbody>
                 </table></div>
                 <div class="invoice-totals">
-                    <div class="total-row"><span class="label">Subtotal</span><span class="value">${formatCurrency(est.subtotal)}</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value">${formatCurrency(est.tax_amount)}</span></div>
-                    <div class="total-row grand-total"><span class="label">Total</span><span class="value">${formatCurrency(est.total)}</span></div>
+                    <div class="total-row"><span class="label">Subtotal</span><span class="value">${money(est.subtotal)}</span></div>
+                    ${Number(est.tax_amount) ? `<div class="total-row"><span class="label">Tax</span><span class="value">${money(est.tax_amount)}</span></div>` : ''}
+                    <div class="total-row grand-total"><span class="label">Total</span><span class="value">${money(est.total)}</span></div>
                 </div>`;
         }
 
-        openModal(`Estimate #${est.estimate_number}`, `
+        const linkedProformaHtml = est.converted_proforma_id
+            ? `<br><strong>Proforma Invoice:</strong> <a href="#/estimates" onclick="event.preventDefault(); EstimatesPage.view(${est.converted_proforma_id})">#${escapeHtml(est.converted_proforma_number || String(est.converted_proforma_id))}</a>`
+            : '';
+        const linkedInvoiceHtml = est.converted_invoice_id
+            ? `<br><strong>Converted to ${T('Invoice')}:</strong> <a href="#/invoices/${est.converted_invoice_id}" onclick="closeModal()">#${escapeHtml(est.converted_invoice_number || String(est.converted_invoice_id))}</a>`
+            : '';
+        const canConvertPro = dt !== 'proforma' && est.status !== 'void' && est.status !== 'converted';
+
+        openModal(`${label} #${est.estimate_number}`, `
             <div style="margin-bottom:12px;">
+                <strong>Type:</strong> ${EstimatesPage.docBadge(dt)}<br>
                 <strong>${T('Customer')}:</strong> ${escapeHtml(est.customer_name || '')}<br>
                 ${construction && est.job_name ? `<strong>Project:</strong> ${escapeHtml(est.job_name)}${est.job_site_address ? ', ' + escapeHtml(est.job_site_address) : ''}<br>` : ''}
                 <strong>Date:</strong> ${formatDate(est.date)}<br>
-                ${est.expiration_date ? `<strong>Expires:</strong> ${formatDate(est.expiration_date)}<br>` : ''}
+                ${est.expiration_date ? `<strong>Valid Until:</strong> ${formatDate(est.expiration_date)}<br>` : ''}
+                ${est.po_number ? `<strong>PO #:</strong> ${escapeHtml(est.po_number)}<br>` : ''}
+                ${est.currency ? `<strong>Currency:</strong> ${escapeHtml(est.currency)}${est.exchange_rate && Number(est.exchange_rate) !== 1 ? ` (Rate: ${escapeHtml(String(est.exchange_rate))})` : ''}<br>` : ''}
                 <strong>Status:</strong> ${statusBadge(est.status)}
+                ${linkedProformaHtml}
+                ${linkedInvoiceHtml}
                 ${EstimatesPage.voidedNoteHtml(est)}
             </div>
             ${bodyHtml}
@@ -98,9 +208,11 @@ const EstimatesPage = {
                 <button class="btn btn-secondary" onclick="window.open('/api/estimates/${est.id}/pdf','_blank')">Save PDF</button>
                 ${est.status === 'void' ? '' : `<button class="btn btn-secondary" onclick="EstimatesPage.emailEstimate(${est.id})">Email</button>`}
                 <button class="btn btn-secondary" onclick="window.open('/api/estimates/${est.id}/print-preview','_blank')">Print</button>
+                <button class="btn btn-secondary" onclick="EstimatesPage.duplicate(${est.id})">Duplicate</button>
+                ${canConvertPro ? `<button class="btn btn-secondary" onclick="EstimatesPage.convertToProforma(${est.id})">Convert to Proforma</button>` : ''}
                 ${construction && est.status === 'pending' ? `<button class="btn btn-secondary" onclick="EstimatesPage.markLost(${est.id})">Mark lost</button>` : ''}
                 ${est.status !== 'converted' && est.status !== 'void' && !(construction && (est.bills_by_pay_app || est.status === 'rejected')) ? `<button class="btn btn-primary" onclick="EstimatesPage.convert(${est.id})">Convert to ${T('Invoice')}</button>` : ''}
-                ${EstimatesPage.canVoid(est) ? `<button data-destructive class="btn btn-danger" onclick="EstimatesPage.void(${est.id})">Void Estimate</button>` : ''}
+                ${EstimatesPage.canVoid(est) ? `<button data-destructive class="btn btn-danger" onclick="EstimatesPage.void(${est.id})">Void ${label}</button>` : ''}
                 <button class="btn btn-secondary" onclick="closeModal()">Close</button>
             </div>`);
         InvoicesPage.loadAttachments('estimate', est.id);
@@ -173,18 +285,44 @@ const EstimatesPage = {
             </div>`;
     },
 
+    async duplicate(id) {
+        try {
+            const copy = await API.post(`/estimates/${id}/duplicate`, {});
+            toast(`Created ${EstimatesPage.docLabel(copy.doc_type)} #${copy.estimate_number}`);
+            closeModal();
+            await App.refresh();
+            EstimatesPage.view(copy.id);
+        } catch (err) { toast(err.message, 'error'); }
+    },
+
+    async convertToProforma(id) {
+        if (!confirm('Convert this quote into a Proforma Invoice?')) return;
+        try {
+            const proforma = await API.post(`/estimates/${id}/convert-to-proforma`, {});
+            toast(`Created Proforma Invoice #${proforma.estimate_number}`);
+            closeModal();
+            await App.refresh();
+            EstimatesPage.view(proforma.id);
+        } catch (err) { toast(err.message, 'error'); }
+    },
+
     async convert(id) {
-        if (!confirm('Convert this estimate to an invoice?')) return;
+        let est = null;
+        try { est = await API.get(`/estimates/${id}`); } catch (err) { /* server still decides */ }
+        const label = EstimatesPage.docLabel(est && est.doc_type).toLowerCase();
+        if (!confirm(`Convert this ${label} to an invoice?`)) return;
         try {
             // the new invoice may take the customer past their credit limit
-            const est = await API.get(`/estimates/${id}`);
-            const customer = await API.get(`/customers/${est.customer_id}`);
-            // named as the document it makes: a nonprofit's conversion is a
-            // program-fee Invoice, not a Pledge
-            if (!(await InvoicesPage.creditLimitOk(customer, parseFloat(est.total) || 0, null, invoiceDocName({}).toLowerCase()))) return;
+            if (est) {
+                const customer = await API.get(`/customers/${est.customer_id}`);
+                const homeTotal = (parseFloat(est.total) || 0) * (parseFloat(est.exchange_rate) || 1);
+                // named as the document it makes: a nonprofit's conversion is a
+                // program-fee Invoice, not a Pledge
+                if (!(await InvoicesPage.creditLimitOk(customer, homeTotal, null, invoiceDocName({}).toLowerCase()))) return;
+            }
         } catch (err) { /* the server still decides the conversion */ }
         try {
-            // an estimate for $0.00 asks before it becomes a $0.00 invoice
+            // a zero-total document asks before it becomes a R0.00 invoice
             const inv = await SalesLines.sendAllowingZero(flags =>
                 API.post(`/estimates/${id}/convert`, Object.keys(flags).length ? flags : undefined),
                 InvoicesPage._overLimitOk ? { allow_over_credit_limit: true } : {});
@@ -197,15 +335,16 @@ const EstimatesPage = {
         } catch (err) { toast(err.message, 'error'); }
     },
 
-    // Email the estimate PDF by the invoice's path (same address checks and
-    // Recent sends log); the recipient starts as the customer's email.
+    // Email the quote / proforma / estimate PDF by the invoice's path (same
+    // address checks and Recent sends log); recipient starts as customer's email.
     async emailEstimate(id) {
         const est = await API.get(`/estimates/${id}`);
+        const label = EstimatesPage.docLabel(est.doc_type);
         let email = '';
         try { email = (await API.get(`/customers/${est.customer_id}`)).email || ''; }
         catch (e) { /* the user types it */ }
-        openModal('Email Estimate', `
-            <form onsubmit="EstimatesPage.sendEmail(event, ${id})">
+        openModal(`Email ${label}`, `
+            <form onsubmit="EstimatesPage.sendEmail(event, ${id}, '${escapeHtml(label)}')">
                 <div class="form-grid">
                     <div class="form-group full-width"><label>Recipient Email *</label>
                         <input name="recipient" type="email" required value="${escapeHtml(email)}"></div>
@@ -214,7 +353,7 @@ const EstimatesPage = {
                     <div class="form-group"><label>BCC ${hint('Optional. Hidden from the recipient.', 'BCC')}</label>
                         <input name="bcc" placeholder="books@example.com"></div>
                     <div class="form-group full-width"><label>Subject</label>
-                        <input name="subject" placeholder="Estimate #${escapeHtml(est.estimate_number)}"></div>
+                        <input name="subject" placeholder="${escapeHtml(label)} #${escapeHtml(est.estimate_number)}"></div>
                     <div class="form-group full-width"><label>Message ${hint('Appears at the top of the email, above the attached PDF.', 'Message')}</label>
                         <textarea name="message"></textarea></div>
                 </div>
@@ -225,7 +364,7 @@ const EstimatesPage = {
             </form>`);
     },
 
-    async sendEmail(e, id) {
+    async sendEmail(e, id, label = 'Quote') {
         e.preventDefault();
         const form = e.target;
         try {
@@ -237,7 +376,7 @@ const EstimatesPage = {
                 message: form.message.value,
             });
             // a copy the mail server refused is said with it
-            toast(res && res.note ? `Estimate emailed. ${res.note}` : 'Estimate emailed',
+            toast(res && res.note ? `${label} emailed. ${res.note}` : `${label} emailed`,
                 res && res.note ? 'warning' : 'success');
             closeModal();
         } catch (err) { toast(err.message, 'error'); }
@@ -281,17 +420,47 @@ const EstimatesPage = {
         $('#est-customer-select').value = '';
     },
 
-    async showForm(id = null) {
+    _validDays: 30,
+    _expEdited: false,
+
+    onDocTypeChange(select, id) {
+        const label = EstimatesPage.docLabel(select.value);
+        const titleEl = $('#modal-title');
+        if (titleEl) titleEl.textContent = `${id ? 'Edit' : 'New'} ${label}`;
+        const submitBtn = $('#est-submit-btn');
+        if (submitBtn) submitBtn.textContent = `${id ? 'Update' : 'Create'} ${label}`;
+    },
+
+    onDateChange() {
+        if (EstimatesPage._expEdited) return;
+        const form = $('#est-form');
+        if (!form || !form.date || !form.expiration_date) return;
+        if (EstimatesPage._validDays > 0 && form.date.value) {
+            form.expiration_date.value = EstimatesPage.addDaysISO(form.date.value, EstimatesPage._validDays);
+        }
+    },
+
+    async showForm(id = null, defaultType = null) {
         const [customers, items, settings] = await Promise.all([
             API.get('/customers?active_only=true&tree=1'),
             API.get('/items?active_only=true'),
             API.get('/settings'),
         ]);
 
+        const validDays = parseInt(settings.quote_valid_days ?? '30', 10);
+        EstimatesPage._validDays = Number.isFinite(validDays) && validDays >= 0 ? validDays : 30;
+        EstimatesPage._expEdited = !!id;
+
+        const today = todayISO();
+        const fallbackType = defaultType || (Terms.isConstruction() ? 'estimate' : 'quote');
         let est = {
+            doc_type: fallbackType,
             customer_id: '',
-            date: todayISO(),
-            expiration_date: '',
+            date: today,
+            expiration_date: EstimatesPage._validDays > 0 ? EstimatesPage.addDaysISO(today, EstimatesPage._validDays) : '',
+            po_number: '',
+            currency: settings.home_currency || 'ZAR',
+            exchange_rate: 1,
             tax_rate: (parseFloat(settings.default_tax_rate || '0') || 0) / 100,
             notes: '',
             lines: [],
@@ -299,6 +468,8 @@ const EstimatesPage = {
         if (id) est = await API.get(`/estimates/${id}`);
         // a new construction estimate starts with the company's default terms
         else est.terms = settings.estimate_terms || '';
+        const dt = (est.doc_type || fallbackType || 'quote').toLowerCase();
+        const label = EstimatesPage.docLabel(dt);
         // A construction estimate's layout (#774): an estimate's own (the
         // server's presentation_style), the company's setting for a new one.
         EstimatesPage._style = !Terms.isConstruction() ? null
@@ -321,11 +492,16 @@ const EstimatesPage = {
 
         EstimatesPage._customers = customers;
         const custOpts = customers.map(c => `<option value="${c.id}" ${est.customer_id==c.id?'selected':''}>${escapeHtml(customerLabel(c))}</option>`).join('');
+        const docTypeOpts = `<option value="quote" ${dt === 'quote' ? 'selected' : ''}>Quote</option>
+            <option value="proforma" ${dt === 'proforma' ? 'selected' : ''}>Proforma Invoice</option>
+            ${(Terms.isConstruction() || dt === 'estimate') ? `<option value="estimate" ${dt === 'estimate' ? 'selected' : ''}>Estimate</option>` : ''}`;
 
         PendingFiles.reset();  // files attached before the first save (#881)
-        openModal(id ? 'Edit Estimate' : 'New Estimate', `
+        openModal(id ? `Edit ${label}` : `New ${label}`, `
             <form id="est-form" onsubmit="EstimatesPage.save(event, ${id})">
                 <div class="form-grid">
+                    <div class="form-group"><label>Document Type *</label>
+                        <select name="doc_type" onchange="EstimatesPage.onDocTypeChange(this, ${id})">${docTypeOpts}</select></div>
                     <div class="form-group"><label>${T('Customer')} *</label>
                         <select name="customer_id" id="est-customer-select" required onchange="EstimatesPage.customerSelected(this.value)"><option value="">Select...</option><option value="__new__">+ ${T('New Customer')}</option>${custOpts}</select>
                         <div id="est-new-customer-form" style="display:none; margin-top:8px; padding:8px; border:1px solid var(--gray-300); border-radius:4px; background:var(--primary-light);">
@@ -339,9 +515,12 @@ const EstimatesPage = {
                             </div>
                         </div></div>
                     <div class="form-group"><label>Date *</label>
-                        <input name="date" type="date" required value="${est.date}"></div>
-                    <div class="form-group"><label>Expiration Date</label>
-                        <input name="expiration_date" type="date" value="${est.expiration_date || ''}"></div>
+                        <input name="date" type="date" required value="${est.date}" onchange="EstimatesPage.onDateChange()"></div>
+                    <div class="form-group"><label>Valid Until</label>
+                        <input name="expiration_date" type="date" value="${est.expiration_date || ''}" oninput="EstimatesPage._expEdited = true"></div>
+                    <div class="form-group"><label>PO # / Reference</label>
+                        <input name="po_number" value="${escapeHtml(est.po_number || '')}" placeholder="Optional customer reference"></div>
+                    ${currencyFormGroupsHtml(est.currency, est.exchange_rate)}
                     <div class="form-group"><label>Tax Rate (%)</label>
                         <input name="tax_rate" type="number" step="0.0001" value="${+((est.tax_rate || 0) * 100).toFixed(4)}"
                             oninput="EstimatesPage.recalc()"></div>
@@ -360,9 +539,9 @@ const EstimatesPage = {
                 <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="EstimatesPage.addLine()">+ Add Line</button>
                 ${EstimatesPage.markupsBlockHtml(est)}
                 ${Terms.isConstruction() ? '' : `<div class="invoice-totals" id="est-totals">
-                    <div class="total-row"><span class="label">Subtotal</span><span class="value" id="est-subtotal">$0.00</span></div>
-                    <div class="total-row"><span class="label">Tax</span><span class="value" id="est-tax">$0.00</span></div>
-                    <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="est-total">$0.00</span></div>
+                    <div class="total-row"><span class="label">Subtotal</span><span class="value" id="est-subtotal">R0.00</span></div>
+                    <div class="total-row"><span class="label">Tax</span><span class="value" id="est-tax">R0.00</span></div>
+                    <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="est-total">R0.00</span></div>
                 </div>`}
                 ${EstimatesPage.bidTotalsPanelHtml()}
                 ${EstimatesPage.termsBlockHtml(est)}
@@ -371,9 +550,10 @@ const EstimatesPage = {
                 ${id ? '' : PendingFiles.stripHtml()}
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary">${id ? 'Update' : 'Create'} Estimate</button>
+                    <button type="submit" id="est-submit-btn" class="btn btn-primary">${id ? 'Update' : 'Create'} ${label}</button>
                 </div>
             </form>`, { wide: true, onClose: () => PendingFiles.discard() });
+        $('#est-form [name="currency"]')?.addEventListener('change', () => EstimatesPage.recalc());
         typeof LineOrder !== 'undefined' && LineOrder.attach('#est-lines', { add: () => EstimatesPage.addLine(), changed: () => EstimatesPage.recalc() });
         // the Tax exempt switch follows a change of job (#864)
         TaxExempt.watchJob($('#est-form'), () => EstimatesPage.recalc());
@@ -459,14 +639,14 @@ const EstimatesPage = {
 
     bidTotalsPanelHtml() {
         if (!Terms.isConstruction()) return '';
-        const row = (label, id) => `<div class="total-row"><span class="label">${label}</span><span class="value" id="${id}">$0.00</span></div>`;
+        const row = (label, id) => `<div class="total-row"><span class="label">${label}</span><span class="value" id="${id}">R0.00</span></div>`;
         // Markup per line (#774): the owner's three figures, then the
         // contractor's own cost, profit and margin, muted (the form is never
         // printed; the owner's PDF carries none of it).
         if (EstimatesPage.isLineMarkup()) return `<div class="invoice-totals" id="est-bid-totals" style="margin-top:8px;">
             ${row('Subtotal', 'est-bid-subtotal')}
             ${row('Tax', 'est-bid-tax')}
-            <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="est-bid-grand">$0.00</span></div>
+            <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="est-bid-grand">R0.00</span></div>
             <div id="est-bid-profit" style="margin-top:6px; font-size:11px; color:var(--text-muted);"></div>
             ${EstimatesPage.atCostWarningHtml()}
         </div>`;
@@ -482,7 +662,7 @@ const EstimatesPage = {
             ${row('Markup on allowances', 'est-bid-markup-allow')}
             ${row('Bid total', 'est-bid-total')}
             ${row('Tax', 'est-bid-tax')}
-            <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="est-bid-grand">$0.00</span></div>
+            <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="est-bid-grand">R0.00</span></div>
             ${EstimatesPage.atCostWarningHtml()}
             <div id="est-bid-alternates" style="margin-top:8px; font-size:11px;"></div>
             <div id="est-bid-unitprices" style="margin-top:4px; font-size:11px;"></div>
@@ -709,26 +889,27 @@ const EstimatesPage = {
         let est;
         try { est = await API.get(`/estimates/${id}`); }
         catch (err) { toast(err.message, 'error'); return; }
-        openModal(`Void Estimate #${est.estimate_number}`, `
-            <form id="estimate-void-form" onsubmit="EstimatesPage.confirmVoid(event, ${est.id})">
-                <p style="margin-top:0;">Void estimate #${escapeHtml(est.estimate_number)} for ${escapeHtml(est.customer_name || '')} (${formatCurrency(est.total)})? It stays in the list with its number, marked void, and is left out of the Estimate Closing Rate. It can't be edited, converted or emailed afterwards, and a void can't be undone.</p>
+        const label = EstimatesPage.docLabel(est.doc_type);
+        openModal(`Void ${label} #${est.estimate_number}`, `
+            <form id="estimate-void-form" onsubmit="EstimatesPage.confirmVoid(event, ${est.id}, '${escapeHtml(label)}')">
+                <p style="margin-top:0;">Void ${escapeHtml(label.toLowerCase())} #${escapeHtml(est.estimate_number)} for ${escapeHtml(est.customer_name || '')} (${SalesLines.money(est.total, est.currency)})? It stays in the list with its number, marked void. It can't be edited, converted or emailed afterwards, and a void can't be undone.</p>
                 <div class="form-group">
                     <label for="estimate-void-reason">Reason (optional)</label>
                     <input id="estimate-void-reason" name="reason" maxlength="500" autocomplete="off">
                 </div>
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="EstimatesPage.view(${est.id})">Cancel</button>
-                    <button type="submit" data-destructive class="btn btn-danger">Void Estimate</button>
+                    <button type="submit" data-destructive class="btn btn-danger">Void ${escapeHtml(label)}</button>
                 </div>
             </form>`);
     },
 
-    async confirmVoid(e, id) {
+    async confirmVoid(e, id, label = 'Quote') {
         e.preventDefault();
         const reason = (e.target.reason.value || '').trim();
         try {
             await API.post(`/estimates/${id}/void`, { reason: reason || null });
-            toast('Estimate voided');
+            toast(`${label} voided`);
             closeModal();
             App.refresh();
         } catch (err) { toast(err.message, 'error'); }
@@ -843,12 +1024,13 @@ const EstimatesPage = {
     recalc() {
         if (Terms.isConstruction()) { EstimatesPage.liftAlternateMins(); EstimatesPage.syncRatesToCost(); }
         TaxExempt.enforce(EstimatesPage._customers, $('#est-customer-select')?.value, $('#est-lines'), $('#est-form'));
-        const t = SalesLines.totals($('#est-lines'), $('#est-form [name="tax_rate"]')?.value);
+        const cur = $('#est-form [name="currency"]')?.value || null;
+        const t = SalesLines.totals($('#est-lines'), $('#est-form [name="tax_rate"]')?.value, cur);
         // Construction replaces the plain Subtotal/Tax/Total panel with the
         // bid panel (lines at cost, markups under the subtotal, #551); the
         // business form keeps the standard panel.
         if (Terms.isConstruction()) EstimatesPage.renderBidTotals();
-        else SalesLines.show(t, ['est-subtotal', 'est-tax', 'est-total']);
+        else SalesLines.show(t, ['est-subtotal', 'est-tax', 'est-total'], cur);
         return t;
     },
 
@@ -944,10 +1126,15 @@ const EstimatesPage = {
             });
         });
 
+        const docType = (form.doc_type ? form.doc_type.value : 'quote') || 'quote';
+        const label = EstimatesPage.docLabel(docType);
         const data = {
+            doc_type: docType,
             customer_id: parseInt(form.customer_id.value),
             date: form.date.value,
             expiration_date: form.expiration_date.value || null,
+            po_number: form.po_number ? (form.po_number.value.trim() || null) : null,
+            ...currencyPayloadFromForm(form),
             tax_rate: (parseFloat(form.tax_rate.value) || 0) / 100,
             notes: form.notes.value || null,
             class_id: classIdFromForm(form),
@@ -970,15 +1157,15 @@ const EstimatesPage = {
             data.terms = form.terms ? form.terms.value : null;
         }
 
-        if (!ZeroTotal.ask('Estimate', EstimatesPage.recalc().total)) return;
+        if (!ZeroTotal.ask(label, EstimatesPage.recalc().total)) return;
         if (!(await TxnWarn.ok(form, { editing: !!id }))) return;
         if (!(await ClassWarn.ok(form))) return;
         try {
-            if (id) { await API.put(`/estimates/${id}`, data); toast('Estimate updated'); }
+            if (id) { await API.put(`/estimates/${id}`, data); toast(`${label} updated`); }
             else {
                 await API.post('/estimates', { ...data, pending_attachments: PendingFiles.ids() });
                 PendingFiles.saved();
-                toast('Estimate created');
+                toast(`${label} created`);
             }
             App.refresh();
         } catch (err) { toast(err.message, 'error'); }

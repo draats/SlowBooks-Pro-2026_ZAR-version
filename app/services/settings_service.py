@@ -216,6 +216,9 @@ _BLANK_IS_DEFAULT = {"use_tax_rate", "estimate_default_markup_pct"}
 # key -> (label, smallest allowed, largest allowed or None)
 _WHOLE_NUMBER_SETTINGS = {
     "invoice_next_number": ("Next invoice number", 1, None),
+    "quote_next_number": ("Next quote number", 1, None),
+    "proforma_next_number": ("Next proforma number", 1, None),
+    "quote_valid_days": ("Default quote / proforma validity days", 0, 3650),
     "estimate_next_number": ("Next estimate number", 1, None),
     "late_fee_grace_days": ("Grace days", 0, None),
     "smtp_port": ("SMTP port", 1, 65535),
@@ -224,7 +227,12 @@ _WHOLE_NUMBER_SETTINGS = {
 }
 # Document counters keep the zeros typed in front: "0001" numbers invoices
 # 0001, 0002 ... ("INV-0001" style), where "1" numbers them 1, 2 ...
-_KEEP_TYPED_DIGITS = {"invoice_next_number", "estimate_next_number"}
+_KEEP_TYPED_DIGITS = {
+    "invoice_next_number",
+    "quote_next_number",
+    "proforma_next_number",
+    "estimate_next_number",
+}
 # A closing date that does not parse used to be stored as typed, and then
 # read as "no closing date" — the lock silently off.
 _DATE_SETTINGS = {"closing_date": "Closing date"}

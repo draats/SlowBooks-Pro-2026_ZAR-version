@@ -704,6 +704,22 @@ const SettingsPage = {
                             <input name="invoice_next_number" inputmode="numeric" pattern="[0-9]*[1-9][0-9]*" required
                                 title="A whole number, 1 or more"
                                 value="${escapeHtml(s.invoice_next_number || '1001')}"></div>
+                        <div class="form-group"><label>Quote Prefix</label>
+                            <input name="quote_prefix" value="${escapeHtml(s.quote_prefix ?? 'QT-')}" placeholder="e.g. QT-"></div>
+                        <div class="form-group"><label>Next Quote #</label>
+                            <input name="quote_next_number" inputmode="numeric" pattern="[0-9]*[1-9][0-9]*" required
+                                title="A whole number, 1 or more"
+                                value="${escapeHtml(s.quote_next_number || '1001')}"></div>
+                        <div class="form-group"><label>Proforma Prefix</label>
+                            <input name="proforma_prefix" value="${escapeHtml(s.proforma_prefix ?? 'PI-')}" placeholder="e.g. PI-"></div>
+                        <div class="form-group"><label>Next Proforma #</label>
+                            <input name="proforma_next_number" inputmode="numeric" pattern="[0-9]*[1-9][0-9]*" required
+                                title="A whole number, 1 or more"
+                                value="${escapeHtml(s.proforma_next_number || '1001')}"></div>
+                        <div class="form-group"><label>Quote / Proforma Valid Days</label>
+                            <input name="quote_valid_days" type="number" min="0" max="3650" step="1"
+                                title="Default number of days a new Quote or Proforma Invoice is valid (0 = leave blank)"
+                                value="${escapeHtml(s.quote_valid_days ?? '30')}"></div>
                         <div class="form-group"><label>Estimate Prefix</label>
                             <input name="estimate_prefix" value="${escapeHtml(s.estimate_prefix || '')}" placeholder="e.g. E-"></div>
                         <div class="form-group"><label>Next Estimate #</label>
@@ -728,8 +744,8 @@ const SettingsPage = {
                 </div>
 
                 <div class="settings-section" data-group="sales" role="group" aria-labelledby="settings-h-invoice-banking">
-                    <div class="settings-h-row"><h3 id="settings-h-invoice-banking">Banking Details (EFT on ${T('Invoices')})</h3>${hintList('Banking Details', [
-                        { id: 'invoice-banking-help', text: 'Printed in a payment details box at the bottom of your invoices, with the invoice number automatically shown as the payment reference. Leave blank to omit.' },
+                    <div class="settings-h-row"><h3 id="settings-h-invoice-banking">Banking Details (EFT on ${T('Invoices')} &amp; Proformas)</h3>${hintList('Banking Details', [
+                        { id: 'invoice-banking-help', text: 'Printed in a payment details box at the bottom of your Invoices and Proforma Invoices, with the document number automatically shown as the payment reference. Quotes omit this box. Leave blank to omit.' },
                     ])}</div>
                     <div class="form-grid">
                         <div class="form-group"><label>Bank Name</label>

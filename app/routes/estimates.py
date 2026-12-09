@@ -4,7 +4,7 @@
 # ============================================================================
 
 from app.routes._print import print_html
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
 
@@ -58,19 +58,26 @@ from app.models.job_costing import JobBudget
 from app.models.jobs import Job, SovLine
 from app.models.pay_applications import PayApplication
 from app.schemas.estimates import (
+    DOC_TYPES,
     EstimateCreate,
     EstimateUpdate,
     EstimateResponse,
     EstimateAccept,
     EstimateLost,
     EstimateVoid,
+    estimate_doc_label,
     totals_from_dict,
     without_cost_side,
 )
 from app.schemas.common import StrictModel, check_line_fits
 from app.schemas.invoices import InvoiceResponse, ZeroTotalConfirmation
 from app.services.pdf_service import generate_estimate_pdf
-from app.services.numbering import next_estimate_number, next_invoice_number
+from app.services.numbering import (
+    advance_estimate_counter,
+    next_estimate_number,
+    next_invoice_number,
+)
+from app.services.currency import resolve_rate
 from app.services.settings_service import (
     default_sales_tax_rate,
     get_all_settings as get_settings,
@@ -92,6 +99,24 @@ router = APIRouter(prefix="/api/estimates", tags=["estimates"])
 
 
 _ADDRESS_PARTS = ("address1", "address2", "city", "state", "zip")
+
+
+def _pdf_filename(est: Estimate) -> str:
+    dt = (getattr(est, "doc_type", None) or "quote").strip().lower()
+    if dt == "proforma":
+        return f"Proforma_Invoice_{est.estimate_number}.pdf"
+    if dt == "estimate":
+        return f"Estimate_{est.estimate_number}.pdf"
+    return f"Quote_{est.estimate_number}.pdf"
+
+
+def _default_expiration_date(db: Session, start: date) -> Optional[date]:
+    raw = (get_settings(db).get("quote_valid_days") or "30").strip()
+    try:
+        days = int(raw)
+    except ValueError:
+        days = 30
+    return start + timedelta(days=days) if days > 0 else None
 
 # The one message a settled (accepted/converted) estimate gives when an edit
 # tries to re-price or re-scope it — its numbers are the locked budget (#551).
@@ -328,6 +353,10 @@ def _estimate_response(est: Estimate) -> EstimateResponse:
     resp = EstimateResponse.model_validate(est)
     if est.customer:
         resp.customer_name = est.customer.name
+    if est.converted_invoice is not None:
+        resp.converted_invoice_number = est.converted_invoice.invoice_number
+    if est.converted_proforma is not None:
+        resp.converted_proforma_number = est.converted_proforma.estimate_number
     if est.job is not None:
         resp.job_name = est.job.name
         resp.job_site_address = est.job.site_address
@@ -434,6 +463,7 @@ def _accept_estimate(db: Session, estimate: Estimate, job_id: Optional[int]):
 def list_estimates(
     request: Request,
     status: str = None,
+    doc_type: str = None,
     customer_id: int = None,
     skip: int = 0,
     limit: int = 500,
@@ -443,6 +473,8 @@ def list_estimates(
     # Eager-load .customer and .lines to avoid N+1 during model_validate.
     q = db.query(Estimate).options(
         joinedload(Estimate.customer),
+        joinedload(Estimate.converted_invoice),
+        joinedload(Estimate.converted_proforma),
         selectinload(Estimate.lines),
     )
     if status:
@@ -454,6 +486,14 @@ def list_estimates(
                 detail="status must be one of pending, accepted, lost, converted, void.",
             )
         q = q.filter(Estimate.status == word)
+    if doc_type:
+        dt = doc_type.strip().lower()
+        if dt not in DOC_TYPES:
+            raise HTTPException(
+                status_code=422,
+                detail="doc_type must be one of quote, proforma, estimate.",
+            )
+        q = q.filter(Estimate.doc_type == dt)
     if customer_id:
         q = q.filter(Estimate.customer_id == customer_id)
     estimates = (
@@ -472,6 +512,10 @@ def list_estimates(
         resp = EstimateResponse.model_validate(est)
         if est.customer:
             resp.customer_name = est.customer.name
+        if est.converted_invoice is not None:
+            resp.converted_invoice_number = est.converted_invoice.invoice_number
+        if est.converted_proforma is not None:
+            resp.converted_proforma_number = est.converted_proforma.estimate_number
         resp.bills_by_pay_app = est.job_id in pay_app_jobs
         results.append(resp)
     return _shown_to(request, results)
@@ -483,6 +527,8 @@ def get_estimate(request: Request, estimate_id: int, db: Session = Depends(get_d
         db.query(Estimate)
         .options(
             joinedload(Estimate.customer),
+            joinedload(Estimate.converted_invoice),
+            joinedload(Estimate.converted_proforma),
             # the lines' package feeds both trade_package_name and the bid
             # math's by_package grouping, so load it in one go (#551)
             selectinload(Estimate.lines).joinedload(EstimateLine.trade_package),
@@ -548,6 +594,9 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
         data.markup_allowances,
     )
 
+    doc_type = (data.doc_type or "quote").strip().lower()
+    doc_currency, doc_rate = resolve_rate(db, data.currency, data.exchange_rate)
+
     estimate = None
     estimate_number = None
     last_err = None
@@ -555,12 +604,16 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
     # window lets two concurrent creates pick the same number. Retry on
     # IntegrityError; the UNIQUE constraint is the safety net.
     for _ in range(10):
-        estimate_number = next_estimate_number(db)
+        estimate_number = next_estimate_number(db, doc_type)
         estimate = Estimate(
             estimate_number=estimate_number,
+            doc_type=doc_type,
             customer_id=cust_id,
             date=data.date,
             expiration_date=data.expiration_date,
+            po_number=(data.po_number or "").strip() or None,
+            currency=doc_currency,
+            exchange_rate=doc_rate,
             subtotal=subtotal,
             tax_rate=data.tax_rate,
             tax_amount=tax_amount,
@@ -591,7 +644,7 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
     if estimate is None:
         raise HTTPException(
             status_code=503,
-            detail="Could not assign a unique estimate number; please retry.",
+            detail="Could not assign a unique document number; please retry.",
         ) from last_err
 
     for i, line_data in enumerate(data.lines):
@@ -619,11 +672,7 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
         )
         db.add(line)
 
-    numeric_part = estimate_number.removeprefix(
-        get_settings(db).get("estimate_prefix", "E-")
-    )
-    if numeric_part.isdigit():
-        set_setting(db, "estimate_next_number", str(int(numeric_part) + 1))
+    advance_estimate_counter(db, doc_type, estimate_number)
     db.flush()
     pending_attachments.bind(db, pending, "estimate", estimate.id)
 
@@ -701,6 +750,16 @@ def update_estimate(
     # must leave the estimate on its customer's jobs (NEW-36); what it
     # leaves alone is not judged.
     refuse_other_customers_jobs_on_edit(db, estimate, changes, data.lines, "estimate")
+    if "currency" in changes or "exchange_rate" in changes:
+        cur = changes.get("currency", estimate.currency)
+        rate = changes.get(
+            "exchange_rate",
+            estimate.exchange_rate if cur == estimate.currency else None,
+        )
+        changes["currency"], changes["exchange_rate"] = resolve_rate(db, cur, rate)
+    if "po_number" in changes:
+        changes["po_number"] = (changes["po_number"] or "").strip() or None
+
     was_exempt = estimate.tax_exempt
     was_job = estimate.job_id
     for key, val in changes.items():
@@ -962,9 +1021,7 @@ def estimate_pdf(estimate_id: int, db: Session = Depends(get_db)):
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": content_disposition(
-                f"Estimate_{est.estimate_number}.pdf"
-            )
+            "Content-Disposition": content_disposition(_pdf_filename(est))
         },
     )
 
@@ -1054,7 +1111,7 @@ def email_estimate(
         subject=subject,
         html_body=body,
         attachment_bytes=generate_estimate_pdf(est, company),
-        attachment_name=f"Estimate_{est.estimate_number}.pdf",
+        attachment_name=_pdf_filename(est),
         entity_type="estimate",
         entity_id=est.id,
         cc=data.cc,
@@ -1071,6 +1128,242 @@ def email_estimate(
         )
     # with a note when the server refused a copy
     return sent_answer(db, "estimate", est.id)
+
+
+@router.post("/{estimate_id}/duplicate", response_model=EstimateResponse, status_code=201)
+def duplicate_estimate(estimate_id: int, db: Session = Depends(get_db)):
+    """Duplicate a Quote, Proforma Invoice, or Estimate into a fresh pending copy."""
+    original = (
+        db.query(Estimate)
+        .options(joinedload(Estimate.customer), selectinload(Estimate.lines))
+        .filter(Estimate.id == estimate_id)
+        .first()
+    )
+    if not original:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    today = date.today()
+    doc_type = (original.doc_type or "quote").strip().lower()
+    doc_currency, doc_rate = resolve_rate(db, original.currency, original.exchange_rate)
+    bill_to = (
+        _customer_bill_to(original.customer)
+        if original.customer
+        else {f"bill_{k}": getattr(original, f"bill_{k}", None) for k in _ADDRESS_PARTS}
+    )
+
+    src_customer_id = original.customer_id
+    src_po = original.po_number
+    src_subtotal = original.subtotal
+    src_tax_rate = original.tax_rate
+    src_tax_amount = original.tax_amount
+    src_total = original.total
+    src_notes = original.notes
+    src_class_id = original.class_id
+    src_job_id = original.job_id
+    src_tax_exempt = bool(original.tax_exempt)
+    src_gc_pct = original.gc_pct
+    src_insurance_pct = original.insurance_pct
+    src_fee_pct = original.fee_pct
+    src_bond_pct = original.bond_pct
+    src_markup_allowances = original.markup_allowances
+    src_show_markup_rows = original.show_markup_rows
+    src_terms = original.terms
+    src_lines = [
+        dict(
+            item_id=ln.item_id,
+            description=ln.description,
+            quantity=ln.quantity,
+            rate=ln.rate,
+            amount=ln.amount,
+            class_name=ln.class_name,
+            job_id=ln.job_id,
+            cost_code_id=ln.cost_code_id,
+            cost_type=ln.cost_type,
+            unit_cost=ln.unit_cost,
+            markup_pct=ln.markup_pct,
+            trade_package_id=ln.trade_package_id,
+            line_kind=ln.line_kind,
+            unit=ln.unit,
+            alternate_accepted=ln.alternate_accepted,
+            is_taxable=ln.is_taxable,
+        )
+        for ln in original.lines
+    ]
+    exp_date = _default_expiration_date(db, today)
+
+    copy_doc = None
+    assigned = None
+    last_err = None
+    for _ in range(10):
+        assigned = next_estimate_number(db, doc_type)
+        copy_doc = Estimate(
+            estimate_number=assigned,
+            doc_type=doc_type,
+            customer_id=src_customer_id,
+            status=EstimateStatus.PENDING,
+            date=today,
+            expiration_date=exp_date,
+            po_number=src_po,
+            currency=doc_currency,
+            exchange_rate=doc_rate,
+            subtotal=src_subtotal,
+            tax_rate=src_tax_rate,
+            tax_amount=src_tax_amount,
+            total=src_total,
+            notes=src_notes,
+            class_id=src_class_id,
+            job_id=src_job_id,
+            tax_exempt=src_tax_exempt,
+            gc_pct=src_gc_pct,
+            insurance_pct=src_insurance_pct,
+            fee_pct=src_fee_pct,
+            bond_pct=src_bond_pct,
+            markup_allowances=src_markup_allowances,
+            show_markup_rows=src_show_markup_rows,
+            terms=src_terms,
+            **bill_to,
+        )
+        db.add(copy_doc)
+        try:
+            db.flush()
+            break
+        except IntegrityError as e:
+            if "estimate_number" not in str(e.orig).lower():
+                raise
+            last_err = e
+            db.rollback()
+            copy_doc = None
+    if copy_doc is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not assign a unique document number; please retry.",
+        ) from last_err
+
+    for i, ln in enumerate(src_lines):
+        db.add(EstimateLine(estimate_id=copy_doc.id, line_order=i, **ln))
+
+    advance_estimate_counter(db, doc_type, assigned)
+    db.commit()
+    db.refresh(copy_doc)
+    return _estimate_response(copy_doc)
+
+
+@router.post(
+    "/{estimate_id}/convert-to-proforma",
+    response_model=EstimateResponse,
+    status_code=201,
+)
+def convert_to_proforma(estimate_id: int, db: Session = Depends(get_db)):
+    """Convert a Quote (or Estimate) into a Proforma Invoice (non-posting).
+    Carries over customer, PO #, currency, exchange rate, lines, and notes,
+    assigns a fresh Proforma number (PI-xxxx), and links the source quote."""
+    estimate = (
+        db.query(Estimate)
+        .options(joinedload(Estimate.customer), selectinload(Estimate.lines))
+        .filter(Estimate.id == estimate_id)
+        .first()
+    )
+    if not estimate:
+        raise HTTPException(status_code=404, detail="Quote not found")
+    _refuse_void(estimate, "converted to a proforma invoice")
+    if (estimate.doc_type or "quote").strip().lower() == "proforma":
+        raise HTTPException(
+            status_code=400, detail="This document is already a Proforma Invoice."
+        )
+    if estimate.status == EstimateStatus.CONVERTED:
+        raise HTTPException(
+            status_code=400, detail="This document has already been converted to an invoice."
+        )
+
+    today = date.today()
+    doc_currency, doc_rate = resolve_rate(db, estimate.currency, estimate.exchange_rate)
+    bill_to = (
+        _customer_bill_to(estimate.customer)
+        if estimate.customer
+        else {f"bill_{k}": getattr(estimate, f"bill_{k}", None) for k in _ADDRESS_PARTS}
+    )
+    kept = [ln for ln in estimate.lines if is_included_line(ln)]
+    subtotal, tax_amount, total = compute_line_totals(kept, estimate.tax_rate)
+
+    src_customer_id = estimate.customer_id
+    src_po = estimate.po_number
+    src_tax_rate = estimate.tax_rate
+    src_notes = estimate.notes
+    src_class_id = estimate.class_id
+    src_job_id = estimate.job_id
+    src_tax_exempt = bool(estimate.tax_exempt)
+    src_lines = [
+        dict(
+            item_id=ln.item_id,
+            description=ln.description,
+            quantity=ln.quantity,
+            rate=ln.rate,
+            amount=ln.amount,
+            class_name=ln.class_name,
+            job_id=ln.job_id,
+            cost_code_id=ln.cost_code_id,
+            cost_type=ln.cost_type,
+            unit_cost=ln.unit_cost,
+            is_taxable=ln.is_taxable,
+        )
+        for ln in kept
+    ]
+    exp_date = _default_expiration_date(db, today)
+
+    proforma = None
+    assigned = None
+    last_err = None
+    for _ in range(10):
+        assigned = next_estimate_number(db, "proforma")
+        proforma = Estimate(
+            estimate_number=assigned,
+            doc_type="proforma",
+            customer_id=src_customer_id,
+            status=EstimateStatus.PENDING,
+            date=today,
+            expiration_date=exp_date,
+            po_number=src_po,
+            currency=doc_currency,
+            exchange_rate=doc_rate,
+            subtotal=subtotal,
+            tax_rate=src_tax_rate,
+            tax_amount=tax_amount,
+            total=total,
+            notes=src_notes,
+            class_id=src_class_id,
+            job_id=src_job_id,
+            tax_exempt=src_tax_exempt,
+            **bill_to,
+        )
+        db.add(proforma)
+        try:
+            db.flush()
+            break
+        except IntegrityError as e:
+            if "estimate_number" not in str(e.orig).lower():
+                raise
+            last_err = e
+            db.rollback()
+            proforma = None
+    if proforma is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not assign a unique proforma number; please retry.",
+        ) from last_err
+
+    for i, ln in enumerate(src_lines):
+        db.add(EstimateLine(estimate_id=proforma.id, line_order=i, **ln))
+
+    source = db.get(Estimate, estimate_id)
+    if source is not None:
+        source.converted_proforma_id = proforma.id
+        if source.status == EstimateStatus.PENDING:
+            source.status = EstimateStatus.ACCEPTED
+
+    advance_estimate_counter(db, "proforma", assigned)
+    db.commit()
+    db.refresh(proforma)
+    return _estimate_response(proforma)
 
 
 @router.post("/{estimate_id}/convert", response_model=InvoiceResponse)
@@ -1168,19 +1461,21 @@ def convert_to_invoice(
         "estimate",
         deducts=True,
     )
+    doc_word = estimate_doc_label(estimate.doc_type).lower()
     confirm_zero_total(
         total,
         bool(data and data.allow_zero_total),
-        "estimate",
+        doc_word,
         "converting it",
-        question="This estimate adds up to $0.00. Convert it to an invoice anyway?",
+        question=f"This {doc_word} adds up to R0.00. Convert it to an invoice anyway?",
     )
     from app.services.contact_balances import home_amount
 
+    doc_currency, doc_rate = resolve_rate(db, estimate.currency, estimate.exchange_rate)
     confirm_credit_limit(
         db,
         estimate.customer,
-        home_amount(total, getattr(estimate, "exchange_rate", None)),
+        home_amount(total, doc_rate),
         bool(data and data.allow_over_credit_limit),
         "invoice",
         question=None,
@@ -1225,6 +1520,9 @@ def convert_to_invoice(
         due_date=due_date,
         terms=terms,
         payment_term_id=term_id_for(db, terms),
+        po_number=estimate.po_number,
+        currency=doc_currency,
+        exchange_rate=doc_rate,
         subtotal=subtotal,
         tax_rate=estimate.tax_rate,
         tax_amount=tax_amount,

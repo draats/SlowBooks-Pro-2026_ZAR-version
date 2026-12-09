@@ -48,6 +48,17 @@ LINE_KINDS = ("base", "allowance", "alternate", "unit_price")
 _LINE_KIND_LABELS = dict(
     base="Base", allowance="Allowance", alternate="Alternate", unit_price="Unit price"
 )
+DOC_TYPES = ("quote", "proforma", "estimate")
+
+
+def estimate_doc_label(doc_type: Optional[str]) -> str:
+    """Human-readable label for a quote / proforma invoice / estimate."""
+    dt = (doc_type or "quote").strip().lower()
+    if dt == "proforma":
+        return "Proforma Invoice"
+    if dt == "estimate":
+        return "Estimate"
+    return "Quote"
 
 
 # The contractor's own side of an estimate (#824): each line's unit cost, a
@@ -208,8 +219,12 @@ class EstimateLineResponse(BaseModel):
 
 class EstimateCreate(StrictModel):
     customer_id: int
+    doc_type: Literal["quote", "proforma", "estimate"] = "quote"
     date: dt_date
     expiration_date: Optional[dt_date] = None
+    po_number: Optional[str] = Field(default=None, max_length=100)
+    currency: Optional[str] = Field(default=None, max_length=3)
+    exchange_rate: Optional[Decimal] = None
     tax_rate: NewTaxRate = None
     notes: Optional[str] = None
     class_id: Optional[int] = None
@@ -253,8 +268,12 @@ class EstimateCreate(StrictModel):
 
 class EstimateUpdate(StrictModel):
     customer_id: Optional[int] = None
+    doc_type: Optional[Literal["quote", "proforma", "estimate"]] = None
     date: Optional[dt_date] = None
     expiration_date: Optional[dt_date] = None
+    po_number: Optional[str] = Field(default=None, max_length=100)
+    currency: Optional[str] = Field(default=None, max_length=3)
+    exchange_rate: Optional[Decimal] = None
     status: Optional[EstimateStatus] = None
     tax_rate: Optional[TaxRate] = None
     notes: Optional[str] = None
@@ -370,10 +389,14 @@ def totals_from_dict(data: dict) -> EstimateTotals:
 class EstimateResponse(BaseModel):
     id: int
     estimate_number: str
+    doc_type: str = "quote"
     customer_id: int
     status: EstimateStatus
     date: dt_date
     expiration_date: Optional[dt_date]
+    po_number: Optional[str] = None
+    currency: Optional[str] = None
+    exchange_rate: Optional[Decimal] = None
     subtotal: AmountOut
     tax_rate: TaxRateOut
     tax_amount: AmountOut
@@ -404,6 +427,9 @@ class EstimateResponse(BaseModel):
     exempt_certificate_kind: Optional[str] = None
     exempt_certificate_expires: Optional[dt_date] = None
     converted_invoice_id: Optional[int]
+    converted_invoice_number: Optional[str] = None
+    converted_proforma_id: Optional[int] = None
+    converted_proforma_number: Optional[str] = None
     lines: list[EstimateLineResponse] = []
     customer_name: Optional[str] = None
     totals: Optional[EstimateTotals] = None

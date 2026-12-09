@@ -888,9 +888,16 @@ def estimate_email_context(estimate, company_settings: dict) -> dict:
     both build it here so they cannot drift. No `pay_url` — an estimate is
     not paid online.
     """
+    from app.schemas.estimates import estimate_doc_label
     from app.services.terminology import terms_for
 
     terms = terms_for(company_settings)
+    doc_type = (getattr(estimate, "doc_type", None) or "quote").strip().lower()
+    doc_label = (
+        terms("Estimate")
+        if doc_type == "estimate"
+        else estimate_doc_label(doc_type)
+    )
     return {
         "estimate": estimate,
         "est": estimate,  # the PDF template's name for it
@@ -899,10 +906,7 @@ def estimate_email_context(estimate, company_settings: dict) -> dict:
         "customer_name": (
             estimate.customer.name if estimate.customer else terms("Customer")
         ),
-        # "Estimate" is a protected word in every vocabulary (construction
-        # keeps it, as the PDF's title does); terms() is asked anyway so a
-        # future vocabulary that renames it is honoured in one place.
-        "doc_label": terms("Estimate"),
+        "doc_label": doc_label,
         "terms": terms,
     }
 

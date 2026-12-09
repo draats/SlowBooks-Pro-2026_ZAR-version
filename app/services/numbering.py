@@ -190,13 +190,50 @@ def next_change_order_number(db: Session, job, kind: str) -> str:
 _CO_PREFIX = {"pco": "PCO", "owner": "CO", "sub": "SCO"}
 
 
-def next_estimate_number(db: Session) -> str:
-    """Estimates seed from the user-configurable settings counter."""
+_ESTIMATE_COUNTER_KEYS = {
+    "quote": ("quote_prefix", "QT-", "quote_next_number"),
+    "proforma": ("proforma_prefix", "PI-", "proforma_next_number"),
+    "estimate": ("estimate_prefix", "E-", "estimate_next_number"),
+}
+
+
+def next_estimate_number(db: Session, doc_type: str = "estimate") -> str:
+    """Quotes, Proforma Invoices, and Estimates each seed from their own
+    user-configurable prefix and counter in Settings."""
     settings = get_all_settings(db)
-    prefix = settings.get("estimate_prefix", "E-")
-    raw = (settings.get("estimate_next_number", "1001") or "1001").strip() or "1001"
+    dt = (doc_type or "estimate").strip().lower()
+    prefix_key, default_prefix, next_key = _ESTIMATE_COUNTER_KEYS.get(
+        dt, _ESTIMATE_COUNTER_KEYS["estimate"]
+    )
+    prefix = settings.get(prefix_key, default_prefix)
+    if prefix is None:
+        prefix = default_prefix
+    raw = (settings.get(next_key, "1001") or "1001").strip() or "1001"
     try:
         seed = int(raw)
     except ValueError:
         seed = 1001
-    return next_document_number(db, Estimate.estimate_number, prefix=prefix, seed=seed)
+    pad = len(raw) if raw.startswith("0") and raw.isdigit() else 0
+    return next_document_number(
+        db, Estimate.estimate_number, prefix=prefix, pad=pad, seed=seed
+    )
+
+
+def advance_estimate_counter(db: Session, doc_type: str, assigned_number: str) -> None:
+    """Advance the settings counter matching `doc_type` past `assigned_number`."""
+    from app.services.settings_service import set_setting
+
+    settings = get_all_settings(db)
+    dt = (doc_type or "estimate").strip().lower()
+    prefix_key, default_prefix, next_key = _ESTIMATE_COUNTER_KEYS.get(
+        dt, _ESTIMATE_COUNTER_KEYS["estimate"]
+    )
+    prefix = settings.get(prefix_key, default_prefix)
+    if prefix is None:
+        prefix = default_prefix
+    numeric_part = assigned_number.removeprefix(prefix)
+    if numeric_part.isdigit():
+        next_val = str(int(numeric_part) + 1)
+        if numeric_part.startswith("0"):
+            next_val = next_val.zfill(len(numeric_part))
+        set_setting(db, next_key, next_val)
