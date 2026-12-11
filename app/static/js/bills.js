@@ -563,7 +563,7 @@ const BillsPage = {
                 ${CostCodes.cellHtml('line-cost-code', l.cost_code_id)}${CostTypes.cellHtml('line-cost-type', l.cost_type)}${BillsPage.useTaxCellHtml(l)}${Nonprofit.cellHtml('line-function', l.function, l.class_id)}
                 ${BillsPage._vatReg ? `<td><select class="line-vat-code" style="min-width:86px;" onchange="BillsPage.recalc()">${VatUI.codeOptionsHtml(l.vat_code || 'standard')}</select></td><td style="text-align:center;"><input type="checkbox" class="line-capital-goods" title="Capital goods (VAT201 Field 14)"${l.is_capital_goods ? ' checked' : ''}></td>` : ''}
                 <td style="text-align:center;"><input type="checkbox" class="line-billable" title="Billable"${l.is_billable ? ' checked' : ''}></td>
-                <td><input class="line-qty" type="number" step="0.0001" value="${qty}" oninput="BillsPage.qtyChanged(this)"></td>
+                <td><input class="line-qty" type="number" step="1" value="${qty}" oninput="BillsPage.qtyChanged(this)"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" value="${rate}" oninput="BillsPage.recalc()"></td>
                 <td class="col-amount line-amount"><input class="line-amt money" type="number" step="0.01" value="${amount}" title="The line's amount; type a quantity and rate instead to price it" oninput="BillsPage.recalc()" onchange="BillsPage.amtChanged(this)"></td>
             </tr>`;

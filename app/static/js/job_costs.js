@@ -185,7 +185,7 @@ const JobCostsPage = {
             <td><select class="jc-type">${typeOpts}</select></td>
             <td><input class="jc-desc" style="min-width:160px"></td>
             <td><select class="jc-who" style="min-width:160px" onchange="JobCostsPage.whoChanged(this)">${who}</select></td>
-            <td><input class="jc-qty" type="number" step="0.01" value="1" oninput="JobCostsPage.recalc()"></td>
+            <td><input class="jc-qty" type="number" step="1" value="1" oninput="JobCostsPage.recalc()"></td>
             <td><input class="jc-rate" type="number" step="0.0001" value="0" oninput="JobCostsPage.recalc()"></td>
             <td class="col-amount jc-amount">${formatCurrency(0)}</td>
             <td><select class="jc-debit" style="min-width:140px;max-width:170px">${acctOpts}</select></td>

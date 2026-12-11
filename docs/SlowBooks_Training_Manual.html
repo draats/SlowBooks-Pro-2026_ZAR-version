@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SlowBooks Pro 2026 (SA Edition) — Interactive Training Manual</title>
+<style>
+  :root {
+    --primary: #1b4332;
+    --primary-mid: #2d6a4f;
+    --primary-light: #40916c;
+    --sage: #f2f7f4;
+    --sage-hover: #e4efe8;
+    --border: #cfe0d7;
+    --bg: #f7faf8;
+    --card: #ffffff;
+    --text: #1a2420;
+    --muted: #4f5d57;
+    --warn-bg: #fff8e6;
+    --warn-border: #e6b84d;
+    --warn-text: #6b4e00;
+    --tip-bg: #eef7f2;
+    --tip-border: #2d6a4f;
+    --danger-bg: #fdf1f1;
+    --danger-border: #d9534f;
+    --shadow: 0 2px 10px rgba(27, 67, 50, 0.07);
+    --radius: 10px;
+  }
+  [data-theme="dark"] {
+    --primary: #52b788;
+    --primary-mid: #74c69d;
+    --primary-light: #95d5b2;
+    --sage: #1a2822;
+    --sage-hover: #22352d;
+    --border: #2c4036;
+    --bg: #111916;
+    --card: #16211c;
+    --text: #e8f1ec;
+    --muted: #9eb3a8;
+    --warn-bg: #2b2412;
+    --warn-border: #b88b2a;
+    --warn-text: #f3d27a;
+    --tip-bg: #172b22;
+    --tip-border: #52b788;
+    --danger-bg: #2e191a;
+    --danger-border: #e06c75;
+    --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    font-size: 15px;
+  }
+
+  /* Top Header */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: #1b4332;
+    color: #fff;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .brand-badge {
+    background: rgba(255,255,255,0.18);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    letter-spacing: 0.04em;
+  }
+  .search-wrap {
+    flex: 1;
+    min-width: 210px;
+    max-width: 480px;
+    position: relative;
+  }
+  .search-wrap input {
+    width: 100%;
+    padding: 8px 36px 8px 34px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.28);
+    background: rgba(255,255,255,0.14);
+    color: #fff;
+    font-size: 14px;
+    outline: none;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .search-wrap input::placeholder { color: rgba(255,255,255,0.72); }
+  .search-wrap input:focus {
+    background: rgba(255,255,255,0.22);
+    border-color: #95d5b2;
+  }
+  .search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    opacity: 0.8;
+    font-size: 14px;
+    pointer-events: none;
+  }
+  .search-clear {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    font-size: 16px;
+    display: none;
+    padding: 2px 6px;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+  .hdr-btn {
+    background: rgba(255,255,255,0.14);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .hdr-btn:hover { background: rgba(255,255,255,0.24); }
+  .menu-toggle { display: none; }
+
+  /* Layout */
+  .layout {
+    display: grid;
+    grid-template-columns: 270px 1fr;
+    max-width: 1380px;
+    margin: 0 auto;
+    min-height: calc(100vh - 58px);
+  }
+  nav.sidebar {
+    background: var(--card);
+    border-right: 1px solid var(--border);
+    padding: 18px 14px 40px;
+    position: sticky;
+    top: 58px;
+    height: calc(100vh - 58px);
+    overflow-y: auto;
+  }
+  .progress-box {
+    background: var(--sage);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+  }
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--primary);
+    margin-bottom: 6px;
+  }
+  .progress-track {
+    height: 7px;
+    background: var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--primary-mid);
+    transition: width 0.25s ease;
+  }
+  .nav-group {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin: 16px 8px 6px;
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .nav-item:hover { background: var(--sage); }
+  .nav-item.active {
+    background: var(--sage-hover);
+    color: var(--primary);
+    font-weight: 700;
+  }
+  .nav-item .ico { width: 18px; text-align: center; font-size: 14px; }
+
+  /* Main content */
+  main {
+    padding: 26px 32px 70px;
+    max-width: 960px;
+  }
+  .search-status {
+    display: none;
+    background: var(--sage);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+    font-size: 13.5px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .hero {
+    background: linear-gradient(135deg, #1b4332 0%, #2d6a4f 100%);
+    color: #fff;
+    border-radius: 14px;
+    padding: 26px 28px;
+    margin-bottom: 24px;
+    box-shadow: var(--shadow);
+  }
+  .hero h1 { margin: 0 0 8px; font-size: 25px; line-height: 1.2; }
+  .hero p { margin: 0 0 16px; opacity: 0.93; font-size: 15px; max-width: 680px; }
+  .scenario-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 9px;
+  }
+  .scenario-btn {
+    background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.28);
+    color: #fff;
+    border-radius: 9px;
+    padding: 10px 12px;
+    text-align: left;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .scenario-btn:hover { background: rgba(255,255,255,0.24); transform: translateY(-1px); }
+  .scenario-btn span { display: block; font-size: 11.5px; font-weight: 400; opacity: 0.85; margin-top: 2px; }
+
+  /* Sections & Cards */
+  section.chapter {
+    margin-bottom: 34px;
+    scroll-margin-top: 76px;
+  }
+  .chapter-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 8px;
+    margin-bottom: 16px;
+  }
+  .chapter-head h2 {
+    margin: 0;
+    font-size: 21px;
+    color: var(--primary);
+  }
+  .chapter-tag {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--primary-mid);
+    background: var(--sage);
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+  }
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 16.5px;
+    color: var(--primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card p { margin: 0 0 10px; }
+  .card p:last-child { margin-bottom: 0; }
+
+  /* Accordion */
+  details.topic {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 11px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  details.topic summary {
+    list-style: none;
+    padding: 14px 18px;
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--primary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    user-select: none;
+  }
+  details.topic summary::-webkit-details-marker { display: none; }
+  details.topic summary:hover { background: var(--sage); }
+  details.topic summary .sum-left { display: flex; align-items: center; gap: 10px; }
+  details.topic summary .sum-path {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--sage);
+    border: 1px solid var(--border);
+    padding: 2px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  details.topic summary::after {
+    content: '+';
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--primary-mid);
+    flex-shrink: 0;
+  }
+  details.topic[open] summary {
+    background: var(--sage);
+    border-bottom: 1px solid var(--border);
+  }
+  details.topic[open] summary::after { content: '−'; }
+  .topic-body { padding: 15px 18px 18px; }
+
+  /* Steps */
+  ol.steps {
+    margin: 8px 0 12px;
+    padding-left: 20px;
+  }
+  ol.steps li { margin-bottom: 6px; }
+  ul.clean { margin: 8px 0 12px; padding-left: 20px; }
+  ul.clean li { margin-bottom: 5px; }
+
+  /* Callouts */
+  .callout {
+    border-radius: 8px;
+    padding: 11px 14px;
+    margin: 12px 0;
+    font-size: 13.8px;
+    border-left: 4px solid var(--tip-border);
+    background: var(--tip-bg);
+  }
+  .callout.warn {
+    border-left-color: var(--warn-border);
+    background: var(--warn-bg);
+    color: var(--warn-text);
+  }
+  .callout.danger {
+    border-left-color: var(--danger-border);
+    background: var(--danger-bg);
+  }
+  .callout strong { display: inline; }
+
+  /* Flow diagram */
+  .flow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
+  }
+  .flow-step {
+    background: var(--sage);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--primary);
+  }
+  .flow-step small { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; }
+  .flow-arrow { color: var(--primary-mid); font-weight: 700; font-size: 16px; }
+
+  /* Checklists */
+  .checklist-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .tab-btn {
+    padding: 7px 13px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .tab-btn.active {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .chk-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .chk-item:last-child { border-bottom: none; }
+  .chk-item input { margin-top: 3px; accent-color: var(--primary-mid); width: 16px; height: 16px; cursor: pointer; }
+  .chk-item.done span { text-decoration: line-through; opacity: 0.65; }
+
+  /* Glossary */
+  .glossary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 11px;
+  }
+  .gloss-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 13px 15px;
+    box-shadow: var(--shadow);
+  }
+  .gloss-term { font-weight: 700; color: var(--primary); font-size: 14.5px; margin-bottom: 4px; }
+  .gloss-plain { font-size: 13.5px; color: var(--text); margin-bottom: 6px; }
+  .gloss-ex { font-size: 12.2px; color: var(--muted); background: var(--sage); padding: 6px 8px; border-radius: 6px; }
+
+  /* Quiz */
+  .quiz-q {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+  }
+  .quiz-q h4 { margin: 0 0 10px; font-size: 15px; color: var(--text); }
+  .quiz-opts { display: grid; gap: 7px; }
+  .quiz-opt {
+    text-align: left;
+    padding: 9px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--sage);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 13.8px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .quiz-opt:hover { border-color: var(--primary-mid); }
+  .quiz-opt.correct { background: #d8f3dc; border-color: #2d6a4f; color: #1b4332; font-weight: 600; }
+  .quiz-opt.wrong { background: #fdecec; border-color: #d9534f; color: #8b1d1d; }
+  .quiz-fb { margin-top: 9px; font-size: 13.5px; display: none; padding: 8px 10px; border-radius: 6px; background: var(--sage); }
+
+  /* Table */
+  table.ref {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+    font-size: 13.5px;
+  }
+  table.ref th {
+    background: var(--sage);
+    color: var(--primary);
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 2px solid var(--border);
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  table.ref td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  kbd {
+    background: var(--sage);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--primary);
+  }
+  mark.hl {
+    background: #ffe066;
+    color: #1a2420;
+    padding: 0 2px;
+    border-radius: 3px;
+  }
+  .hidden { display: none !important; }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    .menu-toggle { display: inline-block; }
+    nav.sidebar {
+      position: fixed;
+      left: -290px;
+      top: 58px;
+      width: 270px;
+      z-index: 95;
+      transition: left 0.2s ease;
+      box-shadow: 4px 0 20px rgba(0,0,0,0.22);
+    }
+    nav.sidebar.open { left: 0; }
+    main { padding: 18px 16px 60px; }
+  }
+  @media print {
+    header, nav.sidebar, .scenario-grid, .hdr-btn { display: none !important; }
+    .layout { display: block; }
+    main { max-width: 100%; padding: 0; }
+    details.topic { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <button class="hdr-btn menu-toggle" id="menuToggle" aria-label="Toggle menu">&#9776;</button>
+  <div class="brand">
+    <span>SlowBooks Pro 2026</span>
+    <span class="brand-badge">SA / ZAR Training Manual</span>
+  </div>
+  <div class="search-wrap">
+    <span class="search-icon">&#128269;</span>
+    <input type="text" id="searchInput" placeholder="Search anything (e.g. invoice, VAT, FNB, credit note, reconcile)... Press /">
+    <button class="search-clear" id="searchClear" title="Clear search">&times;</button>
+  </div>
+  <div class="header-actions">
+    <button class="hdr-btn" id="expandAllBtn" title="Expand or collapse all sections">Expand All</button>
+    <button class="hdr-btn" id="themeBtn" title="Toggle Dark Mode">&#9788; Theme</button>
+    <button class="hdr-btn" onclick="window.print()" title="Print or Save as PDF">&#128424; Print</button>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Manual sections">
+    <div class="progress-box">
+      <div class="progress-label">
+        <span>Your Learning Progress</span>
+        <span id="progressText">0%</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+
+    <div class="nav-group">Start Here</div>
+    <a class="nav-item active" href="#big-picture"><span class="ico">&#127968;</span> The Big Picture</a>
+    <a class="nav-item" href="#routines"><span class="ico">&#9989;</span> Interactive Checklists</a>
+
+    <div class="nav-group">Money In (Sales)</div>
+    <a class="nav-item" href="#sales"><span class="ico">&#128176;</span> Customers &amp; Sales</a>
+    <a class="nav-item" href="#items"><span class="ico">&#128230;</span> Products &amp; Services</a>
+
+    <div class="nav-group">Money Out (Costs)</div>
+    <a class="nav-item" href="#expenses"><span class="ico">&#129534;</span> Suppliers, Bills &amp; Expenses</a>
+
+    <div class="nav-group">Bank &amp; Books</div>
+    <a class="nav-item" href="#banking"><span class="ico">&#127974;</span> Banking &amp; SA CSV Import</a>
+    <a class="nav-item" href="#accounting"><span class="ico">&#128218;</span> Accounting Made Simple</a>
+
+    <div class="nav-group">Reports &amp; SARS</div>
+    <a class="nav-item" href="#sars"><span class="ico">&#127487;&#127462;</span> Reports &amp; SARS Compliance</a>
+    <a class="nav-item" href="#settings"><span class="ico">&#9881;</span> Settings, Backups &amp; Shortcuts</a>
+
+    <div class="nav-group">Learn On The Go</div>
+    <a class="nav-item" href="#glossary"><span class="ico">&#128214;</span> Plain-English Glossary</a>
+    <a class="nav-item" href="#quiz"><span class="ico">&#127919;</span> Quick Practice Quiz</a>
+  </nav>
+
+  <main id="mainContent">
+    <div class="search-status" id="searchStatus">
+      <span id="searchCount"></span>
+      <button class="tab-btn" id="resetSearchBtn">Clear Search</button>
+    </div>
+
+    <!-- HERO + QUICK SCENARIO FINDER -->
+    <div class="hero" id="topHero">
+      <h1>Run Your Business Finances — No Accounting Degree Needed</h1>
+      <p>SlowBooks Pro 2026 does the double-entry accounting behind the scenes automatically. You just record everyday business events (quotes, invoices, payments, expenses, and bank statements) and SlowBooks builds your Profit &amp; Loss, Balance Sheet, and SARS reports for you.</p>
+      <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px; opacity:0.85;">What do you need to do right now?</div>
+      <div class="scenario-grid">
+        <button class="scenario-btn" onclick="jumpTo('topic-proforma')">Send a Quote / Proforma<span>Before the customer pays</span></button>
+        <button class="scenario-btn" onclick="jumpTo('topic-invoice')">Bill a Customer<span>Create Invoice / Tax Invoice</span></button>
+        <button class="scenario-btn" onclick="jumpTo('topic-payment')">Customer Paid by EFT<span>Mark invoice paid</span></button>
+        <button class="scenario-btn" onclick="jumpTo('topic-bills')">Record a Supplier Cost<span>Bills vs Direct Expenses</span></button>
+        <button class="scenario-btn" onclick="jumpTo('topic-bank-csv')">Upload Bank Statement<span>FNB, Std Bank, Absa, Capitec…</span></button>
+        <button class="scenario-btn" onclick="jumpTo('topic-reconcile')">Reconcile Month-End<span>Match books to bank</span></button>
+        <button class="scenario-btn" onclick="jumpTo('topic-credit-note')">Fix a Mistake / Refund<span>Credit Note vs Void</span></button>
+        <button class="scenario-btn" onclick="jumpTo('topic-sars-reports')">Tax Time (SARS)<span>VAT201, IRP6 &amp; Audit ZIP</span></button>
+      </div>
+    </div>
+
+    <!-- 1. THE BIG PICTURE -->
+    <section class="chapter searchable-block" id="big-picture">
+      <div class="chapter-head">
+        <h2>1. The Big Picture (How SlowBooks Works)</h2>
+        <span class="chapter-tag">Start Here</span>
+      </div>
+
+      <div class="card searchable-item">
+        <h3>The 3 Golden Rules for Non-Accountants</h3>
+        <ol class="steps">
+          <li><strong>You never have to guess "Debit or Credit":</strong> Every form (Invoice, Payment, Bill, Expense) creates the accounting entries automatically. Only use <em>Journal Entries</em> when your accountant tells you to.</li>
+          <li><strong>Never delete a sent document — Void or Credit it instead:</strong> Deleting breaks your audit trail and invoice numbering. If a customer cancels or returns stock, issue a <strong>Credit Note</strong> or <strong>Void</strong> it.</li>
+          <li><strong>Reconcile your bank once a month:</strong> If your SlowBooks bank balance matches your real bank statement to the cent (<strong>R0.00 difference</strong>), your books are trustworthy.</li>
+        </ol>
+        <div class="callout">
+          <strong>Your money moves in two simple loops:</strong>
+        </div>
+        <div class="flow">
+          <div class="flow-step">1. Quote / Proforma<small>Optional price offer</small></div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-step">2. Invoice<small>Customer now owes you</small></div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-step">3. Receive Payment<small>EFT/Cash arrives</small></div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-step">4. Bank Reconcile<small>Matches statement</small></div>
+        </div>
+        <div class="flow">
+          <div class="flow-step">1. Supplier Bill / Expense<small>You bought stock or paid rent</small></div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-step">2. Pay Bill (if on credit)<small>EFT leaves your bank</small></div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-step">3. Bank Reconcile<small>Matches statement</small></div>
+          <span class="flow-arrow">&rarr;</span>
+          <div class="flow-step">4. Profit &amp; Loss<small>See real profit!</small></div>
+        </div>
+      </div>
+
+      <details class="topic searchable-item" id="topic-dashboard">
+        <summary><span class="sum-left">Dashboard, Fast Rack &amp; Global Search</span><span class="sum-path">Top Bar &amp; Home</span></summary>
+        <div class="topic-body">
+          <p>The <strong>Dashboard</strong> is your financial cockpit. At a glance it shows:</p>
+          <ul class="clean">
+            <li><strong>Cash / Bank Balances:</strong> How much money you have right now.</li>
+            <li><strong>Total Receivables &amp; Overdue Invoices:</strong> Who still owes you money (and who is late!).</li>
+            <li><strong>Payables (Unpaid Bills):</strong> What you owe suppliers.</li>
+            <li><strong>Profit &amp; Loss snapshot:</strong> Income minus Expenses for the month and financial year (1 March – 28/29 February in South Africa).</li>
+          </ul>
+          <p><strong>Fast Rack (Top Toolbar):</strong> One-click shortcuts for Home, New Customer, Create Invoice, Receive Payment, Quick Entry, Bill Quick Entry, and Reports. You can customize which buttons sit there under <em>Settings &rarr; My Preferences &rarr; Fast Rack</em>.</p>
+          <p><strong>Global Search:</strong> Type any customer name, invoice number, or rand amount in the top search bar to jump straight to it.</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- 2. INTERACTIVE CHECKLISTS -->
+    <section class="chapter searchable-block" id="routines">
+      <div class="chapter-head">
+        <h2>2. Interactive Checklists (Saved Automatically)</h2>
+        <span class="chapter-tag">Action Plan</span>
+      </div>
+
+      <div class="card">
+        <p style="margin-bottom:12px;">Tick off steps as you go — your progress is saved in your browser so you can come back anytime.</p>
+        <div class="checklist-tabs">
+          <button class="tab-btn active" onclick="showChecklist('setup', this)">First-Time Setup</button>
+          <button class="tab-btn" onclick="showChecklist('weekly', this)">Weekly (15 min)</button>
+          <button class="tab-btn" onclick="showChecklist('monthly', this)">Monthly Close</button>
+          <button class="tab-btn" onclick="showChecklist('yearend', this)">SARS &amp; Year-End</button>
+        </div>
+        <div id="checklistContainer"></div>
+      </div>
+    </section>
+
+    <!-- 3. CUSTOMERS & SALES -->
+    <section class="chapter searchable-block" id="sales">
+      <div class="chapter-head">
+        <h2>3. Money In: Customers &amp; Sales</h2>
+        <span class="chapter-tag">Revenue</span>
+      </div>
+
+      <details class="topic searchable-item" id="topic-customers">
+        <summary><span class="sum-left">Customers &amp; Sub-Customers</span><span class="sum-path">Customers &amp; Sales &rarr; Customers</span></summary>
+        <div class="topic-body">
+          <p>Store each buyer's name, email, phone, billing/shipping address (Province &amp; Postal Code), payment terms (e.g. Due on Receipt, Net 14, Net 30), CIPC registration number, and <strong>VAT Reg. No.</strong> (10 digits starting with 4 — required on Tax Invoices over R5,000 if you are VAT-registered).</p>
+          <div class="callout"><strong>Tip:</strong> Click any customer to see their full history, open balance, recent invoices, payments, and print a <strong>Customer Statement</strong> PDF in forest green.</div>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-proforma">
+        <summary><span class="sum-left">Quotes &amp; Proforma Invoices</span><span class="sum-path">Customers &amp; Sales &rarr; Quotes &amp; Proformas</span></summary>
+        <div class="topic-body">
+          <p>Use a <strong>Quote</strong> to give a price estimate, or a <strong>Proforma Invoice</strong> when a customer asks for an official-looking document to load an EFT payment before you release stock.</p>
+          <ol class="steps">
+            <li>Go to <strong>Quotes &amp; Proformas &rarr; + New Quote / Proforma</strong>.</li>
+            <li>Choose Document Type: <strong>Quote</strong> or <strong>Proforma Invoice</strong> (Proforma automatically includes your EFT banking details on the PDF!).</li>
+            <li>Pick the customer, add your items &amp; quantities, and save.</li>
+            <li>Download the PDF or email it directly.</li>
+            <li>Once the customer accepts or pays, click <strong>Convert to Invoice</strong> — SlowBooks copies every line into a real Invoice in one click.</li>
+          </ol>
+          <div class="callout warn"><strong>Important:</strong> Quotes and Proforma Invoices do <em>not</em> affect your income or tax until you convert them into an Invoice.</div>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-invoice">
+        <summary><span class="sum-left">Invoices &amp; Tax Invoices (+ Quick Entry)</span><span class="sum-path">Customers &amp; Sales &rarr; Invoices</span></summary>
+        <div class="topic-body">
+          <p>An <strong>Invoice</strong> records a sale where the customer owes you money (even if they pay later today).</p>
+          <ol class="steps">
+            <li>Click <strong>Create Invoice</strong> in the top Fast Rack (or <em>Invoices &rarr; + New Invoice</em>).</li>
+            <li>Select the <strong>Customer</strong>, check the Date and Due Date, and pick items from your product list.</li>
+            <li>If you are <strong>not VAT-registered</strong>, SlowBooks prints <strong>INVOICE</strong> with no VAT. If you <strong>are VAT-registered</strong>, it prints <strong>TAX INVOICE</strong>, calculates 15% VAT (Excl. or Incl.), and warns you if a sale over R5,000 is missing the customer's VAT number.</li>
+            <li>Click <strong>Save</strong>, then click <strong>PDF</strong> or <strong>Email</strong> to send it.</li>
+          </ol>
+          <p><strong>Need to capture many invoices fast?</strong> Use <strong>Quick Entry</strong> in the sidebar (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves and opens the next blank invoice immediately).</p>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-sales-receipt">
+        <summary><span class="sum-left">Sales Receipts (Instant Cash / Card / Market Sales)</span><span class="sum-path">Customers &amp; Sales &rarr; Sales Receipts</span></summary>
+        <div class="topic-body">
+          <p>When a customer pays <strong>on the spot</strong> (e.g., at a market stall, Yoco/SnapScan card swipe, or cash walk-in) and you don't need to track an unpaid invoice, use a <strong>Sales Receipt</strong>. It records the sale AND the payment in one single step.</p>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-payment">
+        <summary><span class="sum-left">Receiving Payments &amp; Batch Payments</span><span class="sum-path">Customers &amp; Sales &rarr; Payments</span></summary>
+        <div class="topic-body">
+          <p>When a customer's EFT lands in your bank account:</p>
+          <ol class="steps">
+            <li>Click <strong>Receive Payment</strong> (Fast Rack) or open the invoice and click <strong>Record Payment</strong>.</li>
+            <li>Enter the <strong>Date</strong> it hit your bank, the <strong>Amount</strong>, Payment Method (EFT/Cash/Card), and Reference.</li>
+            <li>Choose <strong>Deposit To</strong>: pick your bank account directly (or <em>Undeposited Funds</em> if you're grouping cash/cheques into one bank deposit slip later).</li>
+            <li>Tick the invoice(s) this payment covers and click <strong>Save</strong>. The invoice status changes to <strong>Paid</strong> (or <em>Partial</em> if they paid part of it).</li>
+          </ol>
+          <p><strong>Batch Payments:</strong> Got 10 EFTs in one day? Use <em>Batch Payments</em> to tick and record multiple customer payments on one screen.</p>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-credit-note">
+        <summary><span class="sum-left">Credit Notes (Credit Memos) — Returns, Discounts &amp; Mistakes</span><span class="sum-path">Customers &amp; Sales &rarr; Credit Memos</span></summary>
+        <div class="topic-body">
+          <p>If a customer returns damaged bottles, or you overcharged them on an invoice you already sent:</p>
+          <ol class="steps">
+            <li>Go to <strong>Credit Memos &rarr; + New Credit Memo</strong>.</li>
+            <li>Pick the customer, link the original invoice, and fill in the <strong>Reason</strong> (required by SARS Section 21 for Tax Credit Notes).</li>
+            <li>Enter the returned items/amount and save.</li>
+            <li>Click <strong>Apply to Invoice</strong> to reduce what they owe, or issue a refund if they already paid in full.</li>
+          </ol>
+          <div class="callout warn"><strong>Credit Note vs Void:</strong> If the invoice was sent by mistake and the customer never received goods (and hasn't paid), you can <strong>Void</strong> it. If goods were returned or a partial adjustment is needed, always issue a <strong>Credit Note</strong>.</div>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-recurring">
+        <summary><span class="sum-left">Recurring Invoices, Collections &amp; Jobs</span><span class="sum-path">Customers &amp; Sales</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>Recurring Invoices:</strong> Bill retainer or subscription clients automatically every month/week without re-typing.</li>
+            <li><strong>Collections:</strong> See all overdue invoices in one list and send polite reminder emails with one click.</li>
+            <li><strong>Jobs:</strong> Track income and costs for a specific project or event (e.g. a pop-up market or wholesale order) to see if that single project was profitable.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- 4. PRODUCTS & SERVICES -->
+    <section class="chapter searchable-block" id="items">
+      <div class="chapter-head">
+        <h2>4. Products &amp; Services (Your Price List)</h2>
+        <span class="chapter-tag">Manage</span>
+      </div>
+
+      <details class="topic searchable-item" id="topic-items">
+        <summary><span class="sum-left">Managing Items &amp; Importing CSV Price Lists</span><span class="sum-path">Manage &rarr; Items &amp; Services</span></summary>
+        <div class="topic-body">
+          <p>Adding your products once saves hours of typing and prevents pricing errors on invoices.</p>
+          <ul class="clean">
+            <li><strong>Name &amp; Code (SKU):</strong> e.g. <code>Lavender - 10ml</code> / <code>EO-LAV-10ML</code>.</li>
+            <li><strong>Type:</strong> Choose <strong>Product</strong> (physical goods like oils/bottles) or <strong>Service</strong> (consultations, delivery).</li>
+            <li><strong>Rate (Selling Price):</strong> Auto-fills on Invoices and Quotes.</li>
+            <li><strong>Cost (Purchase Price):</strong> Auto-fills on Supplier Bills and Purchase Orders so you can see profit margins.</li>
+            <li><strong>Bulk CSV Import:</strong> Have a spreadsheet price list? Use <strong>CSV Import/Export &rarr; Import Items</strong>. SlowBooks accepts ZAR amounts with or without the <code>R</code> prefix (e.g. <code>R 96.00</code> or <code>96.00</code>).</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5. SUPPLIERS, BILLS & EXPENSES -->
+    <section class="chapter searchable-block" id="expenses">
+      <div class="chapter-head">
+        <h2>5. Money Out: Suppliers, Bills &amp; Expenses</h2>
+        <span class="chapter-tag">Costs</span>
+      </div>
+
+      <details class="topic searchable-item" id="topic-bills">
+        <summary><span class="sum-left">Bills vs Direct Expenses — Which One Should I Use?</span><span class="sum-path">Vendors &amp; Payables</span></summary>
+        <div class="topic-body">
+          <table class="ref">
+            <thead><tr><th>Situation</th><th>Use This</th><th>Why</th></tr></thead>
+            <tbody>
+              <tr><td>Supplier gives you an invoice to pay in 14–30 days</td><td><strong>Bills</strong> (then <strong>Pay Bill</strong> when you EFT)</td><td>Tracks what you still owe suppliers (Accounts Payable) and warns you before due dates.</td></tr>
+              <tr><td>You swiped your business card or paid cash/EFT immediately (fuel, packaging, courier, rent)</td><td><strong>Expenses</strong> (or categorize from your Bank CSV import!)</td><td>Records the cost and reduces your bank balance in one single step.</td></tr>
+              <tr><td>You want to order stock from a supplier before they bill you</td><td><strong>Purchase Orders</strong></td><td>Send a formal PO; later convert it to a Bill when stock arrives.</td></tr>
+              <tr><td>Supplier gives you a refund or credit note</td><td><strong>Vendor Credits</strong></td><td>Reduces what you owe that supplier on future bills.</td></tr>
+            </tbody>
+          </table>
+          <div class="callout"><strong>VAT Tip (if VAT-registered):</strong> On Bills and Expenses, pick the VAT code (<code>Standard 15%</code>, <code>Zero-Rated</code>, <code>Exempt</code>, or <code>No VAT</code>) and tick <strong>Capital Goods</strong> for equipment/vehicles so your VAT201 Fields 14 &amp; 15 fill automatically.</div>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-memorized">
+        <summary><span class="sum-left">Bill Quick Entry, Memorized Transactions &amp; CC Charges</span><span class="sum-path">Vendors &amp; Payables / Banking</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>Bill Quick Entry:</strong> Enter a stack of supplier invoices rapidly with <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.</li>
+            <li><strong>Memorized Transactions:</strong> Save repeating bills (like monthly rent, fibre internet, or storage) so you can post them in one click each month.</li>
+            <li><strong>CC Charges:</strong> Track business credit card purchases separately from your cheque account, then record a transfer when you pay off the credit card.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- 6. BANKING & RECONCILIATION -->
+    <section class="chapter searchable-block" id="banking">
+      <div class="chapter-head">
+        <h2>6. Banking, SA Bank CSV Import &amp; Reconciliation</h2>
+        <span class="chapter-tag">Banking</span>
+      </div>
+
+      <details class="topic searchable-item" id="topic-bank-csv">
+        <summary><span class="sum-left">Importing South African Bank Statements (CSV / OFX)</span><span class="sum-path">Banking &rarr; Bank Accounts &rarr; Import</span></summary>
+        <div class="topic-body">
+          <p>Instead of typing every bank transaction by hand, download a CSV from your online banking and upload it into SlowBooks. Built-in auto-detection supports all 7 major SA banks:</p>
+          <p><strong>FNB &middot; Standard Bank &middot; Absa &middot; Nedbank &middot; Capitec &middot; Investec &middot; TymeBank</strong> (plus OFX/QFX files and any custom CSV).</p>
+          <ol class="steps">
+            <li>Log into your bank and export your statement as <strong>CSV</strong> (e.g. for the last month).</li>
+            <li>In SlowBooks, go to <strong>Banking &rarr; Bank Accounts</strong>, open your bank account, and click <strong>Import</strong>.</li>
+            <li>Select your CSV file and click <strong>Preview Import</strong> — SlowBooks automatically recognizes your SA bank, dates, and ZAR amounts, and skips duplicate lines you already imported.</li>
+            <li>Review the imported lines: <strong>Match</strong> customer EFTs to open invoices, or <strong>Categorize</strong> expenses (like bank charges, courier, or fuel) directly into your books.</li>
+          </ol>
+          <div class="callout"><strong>Time-Saver — Bank Rules:</strong> Under <em>Banking &rarr; Bank Rules</em>, create rules like <em>"If description contains 'THE COURIER GUY' &rarr; categorize to Delivery &amp; Freight"</em>. Future CSV imports will auto-categorize in seconds!</div>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-reconcile">
+        <summary><span class="sum-left">Monthly Bank Reconciliation (The Ultimate Accuracy Check)</span><span class="sum-path">Banking &rarr; Bank Accounts &rarr; Reconcile</span></summary>
+        <div class="topic-body">
+          <p><strong>Reconciling</strong> simply means comparing your real PDF bank statement against SlowBooks to make sure nothing was missed or entered twice.</p>
+          <ol class="steps">
+            <li>Grab your month-end bank statement (e.g. 31 March) and note the <strong>Closing Balance</strong>.</li>
+            <li>In SlowBooks, open your bank account and click <strong>Reconcile</strong>.</li>
+            <li>Enter the Statement Ending Date and Ending Balance.</li>
+            <li>Tick every deposit and payment that appears on your real bank statement.</li>
+            <li>Watch the <strong>Difference</strong> box at the top. When it hits <strong>R0.00 (Balanced)</strong>, click <strong>Finish Reconciliation</strong>!</li>
+          </ol>
+          <div class="callout warn"><strong>Difference not R0.00?</strong> Check for: (1) monthly bank service fees not yet entered, (2) a transposed digit (e.g. R154 vs R145), or (3) a transaction dated in the wrong month.</div>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-deposits">
+        <summary><span class="sum-left">Make Deposits &amp; Opening Balances</span><span class="sum-path">Banking</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>Make Deposits:</strong> If you received several cash payments into <em>Undeposited Funds</em> and then deposited one lump sum at the ATM/bank, use <strong>Make Deposits</strong> to bundle them so your bank statement shows one matching deposit amount.</li>
+            <li><strong>Opening Balances:</strong> Starting SlowBooks mid-year? Enter your bank balance and starting figures from your previous system once under <em>Banking &rarr; Opening Balances</em>.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- 7. ACCOUNTING MADE SIMPLE -->
+    <section class="chapter searchable-block" id="accounting">
+      <div class="chapter-head">
+        <h2>7. Accounting (Without Being an Accountant)</h2>
+        <span class="chapter-tag">Accounting</span>
+      </div>
+
+      <details class="topic searchable-item" id="topic-coa">
+        <summary><span class="sum-left">Chart of Accounts &amp; SA IFRS Preset</span><span class="sum-path">Accounting &rarr; Chart of Accounts</span></summary>
+        <div class="topic-body">
+          <p>Think of the <strong>Chart of Accounts</strong> as the filing cabinet for your money. Every rand sits in one of 5 drawers:</p>
+          <table class="ref">
+            <thead><tr><th>Drawer (Type)</th><th>Plain English</th><th>Examples</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Assets</strong> (1000s)</td><td>What the business <em>owns</em></td><td>FNB Bank Account, Trade Receivables, Stock, Equipment</td></tr>
+              <tr><td><strong>Liabilities</strong> (2000s)</td><td>What the business <em>owes</em></td><td>Trade Payables, Output/Input VAT, Provisional Tax, Director's Loan</td></tr>
+              <tr><td><strong>Equity</strong> (3000s)</td><td>Owner's stake &amp; past profits</td><td>Owner's Equity / Share Capital, Retained Earnings</td></tr>
+              <tr><td><strong>Income</strong> (4000s)</td><td>Money earned from sales</td><td>Sales Revenue, Wholesale Income, Shipping Income</td></tr>
+              <tr><td><strong>COGS &amp; Expenses</strong> (5000–6000s)</td><td>Cost of goods &amp; running costs</td><td>Essential Oil Stock, Bottles, Courier, Rent, CIPC Fees, Bank Charges</td></tr>
+            </tbody>
+          </table>
+          <div class="callout"><strong>One-Click South Africa Setup:</strong> On the Chart of Accounts screen, click <strong>Apply SA IFRS Preset</strong> to rename accounts to SA terms (e.g. <em>Trade Receivables</em>, <em>Trade Payables</em>, <em>Output VAT</em>) and add SA statutory accounts like <em>Input VAT (2215)</em>, <em>Provisional Tax Payable (2250)</em>, <em>Director's Loan Account (2450)</em>, and <em>CIPC Fees (6985)</em>.</div>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-journal">
+        <summary><span class="sum-left">Journal Entries, Classes, Budgets &amp; Fixed Assets</span><span class="sum-path">Accounting &amp; Banking</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>Journal Entries:</strong> Manual debit/credit adjustments (e.g., depreciation or year-end accountant adjustments). Most owners rarely touch this — SlowBooks enforces that Debits must equal Credits before saving.</li>
+            <li><strong>Classes:</strong> Optional tags (like <em>Retail</em> vs <em>Wholesale</em>, or <em>Online</em> vs <em>Markets</em>) so you can run a Profit &amp; Loss by branch or sales channel.</li>
+            <li><strong>Budgets:</strong> Set monthly income &amp; expense targets and compare <em>Budget vs Actual</em>.</li>
+            <li><strong>Fixed Assets:</strong> Track big purchases (laptops, bottling machines, vehicles) and record depreciation over time.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- 8. REPORTS & SARS COMPLIANCE -->
+    <section class="chapter searchable-block" id="sars">
+      <div class="chapter-head">
+        <h2>8. Reports &amp; South African SARS Compliance</h2>
+        <span class="chapter-tag">Reports &amp; SARS</span>
+      </div>
+
+      <details class="topic searchable-item" id="topic-core-reports">
+        <summary><span class="sum-left">The 4 Reports Every Business Owner Should Read</span><span class="sum-path">Accounting &rarr; Reports</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>Profit &amp; Loss (Income Statement):</strong> Are you making money? Shows Total Income minus Cost of Goods and Expenses = <strong>Net Profit</strong>. Check this every month!</li>
+            <li><strong>Balance Sheet:</strong> Snapshot of what your business is worth today (Assets = Liabilities + Equity).</li>
+            <li><strong>A/R Aging Summary:</strong> Lists every customer who owes you money, grouped by 0–30, 31–60, 61–90+ days overdue.</li>
+            <li><strong>Cash Flow Statement:</strong> Shows where actual cash came from and went (because you can be profitable on paper while cash is tied up in unpaid invoices or stock!).</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-sars-reports">
+        <summary><span class="sum-left">SARS VAT201, IRP6 Provisional Tax &amp; 5-Year Audit Pack</span><span class="sum-path">Accounting &rarr; Reports</span></summary>
+        <div class="topic-body">
+          <p>SlowBooks Pro 2026 (SA Edition) includes three built-in South African statutory tools under <strong>Reports</strong>:</p>
+          <ol class="steps">
+            <li><strong>SARS VAT201 Return:</strong> (For VAT-registered businesses — stays hidden/optional if you are not VAT-registered.) Calculates Fields 1–4 (Output VAT), Fields 14–15 (Input VAT on capital &amp; non-capital goods), Field 19/20 (Net VAT Payable/Refundable), reconciles against your GL accounts <code>2200</code> &amp; <code>2215</code>, and exports a CSV ready for eFiling.</li>
+            <li><strong>IRP6 Provisional Tax Helper:</strong> Runs on your South African tax year (1 March – 28/29 Feb). Estimates your 1st Period (August, 6-month) and 2nd Period (February, 12-month) taxable income and tax payable using <strong>Small Business Corporation (SBC)</strong>, <strong>Standard Company (27%)</strong>, or <strong>Sole Proprietor</strong> tables.</li>
+            <li><strong>SARS 5-Year Audit Export (ZIP):</strong> SARS requires you to keep records for 5 years. One click downloads a complete 7-file ZIP pack (README, Trial Balance, General Ledger, VAT201, Sales Invoices &amp; Credit Notes, Supplier Bills &amp; Credits, and Audit Log) to hand straight to your accountant or SARS auditor.</li>
+          </ol>
+          <div class="callout warn"><strong>Not VAT-Registered?</strong> Leave <em>VAT Registered</em> set to <strong>No</strong> in Settings (the default). You can turn it on anytime if your turnover crosses the R1 million mandatory threshold or you register voluntarily.</div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 9. SETTINGS, BACKUPS & SHORTCUTS -->
+    <section class="chapter searchable-block" id="settings">
+      <div class="chapter-head">
+        <h2>9. Settings, Backups &amp; Keyboard Shortcuts</h2>
+        <span class="chapter-tag">System</span>
+      </div>
+
+      <details class="topic searchable-item" id="topic-settings">
+        <summary><span class="sum-left">Essential Settings to Check Once</span><span class="sum-path">System &rarr; Settings</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>Company Info &amp; Logo:</strong> Your trading name, address, phone, email, CIPC number, and logo appear on every PDF.</li>
+            <li><strong>Banking Details on Invoices:</strong> Enter your Bank Name, Account Holder, Account Number, Branch Code, and Account Type — printed automatically on Invoices and Proforma Invoices.</li>
+            <li><strong>Region &amp; Financial Year:</strong> Set to <strong>South Africa (ZA)</strong> and start month <strong>March (Mar–Feb)</strong>. US-only screens (US Payroll, 1099s, US Sales Tax) stay cleanly hidden.</li>
+            <li><strong>VAT Settings:</strong> Toggle <em>VAT Registered</em> (No/Yes), enter your 10-digit SARS VAT number (starts with 4), and pick Invoice or Payments basis.</li>
+            <li><strong>Closing Date:</strong> After your accountant finishes a financial year, set a <em>Closing Date</em> (e.g. 28 Feb) so nobody accidentally edits last year's closed books.</li>
+            <li><strong>Backups &amp; Companies:</strong> Your company file is stored locally on your computer (encrypted). Back up your <code>.db</code> file regularly to an external drive or cloud backup!</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-shortcuts">
+        <summary><span class="sum-left">Helpful Keyboard Shortcuts</span><span class="sum-path">Anywhere in SlowBooks</span></summary>
+        <div class="topic-body">
+          <table class="ref">
+            <thead><tr><th>Shortcut</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>[</kbd></td><td>Hide or show the left sidebar for a wider workspace</td></tr>
+              <tr><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td>Save &amp; open next form on Quick Entry / Bill Quick Entry</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Close the current popup modal</td></tr>
+              <tr><td><kbd>Alt</kbd> + <kbd>&larr;</kbd></td><td>Go back to the previous SlowBooks screen</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <!-- 10. PLAIN-ENGLISH GLOSSARY -->
+    <section class="chapter searchable-block" id="glossary">
+      <div class="chapter-head">
+        <h2>10. Plain-English Accounting Glossary</h2>
+        <span class="chapter-tag">No Jargon</span>
+      </div>
+      <div class="glossary-grid" id="glossaryGrid"></div>
+    </section>
+
+    <!-- 11. PRACTICE QUIZ -->
+    <section class="chapter searchable-block" id="quiz">
+      <div class="chapter-head">
+        <h2>11. Quick Practice Quiz (6 Real-Life Scenarios)</h2>
+        <span class="chapter-tag">Test Yourself</span>
+      </div>
+      <p style="margin-top:0; color:var(--muted);">Click an answer to get instant feedback — great for training a new team member or refreshing yourself.</p>
+      <div id="quizContainer"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const CHECKLISTS = {
+  setup: [
+    { id: 's1', text: 'Enter your company name, address, phone, email, and upload your logo in Settings → Company.' },
+    { id: 's2', text: 'Add your EFT banking details in Settings → Invoices so they print on Invoices & Proforma Invoices.' },
+    { id: 's3', text: 'Confirm Region = South Africa (ZA), Financial Year start = March, and VAT Registered = No (or Yes with your 10-digit VAT number).' },
+    { id: 's4', text: 'Open Accounting → Chart of Accounts and click "Apply SA IFRS Preset" to set up South African accounts.' },
+    { id: 's5', text: 'Add your bank account(s) under Banking → Bank Accounts and enter Opening Balances if migrating mid-year.' },
+    { id: 's6', text: 'Import your product price list under CSV Import/Export → Import Items (or add items manually).' },
+    { id: 's7', text: 'Create your first test Quote or Proforma Invoice and preview the PDF to verify your branding.' },
+  ],
+  weekly: [
+    { id: 'w1', text: 'Send invoices for all orders fulfilled this week (convert accepted Proforma Invoices to Invoices).' },
+    { id: 'w2', text: 'Download your bank CSV (FNB, Standard Bank, Absa, Nedbank, Capitec, Investec, or TymeBank) and import it.' },
+    { id: 'w3', text: 'Match incoming customer EFTs to open invoices and categorize bank expenses (set up Bank Rules for repeat payees).' },
+    { id: 'w4', text: 'Enter any unpaid supplier bills so you know what is due soon.' },
+    { id: 'w5', text: 'Check Dashboard → Overdue Invoices and send a polite reminder via Collections if needed.' },
+  ],
+  monthly: [
+    { id: 'm1', text: 'Run Bank Reconciliation for each bank account until Difference = R0.00.' },
+    { id: 'm2', text: 'Send Customer Statements to any clients with open balances.' },
+    { id: 'm3', text: 'Open Reports → Profit & Loss for the month and check your sales, cost of goods, and net profit.' },
+    { id: 'm4', text: 'Check Reports → A/R Aging & A/P Aging so no invoice or supplier bill slips through the cracks.' },
+    { id: 'm5', text: 'Back up your SlowBooks company database file to an external drive or secure cloud storage.' },
+  ],
+  yearend: [
+    { id: 'y1', text: 'If VAT-registered: Run Reports → SARS VAT201 Return every 2 months, verify GL Reconciliation = R0.00, and export CSV for eFiling.' },
+    { id: 'y2', text: 'August (6 months) & February (12 months): Run Reports → IRP6 Provisional Tax Helper to estimate provisional tax.' },
+    { id: 'y3', text: 'After 28/29 February: Reconcile all bank accounts through year-end and review your full-year Profit & Loss and Balance Sheet.' },
+    { id: 'y4', text: 'Generate Reports → SARS 5-Year Audit Export (ZIP) and save a copy for your accountant and 5-year statutory archive.' },
+    { id: 'y5', text: 'Once your accountant finalizes the year, set a Closing Date in Settings to lock prior-year entries.' },
+  ],
+};
+
+const GLOSSARY = [
+  { term: 'Accounts Receivable (Trade Receivables)', plain: 'Money customers owe you for unpaid invoices.', ex: 'Example: You invoiced Bloom Botanicals R2,612. Until they EFT you, R2,612 sits in Trade Receivables.' },
+  { term: 'Accounts Payable (Trade Payables)', plain: 'Money you owe suppliers for unpaid bills.', ex: 'Example: Your bottle supplier gave you 30 days to pay R1,500. That sits in Trade Payables.' },
+  { term: 'Proforma Invoice vs Tax Invoice', plain: 'A Proforma is a pre-payment request (not a real sale yet). An Invoice / Tax Invoice records the actual sale.', ex: 'Example: Send a Proforma first; once they pay or confirm, convert it to an Invoice.' },
+  { term: 'Credit Note (Credit Memo)', plain: 'A negative invoice that cancels part or all of a billed sale.', ex: 'Example: Customer returns 2 damaged oils worth R120 → issue a R120 Credit Note.' },
+  { term: 'Reconciliation', plain: 'Ticking off SlowBooks transactions against your real bank statement until the difference is R0.00.', ex: 'Do this once a month to catch missing bank fees or duplicate entries.' },
+  { term: 'Cost of Goods Sold (COGS)', plain: 'Direct cost of the products you actually sold (oils, bottles, labels).', ex: 'Sales (R10,000) minus COGS (R4,000) = Gross Profit (R6,000) before rent/admin.' },
+  { term: 'Output VAT vs Input VAT', plain: 'Output VAT = 15% VAT you charge customers. Input VAT = 15% VAT you pay suppliers. You pay SARS the difference.', ex: 'Only applies if you are VAT-registered! Non-VAT businesses leave VAT off.' },
+  { term: 'Undeposited Funds', plain: 'A temporary "cash box" for payments you received before taking them to the bank together.', ex: 'If customers pay by EFT straight into your bank, deposit directly to your Bank Account instead.' },
+  { term: 'Profit vs Cash Flow', plain: 'Profit is sales minus expenses on paper. Cash flow is actual rands moving in and out of your bank.', ex: 'If you made R20k in sales but customers haven\'t paid yet, profit is high but cash is low.' },
+  { term: 'Accrual vs Cash Basis', plain: 'Accrual counts sales/bills on the invoice date. Cash basis counts them only when money moves.', ex: 'Standard SA accounting (IFRS) uses Accrual; SlowBooks lets you view reports either way.' },
+  { term: 'Director\'s Loan Account', plain: 'Tracks money you personally lent to the business (or took out beyond salary/dividends).', ex: 'Use account 2450 when you pay a business expense from your personal card.' },
+  { term: 'IRP6 Provisional Tax', plain: 'Paying your estimated annual income tax to SARS in 2 installments (August & February) instead of one big shock.', ex: 'Use Reports → IRP6 Provisional Tax Helper to estimate your 6-month and 12-month amounts.' },
+];
+
+const QUIZ = [
+  {
+    q: '1. A customer wants a document with your banking details so they can pay before you pack their order. What should you create?',
+    opts: ['A Journal Entry', 'A Proforma Invoice (under Quotes & Proformas)', 'A Vendor Bill', 'A Credit Note'],
+    ans: 1,
+    fb: 'Correct! A Proforma Invoice includes your EFT banking details without recording income yet. Once paid, click "Convert to Invoice" in one click.'
+  },
+  {
+    q: '2. You already sent Invoice #1045 to a customer, and they returned 2 bottles. What is the right way to adjust it?',
+    opts: ['Delete Invoice #1045 completely', 'Issue a Credit Note (Credit Memo) for the 2 bottles and apply it to the invoice', 'Create a negative Bank Deposit', 'Ignore it until year-end'],
+    ans: 1,
+    fb: 'Spot on! Never delete a sent invoice. Issuing a Credit Note keeps your audit trail intact and properly reduces revenue (and Output VAT if registered).'
+  },
+  {
+    q: '3. You swiped your business debit card at PostNet for R185 courier fees. What is the fastest way to record it?',
+    opts: ['Create a Purchase Order, then a Bill, then a Bill Payment', 'Enter a Direct Expense (or categorize it directly when you import your bank CSV)', 'Create a Customer Invoice', 'Write a Journal Entry'],
+    ans: 1,
+    fb: 'Exactly! For immediate payments (card/cash/instant EFT), use Expenses or categorize straight from your imported bank CSV. Save Bills for suppliers who give you credit terms.'
+  },
+  {
+    q: '4. Your business is NOT VAT-registered yet (turnover under R1m). How should SlowBooks be configured?',
+    opts: ['Turn VAT Registered ON and charge 15%', 'Leave VAT Registered OFF in Settings — SlowBooks prints "INVOICE" with no VAT', 'Manually subtract 15% from every price', 'Switch Region to United States'],
+    ans: 1,
+    fb: 'Right! Non-VAT businesses must NOT charge VAT or print "Tax Invoice". With VAT Registered = No (the default), SlowBooks prints clean "INVOICE" PDFs.'
+  },
+  {
+    q: '5. During monthly Bank Reconciliation, how do you know you are ready to click Finish?',
+    opts: ['When you have ticked at least half the lines', 'When the Difference shows R0.00 (Balanced)', 'When your Profit & Loss is positive', 'Whenever you run out of time'],
+    ans: 1,
+    fb: 'Yes! A R0.00 difference proves your SlowBooks bank register matches your real bank statement to the exact cent.'
+  },
+  {
+    q: '6. Your accountant asks for your full financial records for the South African tax year (1 Mar – 28 Feb). What is the fastest way to send everything?',
+    opts: ['Screenshot every screen one by one', 'Go to Reports → SARS 5-Year Audit Export (ZIP) and send the 7-file ZIP pack', 'Email your raw password', 'Retype everything into Word'],
+    ans: 1,
+    fb: 'Bingo! The SARS 5-Year Audit Export ZIP bundles your Trial Balance, General Ledger, VAT201, Invoices, Bills, and Audit Log in one click.'
+  }
+];
+
+// State & persistence
+const STORAGE_KEY = 'slowbooks_manual_checks_v1';
+let checkedState = {};
+try { checkedState = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch(e) {}
+let activeChecklist = 'setup';
+
+function saveChecks() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(checkedState)); } catch(e) {}
+  updateProgress();
+}
+
+function updateProgress() {
+  const allIds = Object.values(CHECKLISTS).flat().map(i => i.id);
+  const done = allIds.filter(id => checkedState[id]).length;
+  const pct = Math.round((done / allIds.length) * 100);
+  document.getElementById('progressText').textContent = `${pct}% (${done}/${allIds.length})`;
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function renderChecklist(key) {
+  activeChecklist = key;
+  const box = document.getElementById('checklistContainer');
+  box.innerHTML = CHECKLISTS[key].map(item => {
+    const isDone = !!checkedState[item.id];
+    return `<label class="chk-item ${isDone ? 'done' : ''}">
+      <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleCheck('${item.id}', this)">
+      <span>${item.text}</span>
+    </label>`;
+  }).join('');
+}
+
+function showChecklist(key, btn) {
+  document.querySelectorAll('.checklist-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderChecklist(key);
+}
+
+function toggleCheck(id, el) {
+  checkedState[id] = el.checked;
+  el.closest('.chk-item').classList.toggle('done', el.checked);
+  saveChecks();
+}
+
+function renderGlossary() {
+  document.getElementById('glossaryGrid').innerHTML = GLOSSARY.map(g => `
+    <div class="gloss-card searchable-item">
+      <div class="gloss-term">${g.term}</div>
+      <div class="gloss-plain">${g.plain}</div>
+      <div class="gloss-ex">${g.ex}</div>
+    </div>
+  `).join('');
+}
+
+function renderQuiz() {
+  document.getElementById('quizContainer').innerHTML = QUIZ.map((item, qi) => `
+    <div class="quiz-q searchable-item">
+      <h4>${item.q}</h4>
+      <div class="quiz-opts">
+        ${item.opts.map((opt, oi) => `
+          <button class="quiz-opt" onclick="answerQuiz(${qi}, ${oi}, this)">${opt}</button>
+        `).join('')}
+      </div>
+      <div class="quiz-fb" id="qfb-${qi}"></div>
+    </div>
+  `).join('');
+}
+
+function answerQuiz(qi, oi, btn) {
+  const item = QUIZ[qi];
+  const wrap = btn.closest('.quiz-q');
+  wrap.querySelectorAll('.quiz-opt').forEach((b, idx) => {
+    b.classList.remove('correct', 'wrong');
+    if (idx === item.ans) b.classList.add('correct');
+    else if (idx === oi) b.classList.add('wrong');
+  });
+  const fb = document.getElementById('qfb-' + qi);
+  fb.style.display = 'block';
+  fb.innerHTML = (oi === item.ans ? '<strong>&#9989; </strong>' : '<strong>&#10060; Not quite — </strong>') + item.fb;
+}
+
+function jumpTo(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (el.tagName === 'DETAILS') el.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('sidebar').classList.remove('open');
+}
+
+// Live search
+const searchInput = document.getElementById('searchInput');
+const searchClear = document.getElementById('searchClear');
+const searchStatus = document.getElementById('searchStatus');
+const searchCount = document.getElementById('searchCount');
+
+function runSearch() {
+  const q = searchInput.value.trim().toLowerCase();
+  searchClear.style.display = q ? 'block' : 'none';
+  const items = document.querySelectorAll('.searchable-item');
+  const sections = document.querySelectorAll('section.searchable-block');
+  const hero = document.getElementById('topHero');
+
+  if (!q) {
+    hero.classList.remove('hidden');
+    searchStatus.style.display = 'none';
+    items.forEach(el => el.classList.remove('hidden'));
+    sections.forEach(sec => sec.classList.remove('hidden'));
+    return;
+  }
+
+  hero.classList.add('hidden');
+  let matches = 0;
+  items.forEach(el => {
+    const hit = el.textContent.toLowerCase().includes(q);
+    el.classList.toggle('hidden', !hit);
+    if (hit) {
+      matches++;
+      if (el.tagName === 'DETAILS') el.open = true;
+    }
+  });
+  sections.forEach(sec => {
+    const hasVisibleItem = sec.querySelectorAll('.searchable-item:not(.hidden)').length > 0;
+    const isChecklistHit = sec.id === 'routines' && sec.textContent.toLowerCase().includes(q);
+    sec.classList.toggle('hidden', !(hasVisibleItem || isChecklistHit));
+  });
+  searchStatus.style.display = 'flex';
+  searchCount.textContent = matches
+    ? `Found ${matches} matching topic${matches === 1 ? '' : 's'} for "${searchInput.value.trim()}".`
+    : `No topics matched "${searchInput.value.trim()}". Try words like "invoice", "VAT", "FNB", "reconcile", or "credit note".`;
+}
+
+searchInput.addEventListener('input', runSearch);
+searchClear.addEventListener('click', () => { searchInput.value = ''; runSearch(); searchInput.focus(); });
+document.getElementById('resetSearchBtn').addEventListener('click', () => { searchInput.value = ''; runSearch(); });
+
+// Press '/' to focus search
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== searchInput && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    searchInput.focus();
+  } else if (e.key === 'Escape' && document.activeElement === searchInput) {
+    searchInput.value = '';
+    runSearch();
+    searchInput.blur();
+  }
+});
+
+// Expand / Collapse all
+let allExpanded = false;
+document.getElementById('expandAllBtn').addEventListener('click', function() {
+  allExpanded = !allExpanded;
+  document.querySelectorAll('details.topic').forEach(d => d.open = allExpanded);
+  this.textContent = allExpanded ? 'Collapse All' : 'Expand All';
+});
+
+// Theme toggle
+const themeBtn = document.getElementById('themeBtn');
+const savedTheme = localStorage.getItem('slowbooks_manual_theme');
+if (savedTheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+themeBtn.addEventListener('click', () => {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+  localStorage.setItem('slowbooks_manual_theme', dark ? 'light' : 'dark');
+});
+
+// Mobile menu toggle
+document.getElementById('menuToggle').addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('open');
+});
+
+// Sidebar active link highlight
+document.querySelectorAll('.nav-item').forEach(link => {
+  link.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(l => l.classList.remove('active'));
+    link.classList.add('active');
+    document.getElementById('sidebar').classList.remove('open');
+  });
+});
+
+// Init
+renderChecklist('setup');
+renderGlossary();
+renderQuiz();
+updateProgress();
+</script>
+</body>
+</html>

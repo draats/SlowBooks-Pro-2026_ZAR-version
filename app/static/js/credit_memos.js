@@ -186,7 +186,7 @@ const CreditMemosPage = {
                 <td><select class="line-item" onchange="CreditMemosPage.itemSelected(${idx})">${ItemQuickAdd.options(CreditMemosPage._items)}</select></td>
                 <td><input class="line-desc"></td>
                 ${CreditMemosPage.lineClasses() ? Nonprofit.classCellHtml('line-class', null) : ''}
-                <td><input class="line-qty" type="number" step="0.0001" value="1" oninput="CreditMemosPage.recalc()"></td>
+                <td><input class="line-qty" type="number" step="1" value="1" oninput="CreditMemosPage.recalc()"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" min="0" value="0" oninput="CreditMemosPage.recalc()"></td>
                 ${CreditMemosPage._vatReg
                     ? `<td><select class="line-vat-code" style="min-width:86px;" onchange="CreditMemosPage.recalc()">${VatUI.codeOptionsHtml('standard')}</select></td>`

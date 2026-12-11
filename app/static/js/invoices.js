@@ -1063,7 +1063,7 @@ const InvoicesPage = {
             <td><input class="line-desc" value="${escapeHtml(line.description || '')}"></td>
             ${InvoicesPage.lineClasses() ? Nonprofit.classCellHtml('line-class', line.class_id) : ''}
             ${InvoicesPage.costCells() ? SalesCost.cellHtml(line) : ''}
-            <td><input class="line-qty" type="number" step="0.0001" value="${line.quantity || 1}" oninput="InvoicesPage.recalc()">${SalesLines.onHandHtml(line.item_id, items)}</td>
+            <td><input class="line-qty" type="number" step="1" value="${line.quantity || 1}" oninput="InvoicesPage.recalc()">${SalesLines.onHandHtml(line.item_id, items)}</td>
             <td><input class="line-rate money" type="number" step="0.0001" ${Number(line.rate) < 0 || items.some(i => i.is_discount && i.id == line.item_id) ? '' : 'min="0" '}value="${Number(line.rate) || 0}" oninput="InvoicesPage.recalc()"></td>
             ${InvoicesPage._vatReg
                 ? `<td><select class="line-vat-code" style="min-width:86px;" onchange="InvoicesPage.recalc()">${VatUI.codeOptionsHtml(line.vat_code || (line.is_taxable === false ? 'out_of_scope' : 'standard'))}</select></td>`

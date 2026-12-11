@@ -132,7 +132,7 @@ const VendorCreditsPage = {
                 <td><select class="line-item" onchange="VendorCreditsPage.itemSelected(this)">${ItemQuickAdd.options(VendorCreditsPage._items)}</select></td>
                 <td>${AccountQuickAdd.picker(`<select class="line-account" title="Blank: the item's expense account, else the vendor's default"><option value="">Item / vendor default</option>${acctOpts}</select>`, 'vendor-credit')}</td>
                 <td><input class="line-desc"></td>
-                <td><input class="line-qty" type="number" step="0.0001" value="1" oninput="VendorCreditsPage.recalc()"></td>
+                <td><input class="line-qty" type="number" step="1" value="1" oninput="VendorCreditsPage.recalc()"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" value="0" oninput="VendorCreditsPage.recalc()"></td>
                 <td class="col-amount line-amount">${formatCurrency(0)}</td>
             </tr>`;

@@ -138,7 +138,7 @@ const RecurringPage = {
         return `<tr data-recline="${idx}">
                 <td><select class="line-item" onchange="RecurringPage.itemSelected(${idx})">${ItemQuickAdd.options(RecurringPage._items, line.item_id)}</select></td>
                 <td><input class="line-desc" value="${escapeHtml(line.description || '')}"></td>
-                <td><input class="line-qty" type="number" step="0.0001" value="${line.quantity || 1}" oninput="RecurringPage.recalc()"></td>
+                <td><input class="line-qty" type="number" step="1" value="${line.quantity || 1}" oninput="RecurringPage.recalc()"></td>
                 <td><input class="line-rate money" type="number" step="0.0001" min="0" value="${Number(line.rate) || 0}" oninput="RecurringPage.recalc()"></td>
                 <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="RecurringPage.recalc()"></td>
                 <td class="col-amount line-amount">${formatCurrency(0)}</td>

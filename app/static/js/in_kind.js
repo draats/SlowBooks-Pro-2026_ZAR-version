@@ -72,7 +72,7 @@ const InKindPage = {
         const opts = `<option value="">Select...</option>` + accts.map(a => `<option value="${a.id}">${accountLabel(a, null, ' ')}</option>`).join('');
         return `<tr data-ikline="${idx}">
             <td><input class="ik-desc" placeholder="Yamaha U1 upright piano" required style="min-width:180px"></td>
-            <td><input class="ik-qty" type="number" step="0.01" min="0.01" value="1" oninput="InKindPage.recalc()"></td>
+            <td><input class="ik-qty" type="number" step="1" min="1" value="1" oninput="InKindPage.recalc()"></td>
             <td><input class="ik-fv money" type="number" step="0.01" min="0" value="0" oninput="InKindPage.recalc()"></td>
             <td class="col-amount ik-amount">${formatCurrency(0)}</td>
             <td><select class="ik-debit" required>${opts}</select></td>
