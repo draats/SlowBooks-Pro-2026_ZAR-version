@@ -1,4 +1,20 @@
 {
+  "2.32.4": {
+    "title": "The audit log's employee and payroll rows are an administrator's to read",
+    "items": [
+      "The Audit Log keeps a copy of every record it sees change. For a bookkeeper's or an accountant's sign-in or API token it now leaves out the copies of employee, payroll, benefit, garnishment, onboarding and tax-form records, and of an employee's documents, as the records' own screens do. An administrator reads them as before.",
+      "The Accountant's Package's audit file and the Closing Date Exceptions report follow the same rule."
+    ]
+  },
+  "2.32.3": {
+    "title": "A document with an empty tax rate opens, a job's page keeps up with its tabs, a phone-width window fits, and every AI assistant tool states its types",
+    "items": [
+      "An invoice, estimate, credit memo, bill, vendor credit, purchase order or recurring invoice whose tax rate, total or balance was stored empty lists and opens; the empty value reads as 0.",
+      "A job's page reads its figures again when you move from one tab to another, so Overview shows a change order just approved or a pay app just billed.",
+      "On a phone-width window the sidebar starts hidden and can be opened with the \u2630 button in the top bar or the [ key, and the top bar fits the screen.",
+      "Connect to AI assistant: the two general tools that create and update through the API say that their request body is an object or a list, which an assistant's directory checks for."
+    ]
+  },
   "2.32.2": {
     "title": "A nonprofit's documents are named by what they are, and a report window scrolls to its last row",
     "items": [
