@@ -3421,8 +3421,11 @@ const App = {
             // sign-in's own state was read, so the password page never
             // drew (W-18 / NEW-149): the version is skipped, the rest goes on.
             const info = res.ok ? await res.json() : {};
+            const editionTag = info.zar_fork ? ' · ZAR' : '';
             const label = info.version
-                ? (info.server_mode ? `v${info.version} · Server` : `v${info.version}`)
+                ? (info.server_mode
+                    ? `v${info.version}${editionTag} · Server`
+                    : `v${info.version}${editionTag}`)
                 : null;
             if (label) {
                 // The version now shows at the top of the sidebar as well as
@@ -3513,20 +3516,102 @@ const App = {
             // banner rather than a dialog — visible on open, never blocking.
             const mount = $('#sidebar-update') || $('#sidebar-footer');
             if (!mount || mount.querySelector('.update-badge')) return;
-            const link = document.createElement('a');
-            // External URL: pywebview hands target="_blank" links that leave
-            // 127.0.0.1 to the system browser (see desktop_shim.js).
-            link.href = check.download_url;
-            link.target = '_blank';
-            link.rel = 'noopener';
-            link.className = 'update-badge';
-            link.title = `You are on v${info.version || '?'} — opens the download page`;
-            link.innerHTML =
-                `<span class="update-badge__arrow" aria-hidden="true">&#8593;</span>`
-                + `<span class="update-badge__text">Version ${escapeHtml(check.latest_version)} is available`
-                + `<span class="update-badge__cta">See what changed &rarr;</span></span>`;
-            mount.appendChild(link);
+            if (check.zar_fork || info.zar_fork) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'update-badge update-badge--zar';
+                btn.title = `You are on v${info.version || '?'} (ZAR) — click for safe update instructions`;
+                btn.innerHTML =
+                    `<span class="update-badge__arrow" aria-hidden="true">&#8593;</span>`
+                    + `<span class="update-badge__text">Upstream v${escapeHtml(check.latest_version)} available`
+                    + `<span class="update-badge__cta">How to update ZAR safely &rarr;</span></span>`;
+                btn.addEventListener('click', () => App.showZarUpdateModal(info, check));
+                mount.appendChild(btn);
+            } else {
+                const link = document.createElement('a');
+                // External URL: pywebview hands target="_blank" links that leave
+                // 127.0.0.1 to the system browser (see desktop_shim.js).
+                link.href = check.download_url;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.className = 'update-badge';
+                link.title = `You are on v${info.version || '?'} — opens the download page`;
+                link.innerHTML =
+                    `<span class="update-badge__arrow" aria-hidden="true">&#8593;</span>`
+                    + `<span class="update-badge__text">Version ${escapeHtml(check.latest_version)} is available`
+                    + `<span class="update-badge__cta">See what changed &rarr;</span></span>`;
+                mount.appendChild(link);
+            }
         } catch (e) { /* offline or pre-auth — footer stays as shipped */ }
+    },
+
+    showZarUpdateModal(info, check) {
+        const currentVer = info && info.version ? `v${info.version}` : 'current';
+        const rawRemote = String((check && check.latest_version) || '').trim();
+        const remoteTag = rawRemote.toLowerCase().startsWith('v') ? rawRemote : `v${rawRemote}`;
+        const branch = (check && check.fork_branch) || (info && info.fork_branch) || 'za-localization';
+        const forkUrl = (check && check.fork_repo_url) || (info && info.fork_repo_url) || '';
+        const notesUrl = (check && check.release_notes_url) || (check && check.notes_url) || '';
+        const gitCmds = [
+            'git fetch upstream --tags',
+            `git checkout ${branch}`,
+            `git merge ${remoteTag}`,
+            `git push origin ${branch}`,
+        ].join('\n');
+
+        const notesBtn = /^https?:\/\//.test(notesUrl)
+            ? `<a class="btn btn-secondary" href="${escapeHtml(notesUrl)}" target="_blank" rel="noopener">View Upstream Release Notes</a>`
+            : '';
+        const forkBtn = /^https?:\/\//.test(forkUrl)
+            ? `<a class="btn btn-secondary" href="${escapeHtml(forkUrl)}" target="_blank" rel="noopener">Open ZAR Fork on GitHub</a>`
+            : '';
+
+        openModal('Update SlowBooks ZAR Safely', `
+            <div style="display:flex; flex-direction:column; gap:12px;">
+                <div style="background:rgba(224,158,36,0.14); border:1px solid rgba(224,158,36,0.45); border-left:4px solid #e09e24; border-radius:6px; padding:10px 12px; font-size:13px; line-height:1.45;">
+                    <strong>Do not download the official US installer.</strong><br>
+                    You are running the <strong>South African (ZAR)</strong> edition (<code>${escapeHtml(currentVer)}</code>).
+                    Installing the standard US build from slowbookspro.com will overwrite or omit your ZAR features (SA VAT, EFT banking, forest-green A4 PDFs, SA terminology, and bank CSV presets).
+                </div>
+                <div style="font-size:13px; line-height:1.5;">
+                    Upstream release <strong>${escapeHtml(remoteTag)}</strong> is available. To update safely while keeping all ZAR customizations, merge the upstream tag into your <code>${escapeHtml(branch)}</code> branch:
+                </div>
+                <pre id="zar-update-cmds" style="margin:0; padding:10px 12px; background:var(--surface-alt, #111827); color:var(--text, #e5e7eb); border:1px solid var(--border, #374151); border-radius:6px; font-size:12px; overflow-x:auto; user-select:all;">${escapeHtml(gitCmds)}</pre>
+                <div style="font-size:12px; color:var(--muted, #9ca3af);">
+                    Tip: You can also ask your AI assistant: <em>&ldquo;Merge upstream ${escapeHtml(remoteTag)} into ${escapeHtml(branch)} and push.&rdquo;</em>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; margin-top:4px;">
+                    <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                        ${notesBtn}
+                        ${forkBtn}
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn btn-primary" id="zar-copy-cmds-btn">Copy Commands</button>
+                        <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+                    </div>
+                </div>
+            </div>
+        `);
+
+        const copyBtn = document.getElementById('zar-copy-cmds-btn');
+        if (copyBtn) {
+            copyBtn.addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText(gitCmds);
+                    toast('Update commands copied to clipboard');
+                } catch (err) {
+                    const pre = document.getElementById('zar-update-cmds');
+                    if (pre) {
+                        const range = document.createRange();
+                        range.selectNodeContents(pre);
+                        const sel = window.getSelection();
+                        sel.removeAllRanges();
+                        sel.addRange(range);
+                    }
+                    toast('Select and press Ctrl+C to copy');
+                }
+            });
+        }
     },
 };
 

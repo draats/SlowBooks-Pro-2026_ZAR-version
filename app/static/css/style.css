@@ -974,6 +974,7 @@ body.sidebar-hidden #sidebar { display: none; }
     display: flex;
     align-items: center;
     gap: 7px;
+    width: 100%;
     margin: 10px 0 2px;
     padding: 7px 9px;
     border-radius: 4px;
@@ -981,10 +982,13 @@ body.sidebar-hidden #sidebar { display: none; }
     border: 1px solid rgba(224, 158, 36, 0.45);
     border-left: 3px solid #e09e24;
     color: #e8b64c;
+    font-family: inherit;
     font-size: 11px;
     font-weight: 600;
     line-height: 1.35;
+    text-align: left;
     text-decoration: none;
+    cursor: pointer;
     user-select: auto;
     transition: background 120ms ease, border-color 120ms ease;
 }

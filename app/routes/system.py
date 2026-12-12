@@ -27,6 +27,13 @@ router = APIRouter(prefix="/api/system", tags=["system"])
 LATEST_URL = "https://dl.slowbookspro.com/latest.json"
 _CHECK_TTL_SECONDS = 12 * 60 * 60
 
+# South African (ZAR) fork metadata — prevents the desktop update badge from
+# sending users to the official US installer (which lacks ZAR customizations).
+ZAR_EDITION = "ZA"
+ZAR_FORK_REPO_URL = "https://github.com/draats/SlowBooks-Pro-2026_ZAR-version"
+ZAR_FORK_BRANCH = "za-localization"
+UPSTREAM_RELEASES_URL = "https://github.com/VonHoltenCodes/SlowBooks-Pro-2026/releases"
+
 # Process-lifetime cache: the desktop app runs for a session at a time, so
 # one real fetch per half-day is plenty.
 _cache: dict = {"at": 0.0, "result": None}
@@ -98,6 +105,10 @@ async def system_info():
         "desktop": _is_desktop(),
         "server_mode": _is_server_mode(),
         "update_check_enabled": _update_check_enabled(),
+        "edition": ZAR_EDITION,
+        "zar_fork": True,
+        "fork_repo_url": ZAR_FORK_REPO_URL,
+        "fork_branch": ZAR_FORK_BRANCH,
     }
 
 
@@ -129,11 +140,17 @@ async def update_check():
             and is_newer(remote, __version__)
             and runs_here(data)
         ):
+            notes_url = str(data.get("notes_url", "")).strip()
+            tag = remote if remote.lower().startswith("v") else f"v{remote}"
             result = {
                 "update_available": True,
                 "latest_version": remote,
                 "download_url": download_url,
-                "notes_url": str(data.get("notes_url", "")).strip(),
+                "notes_url": notes_url,
+                "zar_fork": True,
+                "fork_repo_url": ZAR_FORK_REPO_URL,
+                "fork_branch": ZAR_FORK_BRANCH,
+                "release_notes_url": notes_url or f"{UPSTREAM_RELEASES_URL}/tag/{tag}",
             }
     except Exception:  # noqa: BLE001 — best-effort by design (see header)
         result = _NO_UPDATE
