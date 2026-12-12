@@ -98,7 +98,7 @@ const ExpensesPage = {
             <form id="expense-form" data-skip-to="#expense-lines" data-skip-text="Skip to the lines" onsubmit="ExpensesPage.save(event)">
                 ${ScanHelper.scanRowHtml()}
                 <div class="form-grid">
-                    <div class="form-group"><label>Vendor *</label>
+                    <div class="form-group"><label>${T('Vendor')} *</label>
                         ${VendorQuickAdd.html(vendors, { id: 'expense-vendor', onchange: 'ExpensesPage.vendorSelected(this.value)' })}</div>
                     <div class="form-group"><label>Date *</label>
                         <input name="date" type="date" required value="${todayISO()}"></div>
@@ -107,7 +107,7 @@ const ExpensesPage = {
                     <div class="form-group"><label title="What left the account; the lines below add up to it">Amount Paid *</label>
                         <input name="amount" class="money" type="number" step="0.01" min="0.01" required oninput="ExpensesPage.amountChanged()"></div>
                     <div class="form-group"><label>Reference</label>
-                        <input name="reference" placeholder="Receipt / check #"></div>
+                        <input name="reference" placeholder="${Terms.isZA() ? 'Receipt / EFT ref' : 'Receipt / check #'}"></div>
                     ${classGroup}${jobGroup}
                     <div class="form-group full-width"><label>Memo</label>
                         <textarea name="memo"></textarea></div>

@@ -19,7 +19,7 @@ const BillsPage = {
             headerHtml: `<div class="btn-group">
                     <button class="btn btn-primary" ${App.shortcutAttrs('B', 'Enter Bill')} onclick="BillsPage.showForm()">+ Enter Bill</button>
                     <button class="btn btn-secondary" onclick="BillsPage.showPayForm()">Pay Bills</button>
-                    <button class="btn btn-secondary" onclick="BillsPage.showPrintChecks()" title="Print the checks Pay Bills wrote, in one go">Print Checks</button>
+                    <button class="btn btn-secondary" onclick="BillsPage.showPrintChecks()" title="Print the cheques Pay Bills wrote, in one go">${T('Print Checks')}</button>
                     <button class="btn btn-secondary" data-write onclick="App.navigate('#/bill-entry')" title="A stack of bills, one after another">Quick Entry</button>
                 </div>` + (all ? '' : listCapNote(rows, 500, 'BillsPage.showAll()', 'bills')),
             filter: {
@@ -31,7 +31,7 @@ const BillsPage = {
                 <button class="btn btn-primary" onclick="BillsPage.showForm()" style="margin-top:10px;">+ Enter your first bill</button>`,
             columns: [
                 { label: 'Bill #', key: 'bill_number' },
-                { label: 'Vendor', key: 'vendor_name' },
+                { label: T('Vendor'), key: 'vendor_name' },
                 { label: 'Date', key: 'date' },
                 { label: 'Due', key: 'due_date' },
                 { label: 'Status', key: 'status' },
@@ -478,7 +478,7 @@ const BillsPage = {
             <form id="bill-form" aria-labelledby="modal-title" data-skip-to="#bill-lines" data-skip-text="Skip to the line items" onsubmit="BillsPage.save(event, ${bill ? bill.id : 'null'})">
                 ${bill ? '' : ScanHelper.scanRowHtml()}
                 <div class="form-grid">
-                    <div class="form-group"><label>Vendor *</label>
+                    <div class="form-group"><label>${T('Vendor')} *</label>
                         ${VendorQuickAdd.html(vendors, { id: 'bill-vendor', onchange: 'BillsPage.vendorSelected(this.value)' })}</div>
                     <div class="form-group"><label>Bill Number</label>
                         <input name="bill_number" placeholder="from the receipt, or left blank" value="${bill ? escapeHtml(bill.bill_number || '') : ''}"></div>
@@ -493,7 +493,7 @@ const BillsPage = {
                     ${currencyFormGroupsHtml(bill ? bill.currency : undefined, bill ? bill.exchange_rate : undefined)}
                     ${vatReg ? `<div class="form-group"><label>VAT Rate (%)</label>
                         <input name="tax_rate" type="number" step="0.01" min="0" max="100" value="${+(BillsPage._taxRate * 100).toFixed(4)}" oninput="BillsPage.recalc()"></div>
-                    ${VatUI.inclusiveGroupHtml(bill ? !!bill.vat_inclusive : false, 'BillsPage.recalc()')}` : ''}
+                    ${VatUI.inclusiveGroupHtml(bill ? !!bill.vat_inclusive : VatUI.defaultInclusive(App.settings), 'BillsPage.recalc()')}` : ''}
                 </div>
                 <h3 style="margin:12px 0 8px;font-size:14px;">Line Items</h3>
                 <div class="table-container table-container--scroll"><table class="line-items-table bill-lines-table">
@@ -1093,16 +1093,17 @@ const BillsPage = {
                         <input name="date" type="date" required value="${todayISO()}" onchange="BillsPage.suggestPayDiscounts()"></div>
                     <div class="form-group"><label>Method</label>
                         <select name="method">
-                            <option value="check">Check</option><option value="ach">ACH</option>
-                            <option value="cash">Cash</option><option value="credit_card">Credit Card</option>
+                            ${Terms.isZA()
+                                ? '<option value="ach">EFT</option><option value="cash">Cash</option><option value="credit_card">Credit Card</option><option value="check">Cheque</option>'
+                                : '<option value="check">Check</option><option value="ach">ACH</option><option value="cash">Cash</option><option value="credit_card">Credit Card</option>'}
                         </select></div>
-                    <div class="form-group"><label>Check #</label>
+                    <div class="form-group"><label>${T('Check #')}</label>
                         <input name="check_number"></div>
                     ${PaymentClass.groupHtml('pay-class')}
                 </div>
                 ${onlyNote}
                 <div class="table-container" style="margin-top:12px;"><table>
-                    <thead><tr><th scope="col" style="width:30px;"></th><th scope="col">Bill #</th><th scope="col">Vendor</th><th scope="col">Due</th>
+                    <thead><tr><th scope="col" style="width:30px;"></th><th scope="col">Bill #</th><th scope="col">${T('Vendor')}</th><th scope="col">Due</th>
                     <th scope="col" class="amount">Balance</th><th scope="col" title="The last day the vendor's early-payment discount can be taken">Disc. Date</th><th scope="col" class="amount">Discount</th><th scope="col" class="amount">Payment</th>${con ? '<th scope="col">Lien waiver</th>' : ''}</tr></thead>
                     <tbody>${billRows}</tbody>
                 </table></div>

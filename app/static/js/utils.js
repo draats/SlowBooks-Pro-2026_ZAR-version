@@ -3318,6 +3318,10 @@ const VatUI = {
         const s = settings || (typeof App !== 'undefined' && App.settings) || {};
         return s.vat_registered === 'true';
     },
+    defaultInclusive(settings) {
+        const s = settings || (typeof App !== 'undefined' && App.settings) || {};
+        return s.vat_default_inclusive === 'true';
+    },
     standardRatePct(settings) {
         const s = settings || (typeof App !== 'undefined' && App.settings) || {};
         const n = parseFloat(s.vat_standard_rate || '15');

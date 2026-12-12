@@ -19,8 +19,8 @@ const PurchaseOrdersPage = {
         // company keeps today's columns.
         const con = Terms.isConstruction();
         const columns = con
-            ? ['#', 'Vendor', 'Type', 'Package', 'Date', 'Status', { label: 'Total', cls: 'amount' }, 'Actions']
-            : ['#', 'Vendor', 'Date', 'Status', { label: 'Total', cls: 'amount' }, 'Actions'];
+            ? ['#', T('Vendor'), 'Type', 'Package', 'Date', 'Status', { label: 'Total', cls: 'amount' }, 'Actions']
+            : ['#', T('Vendor'), 'Date', 'Status', { label: 'Total', cls: 'amount' }, 'Actions'];
         return renderListPage({
             title: 'Purchase Orders',
             headerHtml: `<button class="btn btn-primary" onclick="PurchaseOrdersPage.showForm()">+ New PO</button>` + capNote,
@@ -199,7 +199,7 @@ const PurchaseOrdersPage = {
         openModal(id ? 'Edit Purchase Order' : 'New Purchase Order', `
             <form id="po-form" onsubmit="PurchaseOrdersPage.save(event, ${id})">
                 <div class="form-grid">
-                    <div class="form-group"><label>Vendor *</label>
+                    <div class="form-group"><label>${T('Vendor')} *</label>
                         <select name="vendor_id" required onchange="PurchaseOrdersPage.refreshVendorNote()"><option value="">Select...</option>${vendorOpts}</select></div>
                     <div class="form-group"><label>Date *</label>
                         <input name="date" type="date" required value="${po.date}"></div>

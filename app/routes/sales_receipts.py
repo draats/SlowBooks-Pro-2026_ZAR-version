@@ -103,7 +103,9 @@ def create_sales_receipt(data: SalesReceiptCreate, db: Session = Depends(get_db)
     # (#1129); a rate sent, 0 included, is kept.
     if data.tax_rate is None:
         data.tax_rate = default_sales_tax_rate(db)
-    subtotal, _, total = _compute_totals(data.lines, data.tax_rate)
+    subtotal, _, total = _compute_totals(
+        data.lines, data.tax_rate, vat_inclusive=bool(data.vat_inclusive)
+    )
     # Discounts past the other lines: said as such, not "must be positive".
     # Only the subtotal is judged here, since the lines' tax flags are not
     # settled until the invoice step (resolve_line_taxable), which refuses
@@ -179,6 +181,7 @@ def create_sales_receipt(data: SalesReceiptCreate, db: Session = Depends(get_db)
             due_date=data.date,
             terms="Due on Receipt",
             tax_rate=data.tax_rate,
+            vat_inclusive=bool(data.vat_inclusive),
             notes=data.notes,
             class_id=data.class_id,
             job_id=data.job_id,

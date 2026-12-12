@@ -188,6 +188,7 @@ _FROZEN_ON_SETTLE = {
     "customer_id",
     "job_id",
     "tax_rate",
+    "vat_inclusive",
     "gc_pct",
     "insurance_pct",
     "fee_pct",
@@ -195,6 +196,33 @@ _FROZEN_ON_SETTLE = {
     "markup_allowances",
     "tax_exempt",
 }
+
+
+def _estimate_totals(
+    lines,
+    tax_rate,
+    gc_pct,
+    insurance_pct,
+    fee_pct,
+    bond_pct,
+    markup_allowances,
+    vat_inclusive: bool = False,
+):
+    if vat_inclusive:
+        from app.services.vat_service import compute_vat_line_totals
+
+        kept = [ln for ln in lines if is_included_line(ln)]
+        sub, tax, tot, _ = compute_vat_line_totals(kept, tax_rate, vat_inclusive=True)
+        return sub, tax, tot
+    return estimate_document_totals(
+        lines,
+        tax_rate,
+        gc_pct,
+        insurance_pct,
+        fee_pct,
+        bond_pct,
+        markup_allowances,
+    )
 
 
 def _customer_bill_to(customer) -> dict:
@@ -584,7 +612,7 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
     # at cost, the markups under the subtotal, tax on both. A unit-price line
     # is a rate card and an un-accepted alternate is not in the bid, so the
     # helper leaves them out (#551).
-    subtotal, tax_amount, total = estimate_document_totals(
+    subtotal, tax_amount, total = _estimate_totals(
         data.lines,
         data.tax_rate,
         data.gc_pct,
@@ -592,6 +620,7 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
         data.fee_pct,
         data.bond_pct,
         data.markup_allowances,
+        vat_inclusive=bool(data.vat_inclusive),
     )
 
     doc_type = (data.doc_type or "quote").strip().lower()
@@ -616,6 +645,7 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
             exchange_rate=doc_rate,
             subtotal=subtotal,
             tax_rate=data.tax_rate,
+            vat_inclusive=bool(data.vat_inclusive),
             tax_amount=tax_amount,
             total=total,
             notes=data.notes,
@@ -843,7 +873,12 @@ def update_estimate(
             db.add(line)
 
         tax_rate = data.tax_rate if data.tax_rate is not None else estimate.tax_rate
-        subtotal, tax_amount, total = estimate_document_totals(
+        vat_incl = (
+            bool(data.vat_inclusive)
+            if data.vat_inclusive is not None
+            else bool(getattr(estimate, "vat_inclusive", False))
+        )
+        subtotal, tax_amount, total = _estimate_totals(
             data.lines,
             tax_rate,
             estimate.gc_pct,
@@ -851,13 +886,20 @@ def update_estimate(
             estimate.fee_pct,
             estimate.bond_pct,
             estimate.markup_allowances,
+            vat_inclusive=vat_incl,
         )
         estimate.subtotal = subtotal
         estimate.tax_amount = tax_amount
         estimate.total = total
     elif estimate.tax_exempt != was_exempt or any(
         k in changes
-        for k in ("tax_rate", "customer_id", "markup_allowances", *_MARKUP_PCTS)
+        for k in (
+            "tax_rate",
+            "vat_inclusive",
+            "customer_id",
+            "markup_allowances",
+            *_MARKUP_PCTS,
+        )
     ):
         # A new rate, customer or markup percent without resending the lines:
         # the stored lines are re-totalled (a rate- or markup-only edit left
@@ -872,7 +914,7 @@ def update_estimate(
                 db.get(Customer, estimate.customer_id),
                 estimate.tax_exempt,
             )
-        subtotal, tax_amount, total = estimate_document_totals(
+        subtotal, tax_amount, total = _estimate_totals(
             stored,
             estimate.tax_rate,
             estimate.gc_pct,
@@ -880,6 +922,7 @@ def update_estimate(
             estimate.fee_pct,
             estimate.bond_pct,
             estimate.markup_allowances,
+            vat_inclusive=bool(getattr(estimate, "vat_inclusive", False)),
         )
         estimate.subtotal = subtotal
         estimate.tax_amount = tax_amount
@@ -1283,7 +1326,15 @@ def convert_to_proforma(estimate_id: int, db: Session = Depends(get_db)):
         else {f"bill_{k}": getattr(estimate, f"bill_{k}", None) for k in _ADDRESS_PARTS}
     )
     kept = [ln for ln in estimate.lines if is_included_line(ln)]
-    subtotal, tax_amount, total = compute_line_totals(kept, estimate.tax_rate)
+    src_vat_inclusive = bool(getattr(estimate, "vat_inclusive", False))
+    if src_vat_inclusive:
+        from app.services.vat_service import compute_vat_line_totals
+
+        subtotal, tax_amount, total, _ = compute_vat_line_totals(
+            kept, estimate.tax_rate, vat_inclusive=True
+        )
+    else:
+        subtotal, tax_amount, total = compute_line_totals(kept, estimate.tax_rate)
 
     src_customer_id = estimate.customer_id
     src_po = estimate.po_number
@@ -1327,6 +1378,7 @@ def convert_to_proforma(estimate_id: int, db: Session = Depends(get_db)):
             exchange_rate=doc_rate,
             subtotal=subtotal,
             tax_rate=src_tax_rate,
+            vat_inclusive=src_vat_inclusive,
             tax_amount=tax_amount,
             total=total,
             notes=src_notes,
@@ -1448,9 +1500,17 @@ def convert_to_invoice(
     for ml in markup_lines:
         ml.quantity = Decimal("1")
         ml.rate = ml.amount
-    subtotal, tax_amount, total = compute_line_totals(
-        list(copied) + markup_lines, estimate.tax_rate
-    )
+    est_vat_inclusive = bool(getattr(estimate, "vat_inclusive", False))
+    if est_vat_inclusive:
+        from app.services.vat_service import compute_vat_line_totals
+
+        subtotal, tax_amount, total, _ = compute_vat_line_totals(
+            list(copied) + markup_lines, estimate.tax_rate, vat_inclusive=True
+        )
+    else:
+        subtotal, tax_amount, total = compute_line_totals(
+            list(copied) + markup_lines, estimate.tax_rate
+        )
     # an accepted deduct alternate is a negative line: past the scope, or a
     # taxable one past the taxed lines, it is said in a sentence (it was a
     # 500 at the invoice's posting)
@@ -1525,6 +1585,7 @@ def convert_to_invoice(
         exchange_rate=doc_rate,
         subtotal=subtotal,
         tax_rate=estimate.tax_rate,
+        vat_inclusive=est_vat_inclusive,
         tax_amount=tax_amount,
         total=total,
         balance_due=total,

@@ -226,6 +226,7 @@ class EstimateCreate(StrictModel):
     currency: Optional[str] = Field(default=None, max_length=3)
     exchange_rate: Optional[Decimal] = None
     tax_rate: NewTaxRate = None
+    vat_inclusive: bool = False
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -276,6 +277,7 @@ class EstimateUpdate(StrictModel):
     exchange_rate: Optional[Decimal] = None
     status: Optional[EstimateStatus] = None
     tax_rate: Optional[TaxRate] = None
+    vat_inclusive: Optional[bool] = None
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -399,6 +401,7 @@ class EstimateResponse(BaseModel):
     exchange_rate: Optional[Decimal] = None
     subtotal: AmountOut
     tax_rate: TaxRateOut
+    vat_inclusive: bool = False
     tax_amount: AmountOut
     total: AmountOut
     gc_pct: Decimal = Decimal("0")

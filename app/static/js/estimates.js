@@ -453,6 +453,7 @@ const EstimatesPage = {
 
         const today = todayISO();
         const fallbackType = defaultType || (Terms.isConstruction() ? 'estimate' : 'quote');
+        const vatReg = VatUI.isRegistered(settings);
         let est = {
             doc_type: fallbackType,
             customer_id: '',
@@ -461,7 +462,10 @@ const EstimatesPage = {
             po_number: '',
             currency: settings.home_currency || 'ZAR',
             exchange_rate: 1,
-            tax_rate: (parseFloat(settings.default_tax_rate || '0') || 0) / 100,
+            tax_rate: vatReg
+                ? VatUI.standardRatePct(settings) / 100
+                : (parseFloat(settings.default_tax_rate || '0') || 0) / 100,
+            vat_inclusive: VatUI.defaultInclusive(settings),
             notes: '',
             lines: [],
         };
@@ -524,6 +528,7 @@ const EstimatesPage = {
                     <div class="form-group"><label>Tax Rate (%)</label>
                         <input name="tax_rate" type="number" step="0.0001" value="${+((est.tax_rate || 0) * 100).toFixed(4)}"
                             oninput="EstimatesPage.recalc()"></div>
+                    ${VatUI.inclusiveGroupHtml(!!est.vat_inclusive, 'EstimatesPage.recalc()', settings)}
                     ${classGroup}${jobGroup}${TaxExempt.switchHtml(!!est.tax_exempt, 'EstimatesPage.recalc()')}
                 </div>
                 <h3 style="margin:16px 0 8px; font-size:14px; color:var(--gray-600);">Line Items</h3>
@@ -1025,7 +1030,11 @@ const EstimatesPage = {
         if (Terms.isConstruction()) { EstimatesPage.liftAlternateMins(); EstimatesPage.syncRatesToCost(); }
         TaxExempt.enforce(EstimatesPage._customers, $('#est-customer-select')?.value, $('#est-lines'), $('#est-form'));
         const cur = $('#est-form [name="currency"]')?.value || null;
-        const t = SalesLines.totals($('#est-lines'), $('#est-form [name="tax_rate"]')?.value, cur);
+        const ratePct = $('#est-form [name="tax_rate"]')?.value;
+        const vatIncl = VatUI.isInclusive($('#est-form'));
+        const t = vatIncl
+            ? VatUI.computeSalesTotals($('#est-lines'), ratePct, true, cur)
+            : SalesLines.totals($('#est-lines'), ratePct, cur);
         // Construction replaces the plain Subtotal/Tax/Total panel with the
         // bid panel (lines at cost, markups under the subtotal, #551); the
         // business form keeps the standard panel.
@@ -1136,6 +1145,7 @@ const EstimatesPage = {
             po_number: form.po_number ? (form.po_number.value.trim() || null) : null,
             ...currencyPayloadFromForm(form),
             tax_rate: (parseFloat(form.tax_rate.value) || 0) / 100,
+            vat_inclusive: VatUI.isInclusive(form),
             notes: form.notes.value || null,
             class_id: classIdFromForm(form),
             job_id: jobIdFromForm(form),

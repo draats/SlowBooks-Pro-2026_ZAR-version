@@ -8,12 +8,12 @@ const VendorsPage = {
         ActiveLists.remember('vendors', vendors);
         let html = `
             <div class="page-header">
-                <h2>Vendors</h2>
-                <button class="btn btn-primary" onclick="VendorsPage.showForm()">+ New Vendor</button>
+                <h2>${T('Vendors')}</h2>
+                <button class="btn btn-primary" onclick="VendorsPage.showForm()">+ ${T('New Vendor')}</button>
             </div>
             <div class="toolbar" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                 ${ActiveLists.pickerHtml('vendors')}
-                <input type="search" id="vendors-filter" aria-label="Search vendors" placeholder="Search by name, company, phone or email"
+                <input type="search" id="vendors-filter" aria-label="Search ${T('vendors')}" placeholder="Search by name, company, phone or email"
                     style="min-width:260px;" oninput="VendorsPage.filterRows(this.value)">
                 <span id="vendors-filter-note" role="status" style="font-size:11px; color:var(--gray-500);"></span>
             </div>`;
@@ -22,8 +22,8 @@ const VendorsPage = {
             html += `<div class="empty-state"><p>${ActiveLists.emptyText('vendors')}</p></div>`;
         } else if (vendors.length === 0) {
             html += `<div class="empty-state">
-                <p>No vendors yet.</p>
-                <button class="btn btn-primary" onclick="VendorsPage.showForm()" style="margin-top:10px;">+ Create your first vendor</button>
+                <p>No ${T('vendors')} yet.</p>
+                <button class="btn btn-primary" onclick="VendorsPage.showForm()" style="margin-top:10px;">+ Create your first ${T('vendor')}</button>
             </div>`;
         } else {
             // a contractor's list shows which vendors are subs and when each
@@ -81,7 +81,7 @@ const VendorsPage = {
             if (hit) shown++;
         }
         const note = document.getElementById('vendors-filter-note');
-        if (note) note.textContent = needle ? `${shown} of ${rows.length} vendors` : '';
+        if (note) note.textContent = needle ? `${shown} of ${rows.length} ${T('vendors')}` : '';
     },
 
     // -- Vendor details modal (#223) ----------------------------------------
@@ -220,7 +220,7 @@ const VendorsPage = {
 
         // The page's own address (#/vendors/3, App.routes): Back from a
         // report opened below returns here, a reload keeps the page.
-        openModal(`Vendor — ${vendor.name}`, html + (typeof activityPanelHtml === 'undefined' ? '' : activityPanelHtml('vendor', vendor.id)));
+        openModal(`${T('Vendor')} — ${vendor.name}`, html + (typeof activityPanelHtml === 'undefined' ? '' : activityPanelHtml('vendor', vendor.id)));
         App.documentAddress(`#/vendors/${vendor.id}`);  // after the dialog: it marks it as its own
     },
 
@@ -387,7 +387,7 @@ const VendorsPage = {
         const stateLabel = isZA ? 'Province' : 'State / County';
         const zipLabel = isZA ? 'Postal Code' : 'ZIP / Postcode';
         const defaultCountry = isZA ? 'ZA' : 'US';
-        openModal(id ? 'Edit Vendor' : 'New Vendor', `
+        openModal(id ? T('Edit Vendor') : T('New Vendor'), `
             <form id="vendor-form" onsubmit="VendorsPage.save(event, ${id})">
                 <div class="form-grid">
                     <div class="form-group"><label>Name *</label>
@@ -540,10 +540,10 @@ const VendorsPage = {
         try {
             if (id) {
                 await API.put(`/vendors/${id}`, data);
-                toast('Vendor updated');
+                toast(`${T('Vendor')} updated`);
             } else {
                 await API.post('/vendors', data, force ? { query: { force: true } } : undefined);
-                toast('Vendor created');
+                toast(`${T('Vendor')} created`);
             }
             App.refresh();
         } catch (err) {
@@ -575,7 +575,7 @@ const VendorsPage = {
               <span style="color:var(--text-muted);font-size:11px">
               (${Math.round(d.similarity * 100)}% match)</span></li>`
         ).join('');
-        openModal('Possible Duplicate Vendor', `
+        openModal(`Possible Duplicate ${T('Vendor')}`, `
             <div style="font-size:13px; line-height:1.5;">
               <p>A similar vendor name already exists:</p>
               <ul style="margin:8px 0 12px 20px;">${list}</ul>
@@ -712,7 +712,7 @@ const VendorQuickAdd = {
         const change = `VendorQuickAdd.selected('${id}');${onchange}`;
         return `
             <select name="vendor_id" id="${id}" ${required ? 'required' : ''} onchange="${change}">
-                <option value="">Select...</option><option value="${this.NEW}">+ New Vendor</option>${opts}</select>${this.panel(id)}`;
+                <option value="">Select...</option><option value="${this.NEW}">+ ${T('New Vendor')}</option>${opts}</select>${this.panel(id)}`;
     },
 
     // A sign-in that can't add a vendor (read-only, an accountant's) is not
@@ -727,7 +727,7 @@ const VendorQuickAdd = {
     // what an unmatched name falls to (combobox.js, data-explicit).
     option({ explicit = false } = {}) {
         if (!this.canAdd()) return '';
-        return `<option value="${this.NEW}"${explicit ? ' data-explicit' : ''}>+ New Vendor</option>`;
+        return `<option value="${this.NEW}"${explicit ? ' data-explicit' : ''}>+ ${T('New Vendor')}</option>`;
     },
 
     // The quick-add box under the select: the name and Save/Cancel.
@@ -793,7 +793,7 @@ const VendorQuickAdd = {
             if (!dupes || !dupes.length) throw err;
             vendor = dupes[0];
             added = false;
-            toast(`Using existing vendor "${vendor.name}"`);
+            toast(`Using existing ${T('vendor')} "${vendor.name}"`);
         }
         this.made[id] = { id: vendor.id, name: vendor.name, added };
         const sel = $(`#${id}`);
@@ -811,10 +811,10 @@ const VendorQuickAdd = {
     async save(id) {
         const n = $(`#${id}-new-name`);
         const name = n ? n.value.trim() : '';
-        if (!name) { toast('Vendor name is required', 'error'); return null; }
+        if (!name) { toast(`${T('Vendor')} name is required`, 'error'); return null; }
         try {
             const vendor = await this._create(id, name);
-            toast(`Vendor "${vendor.name}" added`);
+            toast(`${T('Vendor')} "${vendor.name}" added`);
             const sel = $(`#${id}`);
             if (sel) sel.dispatchEvent(new Event('change'));
             return vendor;
@@ -830,12 +830,12 @@ const VendorQuickAdd = {
         if (value === this.NEW) {
             const n = $(`#${id}-new-name`);
             const name = n ? n.value.trim() : '';
-            if (!name) throw new Error('Enter a name for the new vendor');
+            if (!name) throw new Error(`Enter a name for the new ${T('vendor')}`);
             const vendor = await this._create(id, name);
             return vendor.id;
         }
         if (!value) {
-            if (required) throw new Error('Select a vendor');
+            if (required) throw new Error(`Select a ${T('vendor')}`);
             return null;
         }
         return parseInt(value);

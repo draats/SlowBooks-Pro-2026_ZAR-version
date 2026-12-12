@@ -75,7 +75,7 @@ const PaymentsPage = {
         if ((p.discounts || []).length) {
             allocHtml += `<h4 style="margin:12px 0 8px;">Discounts taken</h4>
                 <div class="table-container"><table><thead><tr>
-                <th scope="col">${T('Invoice')}</th><th scope="col">Credit memo</th><th scope="col" class="amount">Discount</th></tr></thead><tbody>
+                <th scope="col">${T('Invoice')}</th><th scope="col">${T('Credit Memo')}</th><th scope="col" class="amount">Discount</th></tr></thead><tbody>
                 ${p.discounts.map(d => `<tr><td>#${escapeHtml(d.invoice_number || String(d.invoice_id))}</td><td>${escapeHtml(d.memo_number)}${d.override ? ' (against the terms)' : ''}</td><td class="amount">${formatCurrency(d.amount)}</td></tr>`).join('')}
                 </tbody></table></div>`;
         }
@@ -317,7 +317,9 @@ const PaymentsPage = {
                 + retainers.map(a => `<option value="${Number(a.id)}" data-retainer>${escapeHtml(a.name)}</option>`).join('')
                 + '</optgroup>';
         }
-        const methods = ['Check', 'Cash', 'Credit Card', 'ACH/EFT', 'Other'];
+        const methods = Terms.isZA()
+            ? ['EFT', 'Cash', 'Credit Card', 'Cheque', 'Other']
+            : ['Check', 'Cash', 'Credit Card', 'ACH/EFT', 'Other'];
         const methodOpts = methods.map(m => `<option>${m}</option>`).join('')
             + (keepMethod && !methods.includes(String(keepMethod))
                 ? `<option value="${escapeHtml(keepMethod)}">${escapeHtml(keepMethod)}</option>` : '');
@@ -336,7 +338,7 @@ const PaymentsPage = {
                         <select name="method">
                             <option value="">--</option>${methodOpts}
                         </select></div>
-                    <div class="form-group"><label>Check #</label>
+                    <div class="form-group"><label>${T('Check #')}</label>
                         <input name="check_number"></div>
                     <div class="form-group"><label>Reference</label>
                         <input name="reference"></div>

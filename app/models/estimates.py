@@ -65,6 +65,7 @@ class Estimate(Base):
 
     subtotal = Column(Numeric(15, 2), default=0)
     tax_rate = Column(DocumentTaxRate, default=0)  # a fraction: 8.875% is 0.08875
+    vat_inclusive = Column(Boolean, nullable=False, default=False, server_default=false())
     tax_amount = Column(Numeric(15, 2), default=0)
     total = Column(Numeric(15, 2), default=0)
 

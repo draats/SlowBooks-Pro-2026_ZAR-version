@@ -710,6 +710,11 @@ const SettingsPage = {
                                     <option value="monthly" ${s.vat_period === 'monthly' ? 'selected' : ''}>Category C — Monthly</option>
                                     <option value="6-monthly" ${s.vat_period === '6-monthly' ? 'selected' : ''}>Category D — 6-Monthly (Mar–Aug / Sep–Feb)</option>
                                 </select></div>
+                            <div class="form-group"><label for="settings-vat-default-inclusive">Default Line Pricing</label>
+                                <select id="settings-vat-default-inclusive" name="vat_default_inclusive">
+                                    <option value="false" ${s.vat_default_inclusive === 'true' ? '' : 'selected'}>Exclusive of VAT (add 15% on top)</option>
+                                    <option value="true" ${s.vat_default_inclusive === 'true' ? 'selected' : ''}>Inclusive of VAT (retail / shelf prices include 15%)</option>
+                                </select></div>
                         </div>
                     </div>
                 </div>

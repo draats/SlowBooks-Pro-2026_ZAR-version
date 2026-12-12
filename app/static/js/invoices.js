@@ -849,7 +849,7 @@ const InvoicesPage = {
             terms: settings.default_terms || 'Net 30',
             po_number: '',
             tax_rate: defaultRatePct / 100,
-            vat_inclusive: false,
+            vat_inclusive: VatUI.defaultInclusive(settings),
             // a new invoice starts with the default message; with none, the
             // Default Invoice Notes setting as before
             notes: defaultMessage ? defaultMessage.body : (settings.invoice_notes || ''),

@@ -88,6 +88,7 @@ DEFAULT_SETTINGS = {
     "vat_basis": "invoice",  # invoice (accrual) | payments (cash)
     "vat_period": "bi-monthly-odd",  # bi-monthly-odd | bi-monthly-even | monthly | 6-monthly
     "vat_standard_rate": "15.0",
+    "vat_default_inclusive": "false",
     # Construction mode: the contractor's license number, printed in the
     # estimate PDF's header, and the default terms / inclusions / exclusions
     # text a new construction estimate starts with (editable on each one).

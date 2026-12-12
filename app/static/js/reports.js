@@ -49,7 +49,7 @@ const ReportsPage = {
         'cost-to-complete':     { label: 'Cost to Complete',   open: (p) => ReportsPage.costToComplete(p), asOf: true, construction: true },
         'change-order-log':     { label: 'Change Order Log',   open: (p) => ReportsPage.changeOrderLog(p), asOf: true, construction: true },
         'buyout':               { label: 'Buyout Report',      open: (p) => ReportsPage.buyoutReport(p), asOf: true, construction: true },
-        'job-cost-by-vendor':   { label: () => `${T('Job')} Cost by Vendor`, open: (p) => ReportsPage.jobCostByVendor(p) },
+        'job-cost-by-vendor':   { label: () => `${T('Job')} Cost by ${T('Vendor')}`, open: (p) => ReportsPage.jobCostByVendor(p) },
         'cost-to-complete-forecast': { label: 'Cost-to-Complete Forecast', open: (p) => ReportsPage.costToCompleteForecast(p), asOf: true, construction: true },
         'commitment-status':    { label: 'Commitment Status',  open: (p) => ReportsPage.commitmentStatus(p), asOf: true, construction: true },
         'field-ticket-log':     { label: 'Field Ticket Log',   open: (p) => ReportsPage.fieldTicketLog(p), asOf: true, construction: true },
@@ -2699,7 +2699,7 @@ const ReportsPage = {
     // 'none' (the No item row).
     async openItemLines(kind, itemKey, name, qs) {
         const path = kind === 'sales' ? 'sales-by-item' : 'purchases-by-item';
-        const partyHead = kind === 'sales' ? T('Customer') : 'Vendor';
+        const partyHead = kind === 'sales' ? T('Customer') : T('Vendor');
         const data = await API.get(`/reports/${path}/lines?item_id=${encodeURIComponent(itemKey)}&${qs}`);
         const rows = (data.lines || []).map(l => {
             const href = (ReportsPage._ITEM_DOC[l.link.type] || '#/') + l.link.id;
@@ -2796,7 +2796,7 @@ const ReportsPage = {
         try { classes = await API.get('/classes?include_archived=true'); } catch (e) { classes = []; }
         try { jobs = await API.get('/jobs?include_inactive=true'); } catch (e) { jobs = []; }
         const toolbar =
-            ReportsPage._itemPicker('pbi-vendor', 'Vendor', vendors, params.vendor_id, 'vendor_id')
+            ReportsPage._itemPicker('pbi-vendor', T('Vendor'), vendors, params.vendor_id, 'vendor_id')
             + ReportsPage._itemPicker('pbi-class', T('Class'), classes, params.class_id, 'class_id')
             + ReportsPage._itemPicker('pbi-job', T('Job'), jobs, params.job_id, 'job_id');
         await ReportsPage.openPeriodModal('Purchases by Item', ReportsPage.defaultPeriod(), async (_period, range, p) => {

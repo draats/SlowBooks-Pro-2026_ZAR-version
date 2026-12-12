@@ -12,10 +12,10 @@ const VendorCreditsPage = {
     async render() {
         const { rows: credits, note: capNote } = await listRows(VendorCreditsPage, '/vendor-credits', 'VendorCreditsPage.showAll()', 'vendor credits');
         return renderListPage({
-            title: 'Vendor Credits',
-            headerHtml: `<button class="btn btn-primary" onclick="VendorCreditsPage.showForm()">+ New Vendor Credit</button>` + capNote,
-            empty: '<p>No vendor credits yet. Enter one when a supplier credits you for a return, a short shipment or an overcharge.</p>',
-            columns: ['#', 'Vendor', 'Date', 'Ref', 'Status',
+            title: T('Vendor Credits'),
+            headerHtml: `<button class="btn btn-primary" onclick="VendorCreditsPage.showForm()">+ ${T('New Vendor Credit')}</button>` + capNote,
+            empty: `<p>No ${T('vendor credits')} yet. Enter one when a supplier credits you for a return, a short shipment or an overcharge.</p>`,
+            columns: ['#', T('Vendor'), 'Date', 'Ref', 'Status',
                 { label: 'Total', cls: 'amount' }, { label: 'Remaining', cls: 'amount' }, 'Actions'],
             items: credits,
             row: c => `<tr>
@@ -42,7 +42,7 @@ const VendorCreditsPage = {
                 <td class="amount">${formatCurrency(l.rate)}</td>
                 <td class="amount">${formatCurrency(l.amount)}</td>
             </tr>`).join('');
-        openModal(`Vendor Credit ${escapeHtml(c.credit_number)}`, `
+        openModal(`${T('Vendor Credit')} ${escapeHtml(c.credit_number)}`, `
             <p>${escapeHtml(c.vendor_name || '')} &middot; ${formatDate(c.date)} &middot; ${statusBadge(c.status)}${c.discount_bill_payment_id ? ` (early-payment discount${c.discount_override ? ', taken against the terms' : ''}; void its bill payment to undo it)` : ''}</p>
             <div class="table-container"><table>
                 <thead><tr><th scope="col">Description</th><th scope="col" class="amount">Qty</th><th scope="col" class="amount">Rate</th><th scope="col" class="amount">Amount</th></tr></thead>
@@ -60,10 +60,10 @@ const VendorCreditsPage = {
     },
 
     async void(id) {
-        if (!confirm('Void this vendor credit? Any applied credit goes back onto the bill, a reversing entry is posted, and returned stock goes back on the shelf.')) return;
+        if (!confirm(`Void this ${T('vendor credit')}? Any applied credit goes back onto the bill, a reversing entry is posted, and returned stock goes back on the shelf.`)) return;
         try {
             await API.post(`/vendor-credits/${id}/void`, {});
-            toast('Vendor credit voided');
+            toast(`${T('Vendor Credit')} voided`);
             App.navigate('#/vendor-credits');
         } catch (err) { toast(err.message, 'error'); }
     },
@@ -91,17 +91,18 @@ const VendorCreditsPage = {
         const vendOpts = vendors.map(v => `<option value="${v.id}">${escapeHtml(v.name)}</option>`).join('');
 
         PendingFiles.reset();  // files attached before the first save (#881)
-        openModal('New Vendor Credit', `
+        openModal(T('New Vendor Credit'), `
             <form id="vc-form" onsubmit="VendorCreditsPage.save(event)">
                 <div class="form-grid">
-                    <div class="form-group"><label>Vendor *</label>
+                    <div class="form-group"><label>${T('Vendor')} *</label>
                         <select name="vendor_id" required><option value="">Select...</option>${vendOpts}</select></div>
                     <div class="form-group"><label>Date *</label>
                         <input name="date" type="date" required value="${todayISO()}"></div>
                     <div class="form-group"><label>Their credit note #</label>
                         <input name="ref_number" placeholder="optional"></div>
-                    <div class="form-group"><label>Tax Rate (%)</label>
-                        <input name="tax_rate" type="number" step="0.0001" min="0" value="0" oninput="VendorCreditsPage.recalc()"></div>
+                    <div class="form-group"><label>${VatUI.isRegistered(App.settings) ? 'VAT Rate (%)' : 'Tax Rate (%)'}</label>
+                        <input name="tax_rate" type="number" step="0.0001" min="0" value="${VatUI.isRegistered(App.settings) ? +VatUI.standardRatePct(App.settings).toFixed(4) : 0}" oninput="VendorCreditsPage.recalc()"></div>
+                    ${VatUI.inclusiveGroupHtml(VatUI.defaultInclusive(App.settings), 'VendorCreditsPage.recalc()', App.settings)}
                     ${classGroup}
                 </div>
                 <h3 style="margin:12px 0 8px;font-size:14px;">Credit Lines</h3>
@@ -163,11 +164,20 @@ const VendorCreditsPage = {
             if (cell) cell.textContent = formatCurrency(amount);
         });
         // to the cent, half up, as the server works it out
-        const tax = SalesLines.tax(subtotal, $('#vc-form [name="tax_rate"]')?.value);
-        if ($('#vc-subtotal')) $('#vc-subtotal').textContent = formatCurrency(subtotal);
+        const ratePct = parseFloat($('#vc-form [name="tax_rate"]')?.value) || 0;
+        const vatIncl = VatUI.isInclusive($('#vc-form'));
+        let netSub = subtotal;
+        let tax = 0;
+        if (vatIncl && ratePct > 0) {
+            netSub = PurchaseLines.cents(subtotal / (1 + ratePct / 100));
+            tax = PurchaseLines.cents(subtotal - netSub);
+        } else {
+            tax = SalesLines.tax(subtotal, ratePct);
+        }
+        if ($('#vc-subtotal')) $('#vc-subtotal').textContent = formatCurrency(netSub);
         if ($('#vc-tax')) $('#vc-tax').textContent = formatCurrency(tax);
-        if ($('#vc-total')) $('#vc-total').textContent = formatCurrency(subtotal + tax);
-        return PurchaseLines.cents(subtotal + tax);
+        if ($('#vc-total')) $('#vc-total').textContent = formatCurrency(netSub + tax);
+        return PurchaseLines.cents(netSub + tax);
     },
 
     // Edit from a report line (#689): the form filled in with the credit;
@@ -184,6 +194,7 @@ const VendorCreditsPage = {
         Replace.set(form, 'date', c.date);
         Replace.set(form, 'ref_number', c.ref_number || '');
         Replace.set(form, 'tax_rate', +((parseFloat(c.tax_rate) || 0) * 100).toFixed(4));
+        Replace.set(form, 'vat_inclusive', c.vat_inclusive ? 'true' : 'false');
         Replace.set(form, 'class_id', c.class_id || '');
         Replace.set(form, 'notes', c.notes || '');
         if (c.original_bill_id) form.dataset.originalBillId = String(c.original_bill_id);
@@ -247,6 +258,7 @@ const VendorCreditsPage = {
                 date: form.date.value,
                 ref_number: form.ref_number.value || null,
                 tax_rate: (parseFloat(form.tax_rate.value) || 0) / 100,
+                vat_inclusive: VatUI.isInclusive(form),
                 notes: form.notes.value || null,
                 class_id: classIdFromForm(form),
                 lines,

@@ -8,9 +8,9 @@ const CreditMemosPage = {
     async render() {
         const { rows: memos, note: capNote } = await listRows(CreditMemosPage, '/credit-memos', 'CreditMemosPage.showAll()', 'credit memos');
         return renderListPage({
-            title: 'Credit Memos',
-            headerHtml: `<button class="btn btn-primary" onclick="CreditMemosPage.showForm()">+ New Credit Memo</button>` + capNote,
-            empty: '<p>No credit memos yet</p>',
+            title: T('Credit Memos'),
+            headerHtml: `<button class="btn btn-primary" onclick="CreditMemosPage.showForm()">+ ${T('New Credit Memo')}</button>` + capNote,
+            empty: `<p>No ${T('credit memos')} yet</p>`,
             columns: ['#', T('Customer'), 'Date', 'Status',
                 { label: 'Total', cls: 'amount' }, { label: 'Remaining', cls: 'amount' }, 'Actions'],
             items: memos,
@@ -45,7 +45,7 @@ const CreditMemosPage = {
             `<tr><td>${escapeHtml(l.description || '')}</td><td class="amount">${l.quantity}</td>
              <td class="amount">${SalesLines.rate(l.rate)}</td><td class="amount">${formatCurrency(l.amount)}</td></tr>`
         ).join('');
-        openModal(`Credit Memo ${cm.memo_number}`, `
+        openModal(`${T('Credit Memo')} ${cm.memo_number}`, `
             <div style="margin-bottom:12px;">
                 <strong>${T('Customer')}:</strong> ${escapeHtml(cm.customer_name || '')}<br>
                 <strong>Date:</strong> ${formatDate(cm.date)}<br>
@@ -78,10 +78,10 @@ const CreditMemosPage = {
     },
 
     async void(id) {
-        if (!confirm('Void this credit memo? Any applied credit goes back onto the invoice and a reversing entry is posted.')) return;
+        if (!confirm(`Void this ${T('credit memo')}? Any applied credit goes back onto the ${T('invoice')} and a reversing entry is posted.`)) return;
         try {
             await API.post(`/credit-memos/${id}/void`, {});
-            toast('Credit memo voided');
+            toast(`${T('Credit Memo')} voided`);
             closeModal();
             App.navigate('#/credit-memos');
         } catch (err) { toast(err.message, 'error'); }
@@ -128,7 +128,7 @@ const CreditMemosPage = {
                         <select name="original_invoice_id" id="cm-invoice-select" onchange="CreditMemosPage.invoiceSelected(this.value)"><option value="">None</option></select></div>
                     <div class="form-group"><label>${vatReg ? 'VAT Rate (%)' : 'Tax Rate (%)'}</label>
                         <input name="tax_rate" type="number" step="0.0001" value="${defaultPct}" oninput="CreditMemosPage.recalc()"></div>
-                    ${VatUI.inclusiveGroupHtml(false, 'CreditMemosPage.recalc()', settings)}
+                    ${VatUI.inclusiveGroupHtml(VatUI.defaultInclusive(settings), 'CreditMemosPage.recalc()', settings)}
                     <div class="form-group"><label>Reason for Credit Note</label>
                         <input name="reason" placeholder="e.g. Returned goods, price adjustment"></div>
                     ${classGroup}
@@ -148,7 +148,7 @@ const CreditMemosPage = {
                     <textarea name="notes"></textarea></div>
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create Credit Memo</button>
+                    <button type="submit" class="btn btn-primary">${T('Create Credit Memo')}</button>
                 </div>
             </form>`);
         typeof LineOrder !== 'undefined' && LineOrder.attach('#cm-lines', { add: () => CreditMemosPage.addLine(), changed: () => CreditMemosPage.recalc() });
@@ -353,8 +353,8 @@ const CreditMemosPage = {
             const saved = await SalesLines.sendAllowingZero(flags =>
                 API.post('/credit-memos' + (typeof Replace === 'undefined' ? '' : Replace.suffix(form)), { ...data, ...flags }), zero);
             if (!saved) return;
-            if ((typeof Replace !== 'undefined' && Replace.replacing(form))) toastPosted(`Credit memo voided and replaced by credit memo ${saved.memo_number || `#${saved.id}`}`);
-            else toastPosted('Credit memo created');
+            if ((typeof Replace !== 'undefined' && Replace.replacing(form))) toastPosted(`${T('Credit Memo')} voided and replaced by ${T('credit memo')} ${saved.memo_number || `#${saved.id}`}`);
+            else toastPosted(`${T('Credit Memo')} created`);
             closeModal();
             App.navigate('#/credit-memos');
         } catch (err) { toast(err.message, 'error'); }

@@ -80,25 +80,79 @@ const TERMS_CONSTRUCTION = {
     "Subcontractors": "Subs"
 };
 
+/**
+ * South African regional vocabulary overlay (active when country_code === 'ZA').
+ * Byte-identical with ZA_TERMS in app/services/terminology.py.
+ */
+const TERMS_ZA = {
+    "Vendor": "Supplier",
+    "Vendors": "Suppliers",
+    "Vendor Center": "Supplier Center",
+    "New Vendor": "New Supplier",
+    "Edit Vendor": "Edit Supplier",
+    "Active Vendors": "Active Suppliers",
+    "Vendors & Payables": "Suppliers & Payables",
+    "Vendor Credit": "Supplier Credit",
+    "Vendor Credits": "Supplier Credits",
+    "New Vendor Credit": "New Supplier Credit",
+    "Vendor Balance": "Supplier Balance",
+    "Expenses by Vendor": "Expenses by Supplier",
+    "Purchases by Vendor": "Purchases by Supplier",
+    "Credit Memo": "Credit Note",
+    "Credit Memos": "Credit Notes",
+    "New Credit Memo": "New Credit Note",
+    "Edit Credit Memo": "Edit Credit Note",
+    "Create Credit Memo": "Create Credit Note",
+    "Check #": "Ref / Cheque #",
+    "Check Number": "Ref / Cheque Number",
+    "Check No.": "Ref / Cheque No.",
+    "Check memo": "Payment / EFT memo",
+    "Starting check #": "Starting ref / cheque #",
+    "Write Check": "Record EFT / Cheque",
+    "Write Checks": "Record EFT / Cheques",
+    "Print Check": "Print Cheque",
+    "Print Checks": "Print Cheques",
+    "Check Register": "Bank Register",
+    "Checking": "Current Account",
+    "Checking Account": "Bank / Current Account",
+    "Pay by Check": "Pay by EFT / Cheque"
+};
+
 // The dictionary for each non-business company type; business has none.
 const TERMS_DICTS = { nonprofit: TERMS_NONPROFIT, construction: TERMS_CONSTRUCTION };
 
 const Terms = {
     mode: 'business',
+    country: 'ZA',
     _re: {},
+    _merged: {},
 
     init(settings) {
         const type = settings && settings.company_type;
         // own-key check: `'constructor' in TERMS_DICTS` is true by prototype
         const known = type && Object.prototype.hasOwnProperty.call(TERMS_DICTS, type);
         Terms.mode = known ? type : 'business';
+        Terms.country = ((settings && settings.country_code) || 'ZA').toUpperCase();
     },
 
     isNonprofit() { return Terms.mode === 'nonprofit'; },
 
     isConstruction() { return Terms.mode === 'construction'; },
 
-    _dict() { return TERMS_DICTS[Terms.mode] || null; },
+    isZA() { return Terms.country === 'ZA'; },
+
+    _dict() {
+        const key = `${Terms.mode}:${Terms.country}`;
+        if (!(key in Terms._merged)) {
+            const base = TERMS_DICTS[Terms.mode] || null;
+            if (Terms.country === 'ZA') {
+                Terms._merged[key] = base ? Object.assign({}, TERMS_ZA, base) : TERMS_ZA;
+            } else {
+                Terms._merged[key] = base;
+            }
+        }
+        return Terms._merged[key];
+    },
 
     /**
      * Prose helper for sentences (empty states, hints, placeholders):
@@ -108,14 +162,15 @@ const Terms = {
     text(s) {
         const d = Terms._dict();
         if (!d || !s) return s;
-        if (!Terms._re[Terms.mode]) {
+        const reKey = `${Terms.mode}:${Terms.country}`;
+        if (!Terms._re[reKey]) {
             const keys = Object.keys(d).sort((a, b) => b.length - a.length)
                 .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
             // the article in front of a word is matched with it, so the two
             // keep agreeing: "an invoice" is "a pledge", never "an pledge"
-            Terms._re[Terms.mode] = new RegExp('\\b(?:(an?)(\\s+))?(' + keys.join('|') + ')\\b', 'gi');
+            Terms._re[reKey] = new RegExp('\\b(?:(an?)(\\s+))?(' + keys.join('|') + ')(?!\\w)', 'gi');
         }
-        return s.replace(Terms._re[Terms.mode], (whole, article, space, found, at) => {
+        return s.replace(Terms._re[reKey], (whole, article, space, found, at) => {
             const out = Terms._word(d, found);
             if (!article) return out;
             const starts = /(?:^|[.!?:]\s+|\n\s*)$/.test(s.slice(Math.max(0, at - 8), at));

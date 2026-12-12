@@ -97,6 +97,44 @@ CONSTRUCTION: dict[str, str] = {
     "Subcontractors": "Subs",
 }
 
+# South African regional vocabulary overlay (active when country_code == "ZA").
+# Layered beneath any company_type dictionary so SA businesses, nonprofits, and
+# contractors all see South African terms (Supplier, Credit Note, EFT / Cheque).
+# Must stay byte-identical with TERMS_ZA in app/static/js/terms.js.
+ZA_TERMS: dict[str, str] = {
+    "Vendor": "Supplier",
+    "Vendors": "Suppliers",
+    "Vendor Center": "Supplier Center",
+    "New Vendor": "New Supplier",
+    "Edit Vendor": "Edit Supplier",
+    "Active Vendors": "Active Suppliers",
+    "Vendors & Payables": "Suppliers & Payables",
+    "Vendor Credit": "Supplier Credit",
+    "Vendor Credits": "Supplier Credits",
+    "New Vendor Credit": "New Supplier Credit",
+    "Vendor Balance": "Supplier Balance",
+    "Expenses by Vendor": "Expenses by Supplier",
+    "Purchases by Vendor": "Purchases by Supplier",
+    "Credit Memo": "Credit Note",
+    "Credit Memos": "Credit Notes",
+    "New Credit Memo": "New Credit Note",
+    "Edit Credit Memo": "Edit Credit Note",
+    "Create Credit Memo": "Create Credit Note",
+    "Check #": "Ref / Cheque #",
+    "Check Number": "Ref / Cheque Number",
+    "Check No.": "Ref / Cheque No.",
+    "Check memo": "Payment / EFT memo",
+    "Starting check #": "Starting ref / cheque #",
+    "Write Check": "Record EFT / Cheque",
+    "Write Checks": "Record EFT / Cheques",
+    "Print Check": "Print Cheque",
+    "Print Checks": "Print Cheques",
+    "Check Register": "Bank Register",
+    "Checking": "Current Account",
+    "Checking Account": "Bank / Current Account",
+    "Pay by Check": "Pay by EFT / Cheque",
+}
+
 # Words that must never be mapped, whole or as a phrase start.
 PROTECTED_WORDS = ("Sales", "Sales Tax", "Vendor", "Bill", "Estimate", "Payment")
 
@@ -115,7 +153,7 @@ def _word_re(d: dict[str, str]) -> re.Pattern:
     return re.compile(
         r"\b(?:(an?)(\s+))?("
         + "|".join(re.escape(k) for k in sorted(d, key=len, reverse=True))
-        + r")\b",
+        + r")(?!\w)",
         re.IGNORECASE,
     )
 
@@ -141,17 +179,42 @@ def _article(article: str, found: str, out: str, starts_sentence: bool) -> str:
     return article
 
 
-_WORD_RES: dict[str, re.Pattern] = {mode: _word_re(d) for mode, d in _DICTS.items()}
+_WORD_RES: dict[tuple[str, str], re.Pattern] = {}
+_MERGED_DICTS: dict[tuple[str, str], dict[str, str] | None] = {}
+
+
+def _dict_for(mode: str, country_code: str) -> dict[str, str] | None:
+    key = (mode, country_code)
+    if key not in _MERGED_DICTS:
+        base = _DICTS.get(mode)
+        if country_code == "ZA":
+            merged = dict(ZA_TERMS)
+            if base:
+                merged.update(base)
+            _MERGED_DICTS[key] = merged
+        else:
+            _MERGED_DICTS[key] = base
+    return _MERGED_DICTS[key]
+
+
+def _word_re_for(mode: str, country_code: str) -> re.Pattern:
+    key = (mode, country_code)
+    if key not in _WORD_RES:
+        d = _dict_for(mode, country_code)
+        _WORD_RES[key] = _word_re(d or {})
+    return _WORD_RES[key]
 
 
 class Terms:
     """Callable dictionary: ``t("Invoice") -> "Pledge"`` in nonprofit mode,
     the key itself in business mode. Plurals and lowercase forms of known
     keys resolve too, so ``t("invoices") -> "pledges"``. Each company_type
-    past "business" carries its own dictionary (see ``_DICTS``)."""
+    past "business" carries its own dictionary (see ``_DICTS``); when
+    ``country_code == "ZA"``, ``ZA_TERMS`` is layered underneath."""
 
-    def __init__(self, mode: str = "business"):
+    def __init__(self, mode: str = "business", country_code: str = "US"):
         self.mode = mode if mode in MODES else "business"
+        self.country_code = (country_code or "US").upper()
 
     @property
     def is_nonprofit(self) -> bool:
@@ -162,9 +225,13 @@ class Terms:
         return self.mode == "construction"
 
     @property
+    def is_za(self) -> bool:
+        return self.country_code == "ZA"
+
+    @property
     def _dict(self) -> dict[str, str] | None:
-        """This mode's word dictionary, or None in business mode."""
-        return _DICTS.get(self.mode)
+        """This mode + region's word dictionary, or None in US business mode."""
+        return _dict_for(self.mode, self.country_code)
 
     @property
     def has_words(self) -> bool:
@@ -219,7 +286,7 @@ class Terms:
             starts = bool(_SENTENCE_END.search(s[max(0, m.start() - 8) : m.start()]))
             return _article(article, found, out, starts) + space + out
 
-        return _WORD_RES[self.mode].sub(_swap, s)
+        return _word_re_for(self.mode, self.country_code).sub(_swap, s)
 
     def text_keeping_addresses(self, s: str) -> str:
         """text() for a sentence that may hold an email address: the prose
@@ -394,10 +461,14 @@ def document_reference(face: str, number, name: str | None = None) -> str:
 
 def terms_for(settings: dict | None) -> Terms:
     """Build from a settings dict (``get_all_settings``)."""
-    return Terms((settings or {}).get("company_type", "business"))
+    s = settings or {}
+    return Terms(s.get("company_type", "business"), s.get("country_code", "US"))
 
 
 def terms_from_db(db) -> Terms:
     from app.services.settings_service import get_setting_raw
 
-    return Terms(get_setting_raw(db, "company_type") or "business")
+    return Terms(
+        get_setting_raw(db, "company_type") or "business",
+        get_setting_raw(db, "country_code") or "ZA",
+    )

@@ -141,9 +141,13 @@ const SalesReceiptsPage = {
         ]);
         const bankAccts = accounts.filter(a => a.bank_kind === 'bank');
 
+        const vatReg = VatUI.isRegistered(settings);
         const sr = {
             date: todayISO(),
-            tax_rate: (parseFloat(settings.default_tax_rate || '0') || 0) / 100,
+            tax_rate: vatReg
+                ? VatUI.standardRatePct(settings) / 100
+                : (parseFloat(settings.default_tax_rate || '0') || 0) / 100,
+            vat_inclusive: VatUI.defaultInclusive(settings),
             lines: [{ item_id: '', description: '', quantity: 1, rate: 0 }],
         };
         const classGroup = await classFormGroupHtml(null);
@@ -199,10 +203,11 @@ const SalesReceiptsPage = {
                     <div class="form-group"><label>Payment Method</label>
                         <select name="method">
                             <option value="">--</option>
-                            <option>Cash</option><option>Check</option>
-                            <option>Credit Card</option><option>ACH/EFT</option><option>Other</option>
+                            ${Terms.isZA()
+                                ? '<option>EFT</option><option>Cash</option><option>Credit Card</option><option>Cheque</option><option>Other</option>'
+                                : '<option>Cash</option><option>Check</option><option>Credit Card</option><option>ACH/EFT</option><option>Other</option>'}
                         </select></div>
-                    <div class="form-group"><label>Check #</label>
+                    <div class="form-group"><label>${T('Check #')}</label>
                         <input name="check_number"></div>
                     <div class="form-group"><label>Reference</label>
                         <input name="reference"></div>
@@ -211,9 +216,10 @@ const SalesReceiptsPage = {
                             <option value=""${undeposited ? ' data-choice' : ''}>${blankDeposit}</option>${bankOpts}</select></div>
                     ${classGroup}${jobGroup}${TaxExempt.switchHtml(false, 'SalesReceiptsPage.recalc()')}
                     ${currencyFormGroupsHtml(null, null)}
-                    <div class="form-group"><label>Tax Rate (%)</label>
+                    <div class="form-group"><label>${vatReg ? 'VAT Rate (%)' : 'Tax Rate (%)'}</label>
                         <input name="tax_rate" type="number" step="0.0001" value="${+((sr.tax_rate || 0) * 100).toFixed(4)}"
                             oninput="SalesReceiptsPage.recalc()"></div>
+                    ${VatUI.inclusiveGroupHtml(!!sr.vat_inclusive, 'SalesReceiptsPage.recalc()', settings)}
                     ${Terms.isNonprofit() ? `
                     <div class="form-group full-width" style="border-top:1px solid var(--gray-200); padding-top:8px; margin-top:4px;">
                         <label>Goods or services provided in exchange? ${hint('Leave blank for a pure gift. The receipt states the deductible portion (IRS Pub. 1771).', 'Goods or services provided in exchange')}</label>
@@ -426,7 +432,11 @@ const SalesReceiptsPage = {
         // the cost code and type show while a job is chosen (#1055)
         if (SalesReceiptsPage.costCells()) SalesCost.sync($('#sales-receipt-form'), $('#sr-lines'));
         const cur = $('#sales-receipt-form [name="currency"]')?.value;
-        const t = SalesLines.totals($('#sr-lines'), $('#sales-receipt-form [name="tax_rate"]')?.value, cur);
+        const ratePct = $('#sales-receipt-form [name="tax_rate"]')?.value;
+        const vatIncl = VatUI.isInclusive($('#sales-receipt-form'));
+        const t = vatIncl
+            ? VatUI.computeSalesTotals($('#sr-lines'), ratePct, true, cur)
+            : SalesLines.totals($('#sr-lines'), ratePct, cur);
         SalesLines.show(t, ['sr-subtotal', 'sr-tax', 'sr-total'], cur);
         return t;
     },
@@ -464,6 +474,7 @@ const SalesReceiptsPage = {
             tax_exempt: TaxExempt.value(form),
             ...currencyPayloadFromForm(form),
             tax_rate: (parseFloat(form.tax_rate.value) || 0) / 100,
+            vat_inclusive: VatUI.isInclusive(form),
             notes: form.notes.value || null,
             fair_value_amount: form.fair_value_amount && form.fair_value_amount.value ? parseFloat(form.fair_value_amount.value) : null,
             fair_value_description: form.fair_value_description ? (form.fair_value_description.value || null) : null,

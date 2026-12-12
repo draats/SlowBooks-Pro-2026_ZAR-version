@@ -21,6 +21,7 @@ class SalesReceiptCreate(StrictModel):
     customer_id: Optional[int] = None
     date: dt_date
     tax_rate: NewTaxRate = None
+    vat_inclusive: bool = False
     method: Optional[str] = None
     check_number: Optional[str] = None
     reference: Optional[str] = None

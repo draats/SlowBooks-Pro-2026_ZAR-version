@@ -96,6 +96,7 @@ ENUM_SETTINGS = {
     "new_lines_taxable": frozenset({"true", "false"}),
     "country_code": frozenset({"ZA", "US"}),
     "vat_registered": frozenset({"true", "false"}),
+    "vat_default_inclusive": frozenset({"true", "false"}),
     "vat_basis": frozenset({"invoice", "payments"}),
     "vat_period": frozenset(
         {"bi-monthly-odd", "bi-monthly-even", "monthly", "6-monthly"}
