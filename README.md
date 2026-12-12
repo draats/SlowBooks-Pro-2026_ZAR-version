@@ -1,20 +1,53 @@
-# SlowBooks Pro 2026
+# SlowBooks Pro 2026 — South African (ZAR) Edition
 
-**A personal bookkeeping application raised from the ashes of QuickBooks 2003 Pro.**
+**Local-first, double-entry accounting for South African small businesses — customized from [VonHoltenCodes/SlowBooks-Pro-2026](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026).**
 
-Free, source-available, and complete: double-entry accounting, unlimited
-invoicing, US payroll with tamper-evident tax forms, perpetual inventory,
-bank feeds, analytics — with every record in local files you control. No
-cloud, no account, no telemetry, no caps, no paid tiers. **Multi-user
-Server Edition is built into the same signed installer — no Docker
-required** (Docker remains an optional path for Linux servers).
+Free, source-available desktop bookkeeping built for South Africa (`ZAR`): invoicing, Quotes & Proforma Invoices, opt-in SARS 15% VAT & VAT201 reporting, VAT-inclusive or exclusive line pricing, SA terminology (*Supplier*, *Credit Note*, *EFT*), Mar–Feb tax year, SA IFRS Chart of Accounts, IRP6 provisional tax helper, 7 South African bank CSV import presets, forest-green A4 PDFs with EFT banking details, and an interactive offline training manual — all stored locally on your PC with no cloud, no subscription, and no caps.
 
-**Get started:**
-[Windows installer](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026/releases/latest/download/SlowBooksPro-Setup-x64.exe) ·
-[macOS DMG](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026/releases/latest/download/SlowBooksPro-macos-arm64.dmg) ·
-[Docker / Linux](#quick-start) ·
+> **Important:** This fork lives on the **`za-localization`** branch. Do **not** install updates from the official US `slowbookspro.com` installer — it does not include the South African (ZAR) customizations. See [Updating Safely](#updating-slowbooks-zar-safely) below.
+
+---
+
+## South African (ZAR) Customizations
+
+- **ZAR Currency & A4 Print Defaults:** South African Rand (`R` / `ZAR`) formatting across UI, charts, CSV imports, and A4 PDFs (`en-ZA` dates).
+- **Opt-In SARS 15% VAT Engine:** Non-VAT-registered by default (`INVOICE`, no VAT lines); enable VAT in Settings when registered for SARS Section 20/21 **TAX INVOICE** & **TAX CREDIT NOTE** PDFs, **VAT201** return report & CSV export, and per-document **Exclusive / Inclusive of VAT** line pricing toggle (plus company-wide default).
+- **SA Financial Year & Statutory Compliance:** Default **March–February** financial year, **SA IFRS Chart of Accounts** preset, **IRP6 Provisional Tax** helper, **SARS 5-Year Audit Export** (7-file ZIP), and US-only Payroll / 1099 / US Sales Tax screens hidden in ZA mode.
+- **SA Terminology Pack:** Swaps US labels to South African English across menus, forms, and reports (*Supplier*, *Supplier Credit*, *Credit Note*, *Ref / Cheque #*, *Bank Register*, and EFT-first payment methods).
+- **Quotes & Proforma Invoices:** Unified `QT-` / `PI-` workflow with one-click conversion (`Quote → Proforma → Invoice`), carrying VAT-inclusive settings and PO numbers through.
+- **7 South African Bank CSV Presets:** Built-in statement import presets for **FNB**, **Standard Bank**, **Absa**, **Nedbank**, **Capitec**, **Investec**, and **TymeBank**.
+- **Branded Forest-Green A4 PDFs:** Invoices, Sales Receipts, Quotes, Proforma Invoices, Credit Notes, Customer Statements, Purchase Orders, and Supplier Bills with CIPC Reg No., VAT No., and 2-column **EFT Banking Details** with auto-filled Payment Reference.
+- **Usability & Offline Training Manual:** Whole-number quantity spinners (`step="1"`), custom forest-green desktop icon (`assets/slowbooks-zar.ico`), safe in-app ZAR update modal, and an interactive searchable [Training Manual for Non-Accountants](docs/SlowBooks_Training_Manual.html).
+
+---
+
+## Running & Updating SlowBooks ZAR Safely
+
+### Running Locally (Windows)
+```powershell
+git checkout za-localization
+.\.venv\Scripts\pythonw.exe desktop_launcher.py
+```
+
+### Updating SlowBooks ZAR Safely
+When a new upstream SlowBooks Pro release is tagged, merge it into `za-localization` instead of running the US installer:
+```powershell
+git fetch upstream --tags
+git checkout za-localization
+git merge v2.32.4   # replace with the new release tag
+git push origin za-localization
+```
+
+---
+
+## Upstream SlowBooks Pro 2026
+
+This repository is a South African localization fork of **[SlowBooks Pro 2026](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026)** by VonHoltenCodes. Upstream overview and release notes follow below.
+
+**Upstream links:**
+[Upstream Repo](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026) ·
 [slowbookspro.com](https://www.slowbookspro.com) ·
-[🐢 Support SlowBooks Pro](https://ko-fi.com/Y7G628VSJ3)
+[🐢 Support Upstream SlowBooks Pro](https://ko-fi.com/Y7G628VSJ3)
 
 ![SlowBooks Pro 2026 Edition and Server Edition](screenshots/hero-abouts.png)
 
