@@ -627,6 +627,7 @@
       <p>SlowBooks Pro 2026 does the double-entry accounting behind the scenes automatically. You just record everyday business events (quotes, invoices, payments, expenses, and bank statements) and SlowBooks builds your Profit &amp; Loss, Balance Sheet, and SARS reports for you.</p>
       <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px; opacity:0.85;">What do you need to do right now?</div>
       <div class="scenario-grid">
+        <button class="scenario-btn" onclick="jumpTo('topic-oiljar-workflows')">Everyday Oil Jar Flows<span>Order, Market Sale &amp; Stock</span></button>
         <button class="scenario-btn" onclick="jumpTo('topic-proforma')">Send a Quote / Proforma<span>Before the customer pays</span></button>
         <button class="scenario-btn" onclick="jumpTo('topic-invoice')">Bill a Customer<span>Create Invoice / Tax Invoice</span></button>
         <button class="scenario-btn" onclick="jumpTo('topic-payment')">Customer Paid by EFT<span>Mark invoice paid</span></button>
@@ -635,6 +636,7 @@
         <button class="scenario-btn" onclick="jumpTo('topic-reconcile')">Reconcile Month-End<span>Match books to bank</span></button>
         <button class="scenario-btn" onclick="jumpTo('topic-credit-note')">Fix a Mistake / Refund<span>Credit Note vs Void</span></button>
         <button class="scenario-btn" onclick="jumpTo('topic-sars-reports')">Tax Time (SARS)<span>VAT201, IRP6 &amp; Audit ZIP</span></button>
+        <button class="scenario-btn" onclick="jumpTo('topic-updating')">Safe Updates &amp; Icon<span>Keep all your ZAR features</span></button>
       </div>
     </div>
 
@@ -674,6 +676,33 @@
           <div class="flow-step">4. Profit &amp; Loss<small>See real profit!</small></div>
         </div>
       </div>
+
+      <details class="topic searchable-item" id="topic-oiljar-workflows" open>
+        <summary><span class="sum-left">Everyday Workflows Cheat Sheet (4 Common Scenarios)</span><span class="sum-path">Quick Reference</span></summary>
+        <div class="topic-body">
+          <table class="ref">
+            <thead><tr><th>What just happened?</th><th>Exact steps in SlowBooks ZAR</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><strong>Wholesale / EFT order (pay before dispatch)</strong></td>
+                <td>1. <em>Quotes &amp; Proformas &rarr; + New Proforma Invoice</em> (your EFT details print automatically).<br>2. Send PDF to customer.<br>3. When EFT arrives, open the Proforma &rarr; <strong>Convert to Invoice</strong> &rarr; <strong>Receive Payment</strong> (Method: <strong>EFT</strong>).</td>
+              </tr>
+              <tr>
+                <td><strong>Market stall / walk-in / Yoco / cash sale</strong></td>
+                <td>1. <em>Customers &amp; Sales &rarr; Sales Receipts &rarr; + New Sales Receipt</em>.<br>2. Leave Customer blank (uses <em>Walk-in Customer</em>) or pick a client, add items, pick <strong>EFT / Cash / Credit Card</strong>, and Save.</td>
+              </tr>
+              <tr>
+                <td><strong>Bought bottles, oils, labels or courier</strong></td>
+                <td>&bull; Paid immediately (card/instant EFT/cash)? Use <em>Suppliers &amp; Payables &rarr; Expenses</em> (or categorize during Bank CSV import).<br>&bull; Supplier gave you 14–30 days to pay? Use <em>Suppliers &amp; Payables &rarr; Bills</em>, then <strong>Pay Bills</strong> (Method: <strong>EFT</strong>) when you pay.</td>
+              </tr>
+              <tr>
+                <td><strong>Adding or updating your product price list</strong></td>
+                <td>Go to <em>Interop &rarr; CSV Import/Export &rarr; Import Items</em> to upload a price list CSV, or edit single items under <em>Manage &rarr; Items &amp; Services</em>. Quantity arrows step in whole numbers (<code>1 &rarr; 2 &rarr; 3</code>), and you can still type decimals manually if needed.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
 
       <details class="topic searchable-item" id="topic-dashboard">
         <summary><span class="sum-left">Dashboard, Fast Rack &amp; Global Search</span><span class="sum-path">Top Bar &amp; Home</span></summary>
@@ -732,7 +761,7 @@
           <ol class="steps">
             <li>Go to <strong>Quotes &amp; Proformas &rarr; + New Quote / Proforma</strong>.</li>
             <li>Choose Document Type: <strong>Quote</strong> or <strong>Proforma Invoice</strong> (Proforma automatically includes your EFT banking details on the PDF!).</li>
-            <li>Pick the customer, add your items &amp; quantities, and save.</li>
+            <li>Pick the customer, add your items &amp; quantities, and save. (If VAT-registered, you can toggle <strong>Exclusive</strong> vs <strong>Inclusive of VAT</strong> and it carries through when converted to an Invoice!)</li>
             <li>Download the PDF or email it directly.</li>
             <li>Once the customer accepts or pays, click <strong>Convert to Invoice</strong> — SlowBooks copies every line into a real Invoice in one click.</li>
           </ol>
@@ -746,8 +775,8 @@
           <p>An <strong>Invoice</strong> records a sale where the customer owes you money (even if they pay later today).</p>
           <ol class="steps">
             <li>Click <strong>Create Invoice</strong> in the top Fast Rack (or <em>Invoices &rarr; + New Invoice</em>).</li>
-            <li>Select the <strong>Customer</strong>, check the Date and Due Date, and pick items from your product list.</li>
-            <li>If you are <strong>not VAT-registered</strong>, SlowBooks prints <strong>INVOICE</strong> with no VAT. If you <strong>are VAT-registered</strong>, it prints <strong>TAX INVOICE</strong>, calculates 15% VAT (Excl. or Incl.), and warns you if a sale over R5,000 is missing the customer's VAT number.</li>
+            <li>Select the <strong>Customer</strong>, check the Date and Due Date, and pick items from your product list. Use the quantity up/down arrows for quick whole numbers (<code>1, 2, 3…</code>).</li>
+            <li>If you are <strong>not VAT-registered</strong>, SlowBooks prints <strong>INVOICE</strong> with no VAT. If you <strong>are VAT-registered</strong>, it prints <strong>TAX INVOICE</strong>, supports both <strong>VAT-Exclusive</strong> and <strong>VAT-Inclusive</strong> line pricing, calculates 15% VAT automatically, and warns you if a sale over R5,000 is missing the customer's VAT number.</li>
             <li>Click <strong>Save</strong>, then click <strong>PDF</strong> or <strong>Email</strong> to send it.</li>
           </ol>
           <p><strong>Need to capture many invoices fast?</strong> Use <strong>Quick Entry</strong> in the sidebar (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves and opens the next blank invoice immediately).</p>
@@ -776,11 +805,11 @@
       </details>
 
       <details class="topic searchable-item" id="topic-credit-note">
-        <summary><span class="sum-left">Credit Notes (Credit Memos) — Returns, Discounts &amp; Mistakes</span><span class="sum-path">Customers &amp; Sales &rarr; Credit Memos</span></summary>
+        <summary><span class="sum-left">Credit Notes — Returns, Discounts &amp; Mistakes</span><span class="sum-path">Customers &amp; Sales &rarr; Credit Notes</span></summary>
         <div class="topic-body">
           <p>If a customer returns damaged bottles, or you overcharged them on an invoice you already sent:</p>
           <ol class="steps">
-            <li>Go to <strong>Credit Memos &rarr; + New Credit Memo</strong>.</li>
+            <li>Go to <strong>Credit Notes &rarr; + New Credit Note</strong>.</li>
             <li>Pick the customer, link the original invoice, and fill in the <strong>Reason</strong> (required by SARS Section 21 for Tax Credit Notes).</li>
             <li>Enter the returned items/amount and save.</li>
             <li>Click <strong>Apply to Invoice</strong> to reduce what they owe, or issue a refund if they already paid in full.</li>
@@ -831,23 +860,23 @@
       </div>
 
       <details class="topic searchable-item" id="topic-bills">
-        <summary><span class="sum-left">Bills vs Direct Expenses — Which One Should I Use?</span><span class="sum-path">Vendors &amp; Payables</span></summary>
+        <summary><span class="sum-left">Bills vs Direct Expenses — Which One Should I Use?</span><span class="sum-path">Suppliers &amp; Payables</span></summary>
         <div class="topic-body">
           <table class="ref">
             <thead><tr><th>Situation</th><th>Use This</th><th>Why</th></tr></thead>
             <tbody>
-              <tr><td>Supplier gives you an invoice to pay in 14–30 days</td><td><strong>Bills</strong> (then <strong>Pay Bill</strong> when you EFT)</td><td>Tracks what you still owe suppliers (Accounts Payable) and warns you before due dates.</td></tr>
+              <tr><td>Supplier gives you an invoice to pay in 14–30 days</td><td><strong>Bills</strong> (then <strong>Pay Bills</strong> via <strong>EFT</strong>)</td><td>Tracks what you still owe suppliers (Accounts Payable) and warns you before due dates.</td></tr>
               <tr><td>You swiped your business card or paid cash/EFT immediately (fuel, packaging, courier, rent)</td><td><strong>Expenses</strong> (or categorize from your Bank CSV import!)</td><td>Records the cost and reduces your bank balance in one single step.</td></tr>
               <tr><td>You want to order stock from a supplier before they bill you</td><td><strong>Purchase Orders</strong></td><td>Send a formal PO; later convert it to a Bill when stock arrives.</td></tr>
-              <tr><td>Supplier gives you a refund or credit note</td><td><strong>Vendor Credits</strong></td><td>Reduces what you owe that supplier on future bills.</td></tr>
+              <tr><td>Supplier gives you a refund or credit note</td><td><strong>Supplier Credits</strong></td><td>Reduces what you owe that supplier on future bills (and supports VAT-inclusive entry if VAT-registered).</td></tr>
             </tbody>
           </table>
-          <div class="callout"><strong>VAT Tip (if VAT-registered):</strong> On Bills and Expenses, pick the VAT code (<code>Standard 15%</code>, <code>Zero-Rated</code>, <code>Exempt</code>, or <code>No VAT</code>) and tick <strong>Capital Goods</strong> for equipment/vehicles so your VAT201 Fields 14 &amp; 15 fill automatically.</div>
+          <div class="callout"><strong>VAT Tip (if VAT-registered):</strong> On Bills, Expenses, and Supplier Credits, pick the VAT code (<code>Standard 15%</code>, <code>Zero-Rated</code>, <code>Exempt</code>, or <code>No VAT</code>), choose <strong>Exclusive</strong> or <strong>Inclusive of VAT</strong>, and tick <strong>Capital Goods</strong> for equipment/vehicles so your VAT201 Fields 14 &amp; 15 fill automatically.</div>
         </div>
       </details>
 
       <details class="topic searchable-item" id="topic-memorized">
-        <summary><span class="sum-left">Bill Quick Entry, Memorized Transactions &amp; CC Charges</span><span class="sum-path">Vendors &amp; Payables / Banking</span></summary>
+        <summary><span class="sum-left">Bill Quick Entry, Memorized Transactions &amp; CC Charges</span><span class="sum-path">Suppliers &amp; Payables / Banking</span></summary>
         <div class="topic-body">
           <ul class="clean">
             <li><strong>Bill Quick Entry:</strong> Enter a stack of supplier invoices rapidly with <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.</li>
@@ -991,10 +1020,22 @@
             <li><strong>Company Info &amp; Logo:</strong> Your trading name, address, phone, email, CIPC number, and logo appear on every PDF.</li>
             <li><strong>Banking Details on Invoices:</strong> Enter your Bank Name, Account Holder, Account Number, Branch Code, and Account Type — printed automatically on Invoices and Proforma Invoices.</li>
             <li><strong>Region &amp; Financial Year:</strong> Set to <strong>South Africa (ZA)</strong> and start month <strong>March (Mar–Feb)</strong>. US-only screens (US Payroll, 1099s, US Sales Tax) stay cleanly hidden.</li>
-            <li><strong>VAT Settings:</strong> Toggle <em>VAT Registered</em> (No/Yes), enter your 10-digit SARS VAT number (starts with 4), and pick Invoice or Payments basis.</li>
+            <li><strong>VAT Settings:</strong> Toggle <em>VAT Registered</em> (No/Yes), enter your 10-digit SARS VAT number (starts with 4), pick Invoice or Payments basis, and choose your <strong>Default Line Pricing</strong> (<em>Exclusive of VAT</em> or <em>Inclusive of VAT</em> for retail shelf prices).</li>
             <li><strong>Closing Date:</strong> After your accountant finishes a financial year, set a <em>Closing Date</em> (e.g. 28 Feb) so nobody accidentally edits last year's closed books.</li>
             <li><strong>Backups &amp; Companies:</strong> Your company file is stored locally on your computer (encrypted). Back up your <code>.db</code> file regularly to an external drive or cloud backup!</li>
           </ul>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-updating">
+        <summary><span class="sum-left">Launching &amp; Safely Updating SlowBooks ZAR</span><span class="sum-path">Desktop &amp; GitHub Fork</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>How to open SlowBooks:</strong> Double-click your forest-green <strong>SlowBooks ZAR</strong> icon on the Desktop. It starts directly with no black command window and automatically upgrades your database if any new columns were added.</li>
+            <li><strong>What if you see "Version X is available" in the sidebar?</strong> That banner comes from the official US SlowBooks server. Treat it as a helpful heads-up only — <strong>do NOT download or install from that link</strong>, as the official US installer does not include your South African ZAR features.</li>
+            <li><strong>Safe way to update:</strong> Merge the new upstream release tag into your forked <code>za-localization</code> branch (<code>git fetch upstream --tags</code> &rarr; <code>git merge vX.Y.Z</code> &rarr; <code>git push origin za-localization</code>). That keeps 100% of your ZAR features while bringing in upstream bug fixes!</li>
+          </ul>
+          <div class="callout danger"><strong>Important:</strong> Never install the official US download over your ZAR folder — always update through your forked GitHub repository.</div>
         </div>
       </details>
 
@@ -1026,7 +1067,7 @@
     <!-- 11. PRACTICE QUIZ -->
     <section class="chapter searchable-block" id="quiz">
       <div class="chapter-head">
-        <h2>11. Quick Practice Quiz (6 Real-Life Scenarios)</h2>
+        <h2>11. Quick Practice Quiz (7 Real-Life Scenarios)</h2>
         <span class="chapter-tag">Test Yourself</span>
       </div>
       <p style="margin-top:0; color:var(--muted);">Click an answer to get instant feedback — great for training a new team member or refreshing yourself.</p>
@@ -1073,7 +1114,9 @@ const GLOSSARY = [
   { term: 'Accounts Receivable (Trade Receivables)', plain: 'Money customers owe you for unpaid invoices.', ex: 'Example: You invoiced Bloom Botanicals R2,612. Until they EFT you, R2,612 sits in Trade Receivables.' },
   { term: 'Accounts Payable (Trade Payables)', plain: 'Money you owe suppliers for unpaid bills.', ex: 'Example: Your bottle supplier gave you 30 days to pay R1,500. That sits in Trade Payables.' },
   { term: 'Proforma Invoice vs Tax Invoice', plain: 'A Proforma is a pre-payment request (not a real sale yet). An Invoice / Tax Invoice records the actual sale.', ex: 'Example: Send a Proforma first; once they pay or confirm, convert it to an Invoice.' },
-  { term: 'Credit Note (Credit Memo)', plain: 'A negative invoice that cancels part or all of a billed sale.', ex: 'Example: Customer returns 2 damaged oils worth R120 → issue a R120 Credit Note.' },
+  { term: 'Credit Note', plain: 'A negative invoice that cancels part or all of a billed sale.', ex: 'Example: Customer returns 2 damaged oils worth R120 → issue a R120 Credit Note.' },
+  { term: 'Supplier Credit', plain: 'A credit note a supplier gives you for returned stock or an overcharge.', ex: 'Example: Bottle supplier credits you R250 → enter under Supplier Credits and apply to your next bill.' },
+  { term: 'VAT-Inclusive vs VAT-Exclusive', plain: 'Inclusive means your shelf price already includes 15% VAT (R115 = R100 + R15 VAT). Exclusive adds 15% on top (R100 + R15 = R115).', ex: 'Only shown when VAT Registered = Yes; set your default under Settings → South African VAT.' },
   { term: 'Reconciliation', plain: 'Ticking off SlowBooks transactions against your real bank statement until the difference is R0.00.', ex: 'Do this once a month to catch missing bank fees or duplicate entries.' },
   { term: 'Cost of Goods Sold (COGS)', plain: 'Direct cost of the products you actually sold (oils, bottles, labels).', ex: 'Sales (R10,000) minus COGS (R4,000) = Gross Profit (R6,000) before rent/admin.' },
   { term: 'Output VAT vs Input VAT', plain: 'Output VAT = 15% VAT you charge customers. Input VAT = 15% VAT you pay suppliers. You pay SARS the difference.', ex: 'Only applies if you are VAT-registered! Non-VAT businesses leave VAT off.' },
@@ -1087,13 +1130,13 @@ const GLOSSARY = [
 const QUIZ = [
   {
     q: '1. A customer wants a document with your banking details so they can pay before you pack their order. What should you create?',
-    opts: ['A Journal Entry', 'A Proforma Invoice (under Quotes & Proformas)', 'A Vendor Bill', 'A Credit Note'],
+    opts: ['A Journal Entry', 'A Proforma Invoice (under Quotes & Proformas)', 'A Supplier Bill', 'A Credit Note'],
     ans: 1,
     fb: 'Correct! A Proforma Invoice includes your EFT banking details without recording income yet. Once paid, click "Convert to Invoice" in one click.'
   },
   {
     q: '2. You already sent Invoice #1045 to a customer, and they returned 2 bottles. What is the right way to adjust it?',
-    opts: ['Delete Invoice #1045 completely', 'Issue a Credit Note (Credit Memo) for the 2 bottles and apply it to the invoice', 'Create a negative Bank Deposit', 'Ignore it until year-end'],
+    opts: ['Delete Invoice #1045 completely', 'Issue a Credit Note for the 2 bottles and apply it to the invoice', 'Create a negative Bank Deposit', 'Ignore it until year-end'],
     ans: 1,
     fb: 'Spot on! Never delete a sent invoice. Issuing a Credit Note keeps your audit trail intact and properly reduces revenue (and Output VAT if registered).'
   },
@@ -1120,6 +1163,12 @@ const QUIZ = [
     opts: ['Screenshot every screen one by one', 'Go to Reports → SARS 5-Year Audit Export (ZIP) and send the 7-file ZIP pack', 'Email your raw password', 'Retype everything into Word'],
     ans: 1,
     fb: 'Bingo! The SARS 5-Year Audit Export ZIP bundles your Trial Balance, General Ledger, VAT201, Invoices, Bills, and Audit Log in one click.'
+  },
+  {
+    q: '7. You see a banner in SlowBooks saying "Version 2.33.0 is available". What should you do?',
+    opts: ['Click the banner and install the official US release', 'Merge the upstream release into your forked za-localization repo so you keep all your ZAR features', 'Delete your database and start over', 'Turn off your computer'],
+    ans: 1,
+    fb: 'Yes! The banner links to the US build. Merging the upstream tag into your forked za-localization branch brings in bug fixes while keeping every ZAR feature intact.'
   }
 ];
 
