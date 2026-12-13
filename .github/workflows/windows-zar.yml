@@ -1,0 +1,197 @@
+name: Windows ZAR Installer
+
+# Builds the South African (ZAR) Windows desktop installer (.exe) and portable
+# .zip on GitHub's Windows runner — no Azure code-signing secrets required.
+#
+# How to use:
+#   1. Open GitHub -> Actions -> "Windows ZAR Installer"
+#   2. Click "Run workflow", select branch "za-localization", and click "Run workflow"
+#   3. In ~8-12 minutes, download SlowBooksPro-ZAR-Setup-x64.exe from the
+#      GitHub Releases page (or from the workflow run's Artifacts).
+
+on:
+  push:
+    tags: ['zar-v*']
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish installer to GitHub Releases so friends can download it easily'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Windows ZAR .exe installer + zip
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'  # pythonnet-safe
+
+      - name: Read version
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path app/__init__.py -Pattern '__version__ = "(.+)"').Matches.Groups[1].Value
+          if (-not $ver) { Write-Error "Could not parse __version__ from app/__init__.py"; exit 1 }
+          Write-Host "Version: $ver (ZAR)"
+          "APP_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "APP_BUILD_SHA=$env:GITHUB_SHA" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ZAR_TAG=zar-v$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Set up MSYS2 (WeasyPrint native DLL donor)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-pango
+            mingw-w64-x86_64-fontconfig
+            mingw-w64-ucrt-x86_64-ntldd
+
+      - name: Stage WeasyPrint native DLLs
+        shell: msys2 {0}
+        run: |
+          set -e
+          mkdir -p packaging/windows/gtk-dlls
+          cd packaging/windows/gtk-dlls
+          for lib in libgobject-2.0-0 libglib-2.0-0 libpango-1.0-0 \
+                     libpangoft2-1.0-0 libharfbuzz-0 libharfbuzz-subset-0 \
+                     libfontconfig-1; do
+            cp "/mingw64/bin/$lib.dll" .
+          done
+          for lib in libintl-8 libiconv-2 libpcre2-8-0 libffi-8 \
+                     libgmodule-2.0-0 libfribidi-0 libthai-0 libdatrie-1 \
+                     libfreetype-6 libbrotlidec libbrotlicommon libbz2-1 \
+                     libpng16-16 libexpat-1 libgraphite2 zlib1 \
+                     libwinpthread-1 libgcc_s_seh-1 libstdc++-6; do
+            cp "/mingw64/bin/$lib.dll" . 2>/dev/null || true
+          done
+          for _ in 1 2 3; do
+            deps=$( (for d in *.dll; do /ucrt64/bin/ntldd -R "$d" 2>/dev/null || true; done) \
+              | tr '\\' '/' \
+              | grep -Eio '[a-z]:/[a-z0-9_./+-]*/mingw64/bin/[a-z0-9_.+-]+\.dll' \
+              | sort -u || true)
+            for dep in $deps; do cp -n "$dep" . 2>/dev/null || true; done
+          done
+          count=$(ls -1 *.dll | wc -l)
+          echo "Staged $count DLLs:"
+          if [ "$count" -lt 15 ]; then
+            echo "ERROR: dependency closure looks incomplete"; exit 1
+          fi
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-desktop.txt `
+            -r packaging/windows/requirements-ocr.txt `
+            pyinstaller pyinstaller-hooks-contrib pillow
+          python -c "import importlib.metadata as m, collections, sys; c = collections.Counter(d.metadata['Name'].lower() for d in m.distributions()); dup = {k: v for k, v in c.items() if v > 1}; print('duplicate distributions:', dup or 'none'); sys.exit(1 if dup else 0)"
+
+      - name: Verify sqlcipher3 wheel
+        shell: pwsh
+        run: python -c "import sqlcipher3; print('sqlcipher', sqlcipher3.connect(':memory:').execute('PRAGMA cipher_version').fetchone()[0])"
+
+      - name: Stage ZAR desktop icon (.ico)
+        shell: pwsh
+        run: |
+          if (Test-Path "assets/slowbooks-zar.ico") {
+            Copy-Item "assets/slowbooks-zar.ico" "packaging/windows/slowbookspro.ico" -Force
+            Write-Host "Using custom forest-green ZAR icon (assets/slowbooks-zar.ico)."
+          } else {
+            python -c "from PIL import Image; Image.open('assets/icon-256.png').save('packaging/windows/slowbookspro.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+          }
+
+      - name: Build the bundle (PyInstaller)
+        shell: pwsh
+        run: |
+          cd packaging/windows
+          pyinstaller --noconfirm --clean SlowBooksPro.spec
+
+      - name: Smoke test the frozen bundle
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $env:SLOWBOOKS_DATA_DIR = "$env:RUNNER_TEMP\slowbooks-smoke\data"
+          $exe = "packaging\windows\dist\SlowBooksPro\SlowBooksPro.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru -Wait -NoNewWindow
+          $log = "$env:SLOWBOOKS_DATA_DIR\launcher.log"
+          if (Test-Path $log) { Get-Content $log } else { Write-Host "no launcher.log written" }
+          if ($p.ExitCode -ne 0) { Write-Error "Smoke test failed (exit $($p.ExitCode))"; exit 1 }
+          $build = "$env:APP_VERSION+$($env:GITHUB_SHA.Substring(0, 12))"
+          if (-not (Select-String -Path $log -SimpleMatch -Pattern "smoke: version $build" -Quiet)) {
+            Write-Error "The bundle does not name its build (expected smoke: version $build)"; exit 1
+          }
+          Write-Host "Smoke test passed ($build)."
+
+      - name: Package the portable .zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path packaging\windows\dist\SlowBooksPro\* -DestinationPath SlowBooksPro-ZAR-windows-x64.zip -Force
+
+      - name: Fetch WebView2 Evergreen bootstrapper
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile packaging\windows\MicrosoftEdgeWebView2Setup.exe
+          if ((Get-Item packaging\windows\MicrosoftEdgeWebView2Setup.exe).Length -lt 500KB) { Write-Error "bootstrapper download looks wrong"; exit 1 }
+
+      - name: Build the Windows installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:APP_VERSION" packaging\windows\SlowBooksPro.iss
+          Copy-Item packaging\windows\SlowBooksPro-Setup-x64.exe .\SlowBooksPro-ZAR-Setup-x64.exe
+
+      - name: Stage Training Manual & SHA256 checksums
+        shell: pwsh
+        run: |
+          if (Test-Path "docs/SlowBooks_Training_Manual.html") {
+            Copy-Item "docs/SlowBooks_Training_Manual.html" ".\SlowBooks_Training_Manual.html" -Force
+          }
+          $lines = foreach ($f in 'SlowBooksPro-ZAR-Setup-x64.exe', 'SlowBooksPro-ZAR-windows-x64.zip') {
+            "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), $f
+          }
+          [IO.File]::WriteAllText("$PWD\SHA256SUMS.windows", ($lines -join "`n") + "`n")
+          Get-Content SHA256SUMS.windows
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SlowBooksPro-ZAR-windows-x64
+          path: |
+            SlowBooksPro-ZAR-Setup-x64.exe
+            SlowBooksPro-ZAR-windows-x64.zip
+            SlowBooks_Training_Manual.html
+            SHA256SUMS.windows
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/zar-v') || inputs.publish_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/zar-v') && github.ref_name || env.ZAR_TAG }}
+          name: SlowBooks Pro 2026 ZAR — v${{ env.APP_VERSION }}
+          body: |
+            ## SlowBooks Pro 2026 — South African (ZAR) Edition (v${{ env.APP_VERSION }})
+
+            Double-entry local bookkeeping customized for South African small businesses:
+            - **ZAR (`R`) currency**, A4 forest-green PDFs with EFT banking details, and Quotes & Proforma Invoices
+            - **Opt-in SARS 15% VAT**, Section 20/21 Tax Invoices & Credit Notes, VAT201 report, and VAT-inclusive/exclusive line pricing
+            - **March–February SA tax year**, SA IFRS Chart of Accounts, IRP6 Provisional Tax helper, and SARS 5-Year Audit Export
+            - **South African terminology** (*Supplier*, *Credit Note*, *EFT*) and **7 SA bank CSV presets** (FNB, Standard Bank, Absa, Nedbank, Capitec, Investec, TymeBank)
+            - **Native Windows receipt & PDF scanning** included
+
+            ### How to Install (Windows 10 / 11)
+            1. Download **`SlowBooksPro-ZAR-Setup-x64.exe`** below and double-click it.
+            2. Because this community fork is not signed with a paid Microsoft certificate, Windows Defender SmartScreen may show *"Windows protected your PC"* — click **More info → Run anyway** to run the normal setup wizard.
+            3. *(Optional)* Download **`SlowBooks_Training_Manual.html`** and double-click it to open the searchable offline guide in your browser.
+          files: |
+            SlowBooksPro-ZAR-Setup-x64.exe
+            SlowBooksPro-ZAR-windows-x64.zip
+            SlowBooks_Training_Manual.html
+            SHA256SUMS.windows
