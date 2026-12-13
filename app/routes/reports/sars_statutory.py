@@ -36,19 +36,19 @@ from app.services.settings_service import get_all_settings
 
 
 # ---------------------------------------------------------------------------
-# South African Income Tax Calculators (SARS 2025/2026 – 2026/2027 tables)
+# South African Income Tax Calculators (SARS 2026/2027 tables)
 # ---------------------------------------------------------------------------
 
 def _calc_sbc_tax(taxable_income: Decimal) -> Decimal:
-    """Small Business Corporation (Section 12E) progressive tax table."""
+    """Small Business Corporation (Section 12E) progressive tax table (2026/2027)."""
     inc = max(Decimal("0"), _q(taxable_income))
-    if inc <= Decimal("95750"):
+    if inc <= Decimal("99000"):
         return Decimal("0.00")
     if inc <= Decimal("365000"):
-        return _q((inc - Decimal("95750")) * Decimal("0.07"))
+        return _q((inc - Decimal("99000")) * Decimal("0.07"))
     if inc <= Decimal("550000"):
-        return _q(Decimal("18848") + (inc - Decimal("365000")) * Decimal("0.21"))
-    return _q(Decimal("57698") + (inc - Decimal("550000")) * Decimal("0.27"))
+        return _q(Decimal("18620") + (inc - Decimal("365000")) * Decimal("0.21"))
+    return _q(Decimal("57470") + (inc - Decimal("550000")) * Decimal("0.27"))
 
 
 def _calc_company_tax(taxable_income: Decimal) -> Decimal:
@@ -58,23 +58,23 @@ def _calc_company_tax(taxable_income: Decimal) -> Decimal:
 
 
 def _calc_individual_tax(taxable_income: Decimal) -> Decimal:
-    """South African Individual / Sole Proprietor brackets (less primary rebate R17,235)."""
+    """South African Individual / Sole Proprietor brackets (2026/2027, less R17,820 rebate)."""
     inc = max(Decimal("0"), _q(taxable_income))
-    if inc <= Decimal("237100"):
+    if inc <= Decimal("245100"):
         gross = inc * Decimal("0.18")
-    elif inc <= Decimal("370500"):
-        gross = Decimal("42678") + (inc - Decimal("237100")) * Decimal("0.26")
-    elif inc <= Decimal("512800"):
-        gross = Decimal("77362") + (inc - Decimal("370500")) * Decimal("0.31")
-    elif inc <= Decimal("673000"):
-        gross = Decimal("121475") + (inc - Decimal("512800")) * Decimal("0.36")
-    elif inc <= Decimal("857900"):
-        gross = Decimal("179147") + (inc - Decimal("673000")) * Decimal("0.39")
-    elif inc <= Decimal("1817000"):
-        gross = Decimal("251258") + (inc - Decimal("857900")) * Decimal("0.41")
+    elif inc <= Decimal("383100"):
+        gross = Decimal("44118") + (inc - Decimal("245100")) * Decimal("0.26")
+    elif inc <= Decimal("530200"):
+        gross = Decimal("79998") + (inc - Decimal("383100")) * Decimal("0.31")
+    elif inc <= Decimal("695800"):
+        gross = Decimal("125599") + (inc - Decimal("530200")) * Decimal("0.36")
+    elif inc <= Decimal("887000"):
+        gross = Decimal("185215") + (inc - Decimal("695800")) * Decimal("0.39")
+    elif inc <= Decimal("1878600"):
+        gross = Decimal("259783") + (inc - Decimal("887000")) * Decimal("0.41")
     else:
-        gross = Decimal("644489") + (inc - Decimal("1817000")) * Decimal("0.45")
-    primary_rebate = Decimal("17235")
+        gross = Decimal("666339") + (inc - Decimal("1878600")) * Decimal("0.45")
+    primary_rebate = Decimal("17820")
     return _q(max(Decimal("0"), gross - primary_rebate))
 
 
@@ -84,11 +84,11 @@ def _estimate_sa_tax(taxable_income: Decimal, profile: str) -> tuple[Decimal, st
     if profile == "individual":
         return (
             _calc_individual_tax(taxable_income),
-            "Sole Proprietor / Individual (18%–45% brackets less R17,235 primary rebate)",
+            "Sole Proprietor / Individual (2026/2027 18%–45% brackets less R17,820 primary rebate)",
         )
     return (
         _calc_sbc_tax(taxable_income),
-        "Small Business Corporation — SBC (0% / 7% / 21% / 27%)",
+        "Small Business Corporation — SBC (2026/2027 0% / 7% / 21% / 27%)",
     )
 
 
@@ -470,7 +470,10 @@ def sars_audit_export_zip(
         "  04_Sales_Invoices_and_Credit_Notes.csv   - Sales subledger register",
         "  05_Supplier_Bills_and_Vendor_Credits.csv - Purchases subledger register",
         "  06_Audit_Log.csv                         - Immutable system audit trail",
+        "  07_SARS_Travel_Logbook.csv               - SARS business travel & km logbook",
     ])
+
+    from app.routes.travel_logbook import build_travel_logbook_csv
 
     zbuf = io.BytesIO()
     with zipfile.ZipFile(zbuf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -481,6 +484,10 @@ def sars_audit_export_zip(
         zf.writestr("04_Sales_Invoices_and_Credit_Notes.csv", _sales_csv(db, start_date, end_date).encode("utf-8-sig"))
         zf.writestr("05_Supplier_Bills_and_Vendor_Credits.csv", _purchases_csv(db, start_date, end_date).encode("utf-8-sig"))
         zf.writestr("06_Audit_Log.csv", _audit_log_csv(db, start_date, end_date).encode("utf-8-sig"))
+        zf.writestr(
+            "07_SARS_Travel_Logbook.csv",
+            build_travel_logbook_csv(db, start_date=start_date, end_date=end_date).encode("utf-8-sig"),
+        )
 
     filename = f"SARS_Audit_Export_{_slug(company)}_{start_date.isoformat()}_{end_date.isoformat()}.zip"
     return Response(

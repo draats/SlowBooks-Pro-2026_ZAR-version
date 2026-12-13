@@ -2182,10 +2182,35 @@ const ReportsPage = {
                         </tr>
                     </tbody>
                 </table></div>
-                <p style="font-size:11px; color:var(--text-muted);">${escapeHtml(data.disclaimer || '')}</p>`;
+                <p style="font-size:11px; color:var(--text-muted);">${escapeHtml(data.disclaimer || '')}</p>
+                <hr style="margin:18px 0; border:0; border-top:1px solid var(--gray-200);">
+                <div id="irp6-compare-box">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                        <h3 style="margin:0; font-size:14px;">(Pty) Ltd (SBC) vs Sole Proprietor — 2026/2027 Tax Comparison</h3>
+                        <span style="font-size:11px; color:var(--text-muted);">Pre-filled from your projected annual profit — test &ldquo;what-if&rdquo; scenarios live</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:12px; padding:10px; background:var(--gray-50); border:1px solid var(--gray-200); border-radius:4px;">
+                        <div><label style="font-size:11px; display:block; font-weight:600;">Annual Profit Before Salary (R)</label>
+                            <input id="cmp-profit" type="number" step="1000" min="0" value="${Math.max(0, Math.round(Number(p2.projected_annual_taxable_income || p2.ytd_net_profit || 0)))}" style="width:100%;" oninput="ReportsPage._renderEntityCompare()"></div>
+                        <div><label style="font-size:11px; display:block; font-weight:600;">Director Salary (Pty Ltd) (R)</label>
+                            <input id="cmp-salary" type="number" step="1000" min="0" value="0" style="width:100%;" oninput="ReportsPage._renderEntityCompare()"></div>
+                        <div><label style="font-size:11px; display:block; font-weight:600;">Other Personal Income (R)</label>
+                            <input id="cmp-other" type="number" step="1000" min="0" value="0" style="width:100%;" oninput="ReportsPage._renderEntityCompare()"></div>
+                        <div><label style="font-size:11px; display:block; font-weight:600;">Dividends Paid Out (%)</label>
+                            <input id="cmp-div-pct" type="number" step="5" min="0" max="100" value="0" style="width:100%;" oninput="ReportsPage._renderEntityCompare()"></div>
+                        <div><label style="font-size:11px; display:block; font-weight:600;">Owner Age</label>
+                            <select id="cmp-age" style="width:100%;" onchange="ReportsPage._renderEntityCompare()">
+                                <option value="u65">Under 65</option>
+                                <option value="65">65 – 74</option>
+                                <option value="75">75+</option>
+                            </select></div>
+                    </div>
+                    <div id="cmp-results"></div>
+                </div>`;
         };
         const html = await run({ tax_year: taxYear, entity_profile: profile, first_payment_paid: firstPaid });
         openModal('Provisional Tax (IRP6) Helper', `<div id="irp6-body">${html}</div>`, { wide: true });
+        ReportsPage._renderEntityCompare();
         ReportsPage._reloadIrp6 = async () => {
             const body = document.getElementById('irp6-body');
             if (!body) return;
@@ -2194,7 +2219,140 @@ const ReportsPage = {
                 entity_profile: document.getElementById('irp6-profile')?.value || 'sbc',
                 first_payment_paid: document.getElementById('irp6-p1-paid')?.value || '0',
             });
+            ReportsPage._renderEntityCompare();
         };
+    },
+
+    _calcSaIndividual2027(income, age) {
+        const inc = Math.max(0, Number(income) || 0);
+        let gross = 0;
+        if (inc <= 245100) gross = inc * 0.18;
+        else if (inc <= 383100) gross = 44118 + (inc - 245100) * 0.26;
+        else if (inc <= 530200) gross = 79998 + (inc - 383100) * 0.31;
+        else if (inc <= 695800) gross = 125599 + (inc - 530200) * 0.36;
+        else if (inc <= 887000) gross = 185215 + (inc - 695800) * 0.39;
+        else if (inc <= 1878600) gross = 259783 + (inc - 887000) * 0.41;
+        else gross = 666339 + (inc - 1878600) * 0.45;
+        let rebate = 17820;
+        if (age === '65') rebate += 9765;
+        else if (age === '75') rebate += 9765 + 3249;
+        return Math.max(0, gross - rebate);
+    },
+
+    _calcSaSbc2027(income) {
+        const inc = Math.max(0, Number(income) || 0);
+        if (inc <= 99000) return 0;
+        if (inc <= 365000) return (inc - 99000) * 0.07;
+        if (inc <= 550000) return 18620 + (inc - 365000) * 0.21;
+        return 57470 + (inc - 550000) * 0.27;
+    },
+
+    _renderEntityCompare() {
+        const host = document.getElementById('cmp-results');
+        if (!host) return;
+        const profit = Math.max(0, parseFloat(document.getElementById('cmp-profit')?.value) || 0);
+        const rawSalary = Math.max(0, parseFloat(document.getElementById('cmp-salary')?.value) || 0);
+        const salary = Math.min(profit, rawSalary);
+        const other = Math.max(0, parseFloat(document.getElementById('cmp-other')?.value) || 0);
+        const divPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('cmp-div-pct')?.value) || 0));
+        const age = document.getElementById('cmp-age')?.value || 'u65';
+
+        const baseOtherTax = ReportsPage._calcSaIndividual2027(other, age);
+
+        // 1. Sole Proprietor: entire business profit stacks onto personal income
+        const soleTotalPersonal = ReportsPage._calcSaIndividual2027(other + profit, age);
+        const soleBizTax = Math.max(0, soleTotalPersonal - baseOtherTax);
+        const soleNet = Math.max(0, profit - soleBizTax);
+        const soleEff = profit > 0 ? (soleBizTax / profit) * 100 : 0;
+
+        // 2. (Pty) Ltd — SBC (Section 12E)
+        const companyTaxable = Math.max(0, profit - salary);
+        const sbcCorpTax = ReportsPage._calcSaSbc2027(companyTaxable);
+        const salaryPersonalTax = Math.max(0, ReportsPage._calcSaIndividual2027(other + salary, age) - baseOtherTax);
+        const sbcAfterCorp = Math.max(0, companyTaxable - sbcCorpTax);
+        const sbcDivTax = sbcAfterCorp * (divPct / 100) * 0.20;
+        const sbcTotalTax = sbcCorpTax + salaryPersonalTax + sbcDivTax;
+        const sbcNet = Math.max(0, profit - sbcTotalTax);
+        const sbcEff = profit > 0 ? (sbcTotalTax / profit) * 100 : 0;
+
+        // 3. (Pty) Ltd — Standard Company (27% CIT)
+        const stdCorpTax = companyTaxable * 0.27;
+        const stdAfterCorp = Math.max(0, companyTaxable - stdCorpTax);
+        const stdDivTax = stdAfterCorp * (divPct / 100) * 0.20;
+        const stdTotalTax = stdCorpTax + salaryPersonalTax + stdDivTax;
+        const stdNet = Math.max(0, profit - stdTotalTax);
+        const stdEff = profit > 0 ? (stdTotalTax / profit) * 100 : 0;
+
+        const options = [
+            { name: 'Sole Proprietor', tax: soleBizTax },
+            { name: '(Pty) Ltd — SBC', tax: sbcTotalTax },
+            { name: '(Pty) Ltd — Standard (27%)', tax: stdTotalTax },
+        ].sort((a, b) => a.tax - b.tax);
+        const best = options[0];
+        const diffVsSole = soleBizTax - sbcTotalTax;
+
+        let verdict = '';
+        if (profit <= 0) {
+            verdict = 'Enter an estimated annual profit above (e.g. R200,000) to compare SARS tax across all three structures.';
+        } else if (diffVsSole > 1) {
+            verdict = `<strong>(Pty) Ltd (SBC)</strong> saves <strong>${formatCurrency(diffVsSole)}</strong> in SARS tax vs Sole Proprietor at ${formatCurrency(profit)} profit (plus gives limited liability protection for product sales).`;
+        } else if (diffVsSole < -1) {
+            verdict = `<strong>Sole Proprietor</strong> saves <strong>${formatCurrency(Math.abs(diffVsSole))}</strong> in SARS tax vs (Pty) Ltd (SBC) under these assumptions (and avoids ~R3,000–R8,000/yr in CIPC &amp; company return fees), though without limited liability protection.`;
+        } else {
+            verdict = `<strong>Tie on SARS tax (${formatCurrency(best.tax)})</strong> — at this profit level, decide based on CIPC admin cost vs personal liability protection.`;
+        }
+
+        const rowStyle = (name) => (profit > 0 && best.name === name)
+            ? ' style="background:#e3f4ea; color:#1b4332; font-weight:600;"'
+            : '';
+
+        host.innerHTML = `
+            <div style="padding:8px 12px; margin-bottom:10px; border-radius:4px; background:rgba(45,106,79,0.12); border-left:4px solid #1b4332; font-size:12px; line-height:1.45;">
+                ${verdict}
+            </div>
+            <div class="table-container"><table>
+                <thead><tr>
+                    <th scope="col">Entity Structure (2026/2027 SARS)</th>
+                    <th scope="col" class="amount">Company Tax</th>
+                    <th scope="col" class="amount">Personal Tax</th>
+                    <th scope="col" class="amount">Div Tax (20%)</th>
+                    <th scope="col" class="amount">Total Tax</th>
+                    <th scope="col" class="amount">Eff. Rate</th>
+                    <th scope="col" class="amount">Net Kept</th>
+                </tr></thead>
+                <tbody>
+                    <tr${rowStyle('Sole Proprietor')}>
+                        <td>Sole Proprietor (Individual)</td>
+                        <td class="amount">—</td>
+                        <td class="amount">${formatCurrency(soleBizTax)}</td>
+                        <td class="amount">—</td>
+                        <td class="amount"><strong>${formatCurrency(soleBizTax)}</strong></td>
+                        <td class="amount">${soleEff.toFixed(1)}%</td>
+                        <td class="amount">${formatCurrency(soleNet)}</td>
+                    </tr>
+                    <tr${rowStyle('(Pty) Ltd — SBC')}>
+                        <td>(Pty) Ltd — Small Business Corp (SBC)</td>
+                        <td class="amount">${formatCurrency(sbcCorpTax)}</td>
+                        <td class="amount">${formatCurrency(salaryPersonalTax)}</td>
+                        <td class="amount">${formatCurrency(sbcDivTax)}</td>
+                        <td class="amount"><strong>${formatCurrency(sbcTotalTax)}</strong></td>
+                        <td class="amount">${sbcEff.toFixed(1)}%</td>
+                        <td class="amount">${formatCurrency(sbcNet)}</td>
+                    </tr>
+                    <tr${rowStyle('(Pty) Ltd — Standard (27%)')}>
+                        <td>(Pty) Ltd — Standard Company (27%)</td>
+                        <td class="amount">${formatCurrency(stdCorpTax)}</td>
+                        <td class="amount">${formatCurrency(salaryPersonalTax)}</td>
+                        <td class="amount">${formatCurrency(stdDivTax)}</td>
+                        <td class="amount"><strong>${formatCurrency(stdTotalTax)}</strong></td>
+                        <td class="amount">${stdEff.toFixed(1)}%</td>
+                        <td class="amount">${formatCurrency(stdNet)}</td>
+                    </tr>
+                </tbody>
+            </table></div>
+            <p style="font-size:11px; color:var(--text-muted); margin-top:6px;">
+                Note: SBC requires turnover &le; R20m, individual shareholders only (no shares in other active companies), and &lt;20% passive income. Confirm SBC eligibility and annual CIPC/accounting fees with your South African tax practitioner.
+            </p>`;
     },
 
     async sarsAuditExport(prefill) {
@@ -2204,7 +2362,7 @@ const ReportsPage = {
         openModal('SARS 5-Year Audit Export Pack', `
             <p style="font-size:12px; color:var(--text-muted); margin-top:0;">
                 Under Section 29 of the <strong>Tax Administration Act 28 of 2011</strong>, South African taxpayers must retain accounting records and supporting schedules for at least <strong>5 years</strong>.
-                Download a single ZIP bundle containing your Trial Balance, General Ledger, SARS VAT201 Return, Sales &amp; Purchases registers, and immutable Audit Log.
+                Download a single ZIP bundle containing your Trial Balance, General Ledger, SARS VAT201 Return, Sales &amp; Purchases registers, immutable Audit Log, and SARS Travel Logbook.
             </p>
             <div class="form-grid" style="margin:12px 0;">
                 <div class="form-group"><label for="sars-exp-start">Financial Year Start</label>

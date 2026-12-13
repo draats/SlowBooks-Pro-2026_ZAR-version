@@ -110,6 +110,7 @@ from app.routes import provider_payments, public
 
 # Phase 9: Forum Bug Fixes & Missing Features
 from app.routes import journal, deposits, cc_charges, checks, expenses, transfers
+from app.routes import travel_logbook
 
 # Phase 10: Quick Wins + Medium Effort Features
 from app.routes import bank_rules, budgets, attachments, email_templates
@@ -2096,6 +2097,7 @@ app.include_router(deposits.router)
 app.include_router(transfers.router)
 app.include_router(cc_charges.router)
 app.include_router(expenses.router)
+app.include_router(travel_logbook.router)
 app.include_router(checks.router)
 # Phase 10: Quick Wins + Medium Effort Features
 app.include_router(bank_rules.router)

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>SARS Travel Logbook</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.5in 0.6in 0.55in 0.6in; }
+    @page { @top-center { content: {{ ('SARS Travel Logbook ' ~ (summary.tax_year_label or ''))|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 9pt;
+        color: #1a2420;
+        line-height: 1.4;
+        margin: 0;
+        padding: 0;
+    }
+
+    .brand-bar {
+        height: 5px;
+        background: #1b4332;
+        border-radius: 3px;
+        margin-bottom: 16px;
+    }
+
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        padding-bottom: 14px;
+        margin-bottom: 16px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        flex: 1;
+        min-width: 0;
+    }
+    .company-logo {
+        display: block;
+        max-height: 62px;
+        max-width: 175px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        flex: 0 0 auto;
+    }
+    .company-name {
+        font-size: 15pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin: 0 0 4px 0;
+        line-height: 1.2;
+    }
+    .company-info {
+        font-size: 8pt;
+        color: #4f5d57;
+        line-height: 1.4;
+    }
+    .company-reg {
+        margin-top: 3px;
+        font-size: 7.8pt;
+        color: #2d6a4f;
+        font-weight: 600;
+    }
+
+    .doc-title {
+        text-align: right;
+        flex: 0 0 auto;
+    }
+    .doc-title h1 {
+        font-size: 17pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin: 0;
+        letter-spacing: 0.04em;
+    }
+    .doc-sub {
+        font-size: 9.5pt;
+        font-weight: 600;
+        color: #2d6a4f;
+        margin-top: 3px;
+    }
+    .meta-table {
+        margin: 6px 0 0 auto;
+        border-collapse: collapse;
+    }
+    .meta-table th {
+        padding: 1.5px 8px 1.5px 0;
+        font-size: 7.8pt;
+        font-weight: 600;
+        color: #5c6b64;
+        text-align: right;
+        white-space: nowrap;
+    }
+    .meta-table td {
+        padding: 1.5px 0;
+        font-size: 8.2pt;
+        font-weight: 600;
+        color: #1a2420;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    /* Summary KPI grid */
+    .kpi-grid {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 16px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .kpi-card {
+        flex: 1;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-top: 3px solid #1b4332;
+        border-radius: 5px;
+        padding: 8px 10px;
+    }
+    .kpi-label {
+        font-size: 7pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #2d6a4f;
+        letter-spacing: 0.06em;
+    }
+    .kpi-val {
+        font-size: 12.5pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+    }
+    .kpi-sub {
+        font-size: 7.5pt;
+        color: #5c6b64;
+        margin-top: 2px;
+    }
+
+    /* Vehicle & Odometer Bookend Box */
+    .bookend-box {
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        padding: 8px 12px;
+        margin-bottom: 16px;
+        font-size: 8.3pt;
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .bookend-box strong { color: #1b4332; }
+
+    /* Trip table */
+    table.trips {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 16px;
+    }
+    table.trips thead th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 6px 7px;
+        font-size: 7.2pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        text-align: left;
+        letter-spacing: 0.05em;
+    }
+    table.trips thead th.r { text-align: right; }
+    table.trips tbody td {
+        padding: 5.5px 7px;
+        font-size: 8.2pt;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    table.trips tbody td.r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    table.trips tbody tr:nth-child(even) { background: #f8fbf9; }
+    table.trips tfoot td {
+        background: #f2f7f4;
+        border-top: 2px solid #1b4332;
+        border-bottom: 1px solid #b7d3c5;
+        padding: 6px 7px;
+        font-size: 8.8pt;
+        font-weight: 700;
+        color: #1b4332;
+    }
+    table.trips tfoot td.r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .declaration {
+        margin-top: 18px;
+        padding: 10px 12px;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        font-size: 8pt;
+        color: #3f4e47;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .sig-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 30px;
+        margin-top: 22px;
+    }
+    .sig-line {
+        flex: 1;
+        border-top: 1px solid #7c8f86;
+        padding-top: 4px;
+        font-size: 7.8pt;
+        color: #5c6b64;
+    }
+</style>
+</head>
+<body>
+    <div class="brand-bar"></div>
+
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="">{% endif %}
+            <div>
+                <div class="company-name">{{ company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
+                    {% if company.company_city or company.company_state or company.company_zip %}{{ company.company_city or '' }}{% if company.company_city and (company.company_state or company.company_zip) %}, {% endif %}{{ company.company_state or '' }} {{ company.company_zip or '' }}<br>{% endif %}
+                    {% if company.company_phone %}{{ company.company_phone }}{% if company.company_email %} &middot; {{ company.company_email }}{% endif %}{% elif company.company_email %}{{ company.company_email }}{% endif %}
+                </div>
+                {% if company.company_registration_number or company.company_tax_id %}
+                <div class="company-reg">
+                    {% if company.company_registration_number %}Reg No: {{ company.company_registration_number }}{% endif %}
+                    {% if company.company_registration_number and company.company_tax_id %} &middot; {% endif %}
+                    {% if company.company_tax_id %}Tax Ref: {{ company.company_tax_id }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>SARS TRAVEL LOGBOOK</h1>
+            <div class="doc-sub">Tax Year {{ summary.tax_year_label }}</div>
+            <table class="meta-table">
+                <tr><th>Period:</th><td>{{ summary.period_start }} to {{ summary.period_end }}</td></tr>
+                <tr><th>Vehicle:</th><td>{{ summary.vehicle_name }}{% if vehicle and vehicle.registration %} ({{ vehicle.registration }}){% endif %}</td></tr>
+                <tr><th>SARS Rate:</th><td>{{ summary.rate_per_km | currency }}/km</td></tr>
+                <tr><th>Generated:</th><td>{{ generated_on | fdate }}</td></tr>
+            </table>
+        </div>
+    </div>
+
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-label">Business Distance</div>
+            <div class="kpi-val">{{ "%.1f"|format(summary.business_km) }} km</div>
+            <div class="kpi-sub">{{ summary.trip_count }} logged business trip{{ '' if summary.trip_count == 1 else 's' }}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Prescribed Claim</div>
+            <div class="kpi-val">{{ summary.prescribed_claim_total | currency }}</div>
+            <div class="kpi-sub">@ {{ summary.rate_per_km | currency }}/km (SARS rate)</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Annual Total Distance</div>
+            <div class="kpi-val">{% if summary.total_annual_km is not none %}{{ "%.1f"|format(summary.total_annual_km) }} km{% else %}Not set{% endif %}</div>
+            <div class="kpi-sub">{% if summary.private_km is not none %}Private: {{ "%.1f"|format(summary.private_km) }} km{% else %}Set 1 Mar &amp; 28 Feb odometer{% endif %}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Business Use %</div>
+            <div class="kpi-val">{% if summary.business_pct is not none %}{{ "%.1f"|format(summary.business_pct) }}%{% else %}&mdash;{% endif %}</div>
+            <div class="kpi-sub">{{ 'Personal vehicle (reimbursive)' if summary.ownership_type == 'personal' else 'Company-owned vehicle' }}</div>
+        </div>
+    </div>
+
+    <div class="bookend-box">
+        <div><strong>1 March Opening Odometer:</strong> {% if summary.opening_odometer is not none %}{{ "%.1f"|format(summary.opening_odometer) }} km{% else %}________________ km{% endif %}</div>
+        <div><strong>28 Feb Closing Odometer:</strong> {% if summary.closing_odometer is not none %}{{ "%.1f"|format(summary.closing_odometer) }} km{% else %}________________ km{% endif %}</div>
+        <div><strong>Posted to Books:</strong> {{ summary.posted_claim_total | currency }}</div>
+    </div>
+
+    <table class="trips">
+        <thead>
+            <tr>
+                <th style="width:72px;">Date</th>
+                <th>From &rarr; To</th>
+                <th>Business Purpose / Client</th>
+                <th class="r" style="width:92px;">Odometer</th>
+                <th class="r" style="width:58px;">Km</th>
+                <th class="r" style="width:76px;">Claim</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in trips %}
+            <tr>
+                <td style="white-space:nowrap;">{{ t.trip_date | fdate }}</td>
+                <td>{{ t.from_location }} &rarr; {{ t.to_location }}</td>
+                <td>{{ t.purpose }}{% if t.customer_name %} <span style="color:#2d6a4f;">({{ t.customer_name }})</span>{% endif %}</td>
+                <td class="r">{% if t.start_odometer is not none and t.end_odometer is not none %}{{ "%.0f"|format(t.start_odometer) }}–{{ "%.0f"|format(t.end_odometer) }}{% else %}&mdash;{% endif %}</td>
+                <td class="r">{{ "%.1f"|format(t.distance_km) }}</td>
+                <td class="r">{{ t.claim_amount | currency }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="text-align:center; color:#6c7a74; padding:16px;">No business trips recorded in this period.</td></tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="4">TOTAL BUSINESS TRAVEL ({{ summary.trip_count }} trip{{ '' if summary.trip_count == 1 else 's' }})</td>
+                <td class="r">{{ "%.1f"|format(summary.business_km) }}</td>
+                <td class="r">{{ summary.prescribed_claim_total | currency }}</td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <div class="declaration">
+        <strong>SARS Record Retention &amp; Declaration (Tax Administration Act 28 of 2011, Section 29):</strong>
+        I certify that the business kilometres and trip purposes recorded in this logbook are a true and accurate record of business travel undertaken on behalf of <strong>{{ company.company_name }}</strong>. Retain this logbook for at least <strong>5 years</strong> from the date of tax return submission.
+        <div class="sig-row">
+            <div class="sig-line">Driver / Director Signature</div>
+            <div class="sig-line">Full Name</div>
+            <div class="sig-line">Date</div>
+        </div>
+    </div>
+</body>
+</html>
