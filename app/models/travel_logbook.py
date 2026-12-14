@@ -81,6 +81,7 @@ class TravelTrip(Base):
     distance_km = Column(Numeric(10, 1), nullable=False)
     rate_per_km = Column(Numeric(10, 2), nullable=False, default=Decimal("4.95"))
     claim_amount = Column(Numeric(12, 2), nullable=False)
+    tolls_parking_amount = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"))
     posted_transaction_id = Column(
         Integer,
         ForeignKey("transactions.id", ondelete="SET NULL"),

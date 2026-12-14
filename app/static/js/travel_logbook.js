@@ -81,8 +81,11 @@ const TravelLogbookPage = {
         this._selectedTripIds = new Set([...this._selectedTripIds].filter(id => unpostedIds.has(id)));
 
         const unpostedCount = summary.unposted_count || 0;
+        const unpostedCombined = summary.unposted_combined_total !== undefined
+            ? summary.unposted_combined_total
+            : summary.unposted_claim_total;
         const postBtnLabel = unpostedCount > 0
-            ? `Post Travel Claim (${formatCurrency(summary.unposted_claim_total)})`
+            ? `Post Travel Claim (${formatCurrency(unpostedCombined)})`
             : 'Post Travel Claim';
 
         let html = `
@@ -163,6 +166,13 @@ const TravelLogbookPage = {
                         Posted: ${formatCurrency(summary.posted_claim_total)} · Unposted: <strong>${formatCurrency(summary.unposted_claim_total)}</strong>
                     </div>
                 </div>
+                <div class="card" style="padding:14px; border-top:3px solid #52b788;">
+                    <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted, #9ca3af); font-weight:700;">Yearly Tolls &amp; Parking</div>
+                    <div style="font-size:22px; font-weight:700; margin-top:4px;">${formatCurrency(summary.tolls_parking_total || 0)}</div>
+                    <div style="font-size:12px; color:var(--text-muted, #9ca3af); margin-top:2px;">
+                        Posted: ${formatCurrency(summary.posted_tolls_parking || 0)} · Unposted: <strong>${formatCurrency(summary.unposted_tolls_parking || 0)}</strong>
+                    </div>
+                </div>
                 <div class="card" style="padding:14px; border-top:3px solid #40916c;">
                     <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--text-muted, #9ca3af); font-weight:700;">Annual Odometer Bookends</div>
                     <div style="font-size:15px; font-weight:700; margin-top:6px;">
@@ -225,7 +235,9 @@ const TravelLogbookPage = {
                                 <th scope="col">Business Purpose</th>
                                 <th scope="col" class="amount">Odometer</th>
                                 <th scope="col" class="amount">Km</th>
-                                <th scope="col" class="amount">Claim</th>
+                                <th scope="col" class="amount">Km Claim</th>
+                                <th scope="col" class="amount">Tolls/Park</th>
+                                <th scope="col" class="amount">Total</th>
                                 <th scope="col">Status</th>
                                 <th scope="col"></th>
                             </tr>
@@ -256,6 +268,8 @@ const TravelLogbookPage = {
                         <td class="amount" style="white-space:nowrap;">${odoText}</td>
                         <td class="amount">${Number(t.distance_km).toFixed(1)}</td>
                         <td class="amount">${formatCurrency(t.claim_amount)}</td>
+                        <td class="amount">${Number(t.tolls_parking_amount || 0) > 0 ? formatCurrency(t.tolls_parking_amount) : '—'}</td>
+                        <td class="amount"><strong>${formatCurrency(t.total_claim_amount !== undefined ? t.total_claim_amount : (Number(t.claim_amount || 0) + Number(t.tolls_parking_amount || 0)))}</strong></td>
                         <td>${statusHtml}</td>
                         <td class="actions">
                             ${isPosted ? '' : `
@@ -370,12 +384,18 @@ const TravelLogbookPage = {
                         <input type="number" step="0.01" min="0.01" name="rate_per_km" required value="${Number(defaultRate).toFixed(2)}" oninput="TravelLogbookPage._recalcTripPreview(true)">
                     </div>
                 </div>
-                <div id="tl-claim-preview" style="padding:8px 12px; border-radius:6px; background:rgba(45,106,79,0.12); border:1px solid rgba(45,106,79,0.35); font-size:13px; margin-bottom:12px;">
-                    Estimated SARS Claim: <strong>${trip ? formatCurrency(trip.claim_amount) : formatCurrency(0)}</strong>
+                <div style="display:grid; grid-template-columns:1fr 1.6fr; gap:10px;">
+                    <div class="form-group">
+                        <label>Tolls / Parking (R) <span style="font-weight:400; font-size:11px;">(opt)</span></label>
+                        <input type="number" step="0.01" min="0" name="tolls_parking_amount" placeholder="0.00" value="${trip && Number(trip.tolls_parking_amount || 0) > 0 ? Number(trip.tolls_parking_amount).toFixed(2) : ''}" oninput="TravelLogbookPage._recalcTripPreview(true)">
+                    </div>
+                    <div class="form-group">
+                        <label>Notes (optional)</label>
+                        <input type="text" name="notes" placeholder="e.g. N1 toll slip + mall parking" value="${trip ? escapeHtml(trip.notes || '') : ''}">
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label>Notes (optional)</label>
-                    <input type="text" name="notes" placeholder="e.g. Return trip included" value="${trip ? escapeHtml(trip.notes || '') : ''}">
+                <div id="tl-claim-preview" style="padding:8px 12px; border-radius:6px; background:rgba(45,106,79,0.12); border:1px solid rgba(45,106,79,0.35); font-size:13px; margin-bottom:12px;">
+                    Estimated SARS Claim: <strong>${trip ? formatCurrency(trip.total_claim_amount !== undefined ? trip.total_claim_amount : trip.claim_amount) : formatCurrency(0)}</strong>${trip && Number(trip.tolls_parking_amount || 0) > 0 ? ` (${formatCurrency(trip.claim_amount)} km + ${formatCurrency(trip.tolls_parking_amount)} tolls/parking)` : ''}
                 </div>
                 <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px;">
                     <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
@@ -405,10 +425,14 @@ const TravelLogbookPage = {
         }
         const dist = parseFloat(form.distance_km.value) || 0;
         const rate = parseFloat(form.rate_per_km.value) || 0;
-        const claim = Math.max(0, dist * rate);
+        const tolls = Math.max(0, parseFloat(form.tolls_parking_amount && form.tolls_parking_amount.value) || 0);
+        const kmClaim = Math.max(0, dist * rate);
+        const total = kmClaim + tolls;
         const box = document.getElementById('tl-claim-preview');
         if (box) {
-            box.innerHTML = `Estimated SARS Claim: <strong>${formatCurrency(claim)}</strong> (${dist.toFixed(1)} km &times; ${formatCurrency(rate)}/km)`;
+            box.innerHTML = tolls > 0
+                ? `Estimated SARS Claim: <strong>${formatCurrency(total)}</strong> (${dist.toFixed(1)} km &times; ${formatCurrency(rate)}/km = ${formatCurrency(kmClaim)} + ${formatCurrency(tolls)} tolls/parking)`
+                : `Estimated SARS Claim: <strong>${formatCurrency(kmClaim)}</strong> (${dist.toFixed(1)} km &times; ${formatCurrency(rate)}/km)`;
         }
     },
 
@@ -426,6 +450,7 @@ const TravelLogbookPage = {
             end_odometer: f.end_odometer.value !== '' ? Number(f.end_odometer.value) : null,
             distance_km: f.distance_km.value !== '' ? Number(f.distance_km.value) : null,
             rate_per_km: Number(f.rate_per_km.value),
+            tolls_parking_amount: f.tolls_parking_amount && f.tolls_parking_amount.value !== '' ? Number(f.tolls_parking_amount.value) : 0,
             notes: f.notes.value.trim() || null,
         };
         try {
@@ -469,7 +494,9 @@ const TravelLogbookPage = {
             ? unposted.filter(t => this._selectedTripIds.has(t.id))
             : unposted;
         const totalKm = chosen.reduce((s, t) => s + Number(t.distance_km || 0), 0);
-        const totalAmt = chosen.reduce((s, t) => s + Number(t.claim_amount || 0), 0);
+        const totalKmClaim = chosen.reduce((s, t) => s + Number(t.claim_amount || 0), 0);
+        const totalTolls = chosen.reduce((s, t) => s + Number(t.tolls_parking_amount || 0), 0);
+        const totalAmt = totalKmClaim + totalTolls;
 
         const accounts = await API.get('/accounts');
         const active = accounts.filter(a => a.is_active !== false);
@@ -477,6 +504,7 @@ const TravelLogbookPage = {
         const creditAccts = active.filter(a => ['asset', 'liability', 'equity'].includes(a.account_type));
 
         const defaultExp = expAccts.find(a => /motor|vehicle|travel|fuel|petrol/i.test(a.name || '')) || expAccts[0];
+        const defaultTollsExp = expAccts.find(a => /toll|parking/i.test(a.name || '')) || null;
         const defaultCredit = creditAccts.find(a => a.bank_kind || /current|cheque|checking|bank/i.test(a.name || ''))
             || creditAccts.find(a => /director|shareholder|loan/i.test(a.name || ''))
             || creditAccts[0];
@@ -484,19 +512,28 @@ const TravelLogbookPage = {
         const expOpts = expAccts.map(a =>
             `<option value="${a.id}"${defaultExp && a.id === defaultExp.id ? ' selected' : ''}>${escapeHtml(a.account_number ? `${a.account_number} — ${a.name}` : a.name)}</option>`
         ).join('');
+        const tollsExpOpts = [
+            `<option value=""${!defaultTollsExp ? ' selected' : ''}>Same as Travel Expense Account</option>`,
+            ...expAccts.map(a =>
+                `<option value="${a.id}"${defaultTollsExp && a.id === defaultTollsExp.id ? ' selected' : ''}>${escapeHtml(a.account_number ? `${a.account_number} — ${a.name}` : a.name)}</option>`
+            ),
+        ].join('');
         const creditOpts = creditAccts.map(a =>
             `<option value="${a.id}"${defaultCredit && a.id === defaultCredit.id ? ' selected' : ''}>${escapeHtml(a.account_number ? `${a.account_number} — ${a.name}` : a.name)} (${escapeHtml(a.account_type)})</option>`
         ).join('');
 
         const tripIdsJson = JSON.stringify(chosen.map(t => t.id));
+        const breakdownText = totalTolls > 0
+            ? `(${totalKm.toFixed(1)} km = ${formatCurrency(totalKmClaim)} + ${formatCurrency(totalTolls)} tolls/parking)`
+            : `(${totalKm.toFixed(1)} km)`;
         openModal('Post Reimbursive Travel Claim to Books', `
             <form id="tl-post-form" onsubmit="TravelLogbookPage.submitPostClaim(event)">
                 <input type="hidden" name="trip_ids" value="${escapeHtml(tripIdsJson)}">
                 <div style="padding:10px 12px; border-radius:6px; background:rgba(45,106,79,0.12); border:1px solid rgba(45,106,79,0.35); margin-bottom:12px; font-size:13px;">
                     Posting <strong>${chosen.length} business trip${chosen.length === 1 ? '' : 's'}</strong>
-                    (${totalKm.toFixed(1)} km) &rarr; <strong>${formatCurrency(totalAmt)}</strong><br>
+                    ${breakdownText} &rarr; <strong>${formatCurrency(totalAmt)}</strong><br>
                     <span style="font-size:11.5px; color:var(--text-muted,#9ca3af);">
-                        Posted as a balanced Expense (<strong>0% VAT</strong> — SARS reimbursive travel is exempt/out of scope for VAT).
+                        Posted as a balanced Expense (<strong>0% VAT</strong> — SARS reimbursive travel &amp; toll/parking pass-throughs are out of scope for VAT).
                     </span>
                 </div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -514,9 +551,14 @@ const TravelLogbookPage = {
                     <input type="text" name="payee" required value="Director Travel Reimbursement">
                 </div>
                 <div class="form-group">
-                    <label>Debit Expense Account *</label>
+                    <label>Debit Travel Expense Account *</label>
                     <select name="expense_account_id" required>${expOpts}</select>
                 </div>
+                ${totalTolls > 0 ? `
+                <div class="form-group">
+                    <label>Debit Tolls &amp; Parking Expense Account <span style="font-weight:400; font-size:11px; color:var(--text-muted,#9ca3af);">(optional — split onto its own P&amp;L line)</span></label>
+                    <select name="tolls_expense_account_id">${tollsExpOpts}</select>
+                </div>` : ''}
                 <div class="form-group">
                     <label>Credit Account (Bank EFT now, or Director/Shareholder Loan to pay later) *</label>
                     <select name="paid_from_account_id" required>${creditOpts}</select>
@@ -540,6 +582,7 @@ const TravelLogbookPage = {
             trip_ids: JSON.parse(f.trip_ids.value),
             expense_date: f.expense_date.value,
             expense_account_id: Number(f.expense_account_id.value),
+            tolls_expense_account_id: (f.tolls_expense_account_id && f.tolls_expense_account_id.value) ? Number(f.tolls_expense_account_id.value) : null,
             paid_from_account_id: Number(f.paid_from_account_id.value),
             payee: f.payee.value.trim(),
             reference: f.reference.value.trim() || null,

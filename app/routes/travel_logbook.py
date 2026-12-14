@@ -107,10 +107,14 @@ def _active_posted_id(trip: TravelTrip, voided_ids: set[int]) -> Optional[int]:
 
 def _serialize_vehicle(v: TravelVehicle, trips: list[TravelTrip], voided_ids: set[int]) -> VehicleOut:
     biz_km = sum((Decimal(str(t.distance_km)) for t in trips), Decimal("0"))
-    total_claim = sum((Decimal(str(t.claim_amount)) for t in trips), Decimal("0"))
+    total_km_claim = sum((Decimal(str(t.claim_amount)) for t in trips), Decimal("0"))
+    total_tolls = sum((Decimal(str(t.tolls_parking_amount or 0)) for t in trips), Decimal("0"))
+    total_claim = total_km_claim + total_tolls
     unposted = [t for t in trips if _active_posted_id(t, voided_ids) is None]
     unposted_km = sum((Decimal(str(t.distance_km)) for t in unposted), Decimal("0"))
-    unposted_claim = sum((Decimal(str(t.claim_amount)) for t in unposted), Decimal("0"))
+    unposted_km_claim = sum((Decimal(str(t.claim_amount)) for t in unposted), Decimal("0"))
+    unposted_tolls = sum((Decimal(str(t.tolls_parking_amount or 0)) for t in unposted), Decimal("0"))
+    unposted_claim = unposted_km_claim + unposted_tolls
 
     total_annual_km: Optional[float] = None
     private_km: Optional[float] = None
@@ -143,14 +147,18 @@ def _serialize_vehicle(v: TravelVehicle, trips: list[TravelTrip], voided_ids: se
         private_km=private_km,
         business_pct=business_pct,
         total_claim_amount=float(_round2(total_claim)),
+        total_tolls_parking=float(_round2(total_tolls)),
         unposted_count=len(unposted),
         unposted_km=float(_round1(unposted_km)),
         unposted_claim_amount=float(_round2(unposted_claim)),
+        unposted_tolls_parking=float(_round2(unposted_tolls)),
     )
 
 
 def _serialize_trip(t: TravelTrip, voided_ids: set[int]) -> TripOut:
     active_txn = _active_posted_id(t, voided_ids)
+    km_claim = _round2(Decimal(str(t.claim_amount)))
+    tolls = _round2(Decimal(str(t.tolls_parking_amount or 0)))
     return TripOut(
         id=t.id,
         vehicle_id=t.vehicle_id,
@@ -166,7 +174,9 @@ def _serialize_trip(t: TravelTrip, voided_ids: set[int]) -> TripOut:
         end_odometer=float(t.end_odometer) if t.end_odometer is not None else None,
         distance_km=float(t.distance_km),
         rate_per_km=float(t.rate_per_km),
-        claim_amount=float(t.claim_amount),
+        claim_amount=float(km_claim),
+        tolls_parking_amount=float(tolls),
+        total_claim_amount=float(_round2(km_claim + tolls)),
         posted_transaction_id=active_txn,
         posted_at=t.posted_at if active_txn else None,
         notes=t.notes or "",
@@ -403,6 +413,7 @@ def create_trip(data: TripCreate, db: Session = Depends(get_db)):
     dist = _resolve_distance(data.distance_km, data.start_odometer, data.end_odometer)
     rate = _round2(Decimal(str(data.rate_per_km))) if data.rate_per_km is not None else Decimal(str(vehicle.rate_per_km))
     claim = _round2(dist * rate)
+    tolls = _round2(Decimal(str(data.tolls_parking_amount or 0)))
 
     trip = TravelTrip(
         vehicle_id=vehicle.id,
@@ -416,6 +427,7 @@ def create_trip(data: TripCreate, db: Session = Depends(get_db)):
         distance_km=dist,
         rate_per_km=rate,
         claim_amount=claim,
+        tolls_parking_amount=tolls,
         notes=(data.notes or "").strip() or None,
     )
     db.add(trip)
@@ -488,6 +500,8 @@ def update_trip(trip_id: int, data: TripUpdate, db: Session = Depends(get_db)):
     if data.rate_per_km is not None:
         trip.rate_per_km = _round2(Decimal(str(data.rate_per_km)))
     trip.claim_amount = _round2(Decimal(str(trip.distance_km)) * Decimal(str(trip.rate_per_km)))
+    if "tolls_parking_amount" in data.model_fields_set and data.tolls_parking_amount is not None:
+        trip.tolls_parking_amount = _round2(Decimal(str(data.tolls_parking_amount)))
     if data.notes is not None:
         trip.notes = data.notes.strip() or None
 
@@ -540,6 +554,13 @@ def post_travel_claim(data: PostClaimRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Expense account not found")
     refuse_control_account(expense_acct, "The travel claim")
 
+    tolls_acct = expense_acct
+    if data.tolls_expense_account_id is not None:
+        tolls_acct = db.query(Account).filter(Account.id == data.tolls_expense_account_id).first()
+        if not tolls_acct:
+            raise HTTPException(status_code=404, detail="Tolls & parking expense account not found")
+        refuse_control_account(tolls_acct, "The tolls & parking claim")
+
     paid_from = db.query(Account).filter(Account.id == data.paid_from_account_id).first()
     if not paid_from:
         raise HTTPException(status_code=404, detail="Paid-from / credit account not found")
@@ -548,7 +569,7 @@ def post_travel_claim(data: PostClaimRequest, db: Session = Depends(get_db)):
             status_code=400,
             detail="Paid-from account must be a Bank/Asset, Liability (e.g. Director Loan), or Equity account",
         )
-    if paid_from.id == expense_acct.id:
+    if paid_from.id == expense_acct.id or paid_from.id == tolls_acct.id:
         raise HTTPException(status_code=400, detail="Expense and paid-from accounts must differ")
 
     trips = (
@@ -572,7 +593,9 @@ def post_travel_claim(data: PostClaimRequest, db: Session = Depends(get_db)):
         )
 
     total_km = sum((Decimal(str(t.distance_km)) for t in trips), Decimal("0"))
-    total_claim = _round2(sum((Decimal(str(t.claim_amount)) for t in trips), Decimal("0")))
+    total_km_claim = _round2(sum((Decimal(str(t.claim_amount)) for t in trips), Decimal("0")))
+    total_tolls = _round2(sum((Decimal(str(t.tolls_parking_amount or 0)) for t in trips), Decimal("0")))
+    total_claim = _round2(total_km_claim + total_tolls)
     if total_claim <= 0:
         raise HTTPException(status_code=400, detail="Total travel claim amount must be positive")
 
@@ -582,34 +605,55 @@ def post_travel_claim(data: PostClaimRequest, db: Session = Depends(get_db)):
     vehicle_names = sorted({t.vehicle.name for t in trips if t.vehicle})
     veh_str = ", ".join(vehicle_names)
 
-    summary_desc = (
+    km_desc = (
         f"SARS Reimbursive Travel Claim: {total_km:.1f} km ({len(trips)} trip"
         f"{'s' if len(trips) != 1 else ''}, {date_span})"
     )
     if veh_str:
-        summary_desc += f" — {veh_str}"
+        km_desc += f" — {veh_str}"
+
+    summary_desc = km_desc
+    if total_tolls > 0:
+        summary_desc += f" + R{total_tolls:,.2f} tolls/parking"
     if data.notes and data.notes.strip():
         summary_desc += f" | {data.notes.strip()}"
 
     payee = data.payee.strip()
     ref = (data.reference or "").strip() or f"KM-{data.expense_date.strftime('%Y%m%d')}"
 
-    journal_lines = [
-        {
+    journal_lines = []
+    if total_km_claim > 0:
+        journal_lines.append({
             "account_id": expense_acct.id,
-            "debit": total_claim,
+            "debit": total_km_claim,
             "credit": Decimal("0"),
-            "description": summary_desc,
+            "description": km_desc,
             "vat_code": "out_of_scope",
             "is_capital_goods": False,
-        },
-        {
-            "account_id": paid_from.id,
-            "debit": Decimal("0"),
-            "credit": total_claim,
-            "description": f"Travel reimbursement — {payee}",
-        },
-    ]
+        })
+    if total_tolls > 0:
+        tolls_desc = (
+            f"Business Tolls & Parking Reimbursement ({len(trips)} trip"
+            f"{'s' if len(trips) != 1 else ''}, {date_span} — SARS s8(1)(b) pass-through)"
+        )
+        journal_lines.append({
+            "account_id": tolls_acct.id,
+            "debit": total_tolls,
+            "credit": Decimal("0"),
+            "description": tolls_desc,
+            "vat_code": "out_of_scope",
+            "is_capital_goods": False,
+        })
+    journal_lines.append({
+        "account_id": paid_from.id,
+        "debit": Decimal("0"),
+        "credit": total_claim,
+        "description": (
+            f"Travel & tolls reimbursement — {payee}"
+            if total_tolls > 0
+            else f"Travel reimbursement — {payee}"
+        ),
+    })
 
     txn = create_journal_entry(
         db,
@@ -633,9 +677,12 @@ def post_travel_claim(data: PostClaimRequest, db: Session = Depends(get_db)):
         "transaction_id": txn.id,
         "trip_count": len(trips),
         "total_km": float(_round1(total_km)),
+        "total_km_claim": float(total_km_claim),
+        "total_tolls_parking": float(total_tolls),
         "total_claim": float(total_claim),
         "reference": ref,
         "expense_account": expense_acct.name,
+        "tolls_expense_account": tolls_acct.name if total_tolls > 0 else None,
         "paid_from_account": paid_from.name,
     }
 
@@ -679,10 +726,18 @@ def logbook_summary(
 
     business_km = sum((Decimal(str(t.distance_km)) for t in trips), Decimal("0"))
     prescribed_total = _round2(sum((Decimal(str(t.claim_amount)) for t in trips), Decimal("0")))
+    tolls_total = _round2(sum((Decimal(str(t.tolls_parking_amount or 0)) for t in trips), Decimal("0")))
+    combined_total = _round2(prescribed_total + tolls_total)
+
     unposted_trips = [t for t in trips if _active_posted_id(t, voided) is None]
     unposted_km = sum((Decimal(str(t.distance_km)) for t in unposted_trips), Decimal("0"))
     unposted_claim = _round2(sum((Decimal(str(t.claim_amount)) for t in unposted_trips), Decimal("0")))
+    unposted_tolls = _round2(sum((Decimal(str(t.tolls_parking_amount or 0)) for t in unposted_trips), Decimal("0")))
+    unposted_combined = _round2(unposted_claim + unposted_tolls)
+
     posted_claim = _round2(prescribed_total - unposted_claim)
+    posted_tolls = _round2(tolls_total - unposted_tolls)
+    posted_combined = _round2(combined_total - unposted_combined)
 
     # Annual bookend odometer calculations (when a specific vehicle is chosen, or single active vehicle)
     total_annual_km: Optional[float] = None
@@ -766,10 +821,16 @@ def logbook_summary(
         "private_km": private_km,
         "business_pct": business_pct,
         "prescribed_claim_total": float(prescribed_total),
+        "tolls_parking_total": float(tolls_total),
+        "combined_claim_total": float(combined_total),
         "posted_claim_total": float(posted_claim),
+        "posted_tolls_parking": float(posted_tolls),
+        "posted_combined_total": float(posted_combined),
         "unposted_count": len(unposted_trips),
         "unposted_km": float(_round1(unposted_km)),
         "unposted_claim_total": float(unposted_claim),
+        "unposted_tolls_parking": float(unposted_tolls),
+        "unposted_combined_total": float(unposted_combined),
         "actual_vehicle_expenses": float(actual_vehicle_expenses),
         "actual_vehicle_accounts": [a.name for a in matched_accts],
         "actual_deductible_estimate": actual_deductible,
@@ -809,12 +870,17 @@ def build_travel_logbook_csv(
         "End Odometer",
         "Business km",
         "Rate (R/km)",
-        "Claim Amount (R)",
+        "Km Claim (R)",
+        "Tolls & Parking (R)",
+        "Total Claim (R)",
         "Posted Expense #",
         "Notes",
     ])
     for t in reversed(trips):  # chronological for SARS audit
         posted = _active_posted_id(t, voided)
+        km_claim = _round2(Decimal(str(t.claim_amount)))
+        tolls = _round2(Decimal(str(t.tolls_parking_amount or 0)))
+        tot = _round2(km_claim + tolls)
         w.writerow([
             t.trip_date.isoformat(),
             t.vehicle.name if t.vehicle else "",
@@ -827,7 +893,9 @@ def build_travel_logbook_csv(
             f"{float(t.end_odometer):.1f}" if t.end_odometer is not None else "",
             f"{float(t.distance_km):.1f}",
             f"{float(t.rate_per_km):.2f}",
-            f"{float(t.claim_amount):.2f}",
+            f"{float(km_claim):.2f}",
+            f"{float(tolls):.2f}",
+            f"{float(tot):.2f}",
             str(posted) if posted else "",
             t.notes or "",
         ])

@@ -54,9 +54,11 @@ class VehicleOut(StrictModel):
     private_km: Optional[float] = None
     business_pct: Optional[float] = None
     total_claim_amount: float = 0.0
+    total_tolls_parking: float = 0.0
     unposted_count: int = 0
     unposted_km: float = 0.0
     unposted_claim_amount: float = 0.0
+    unposted_tolls_parking: float = 0.0
 
 
 class TripCreate(StrictModel):
@@ -70,6 +72,7 @@ class TripCreate(StrictModel):
     end_odometer: Optional[float] = None
     distance_km: Optional[float] = None
     rate_per_km: Optional[float] = Field(default=None, gt=0)
+    tolls_parking_amount: float = Field(default=0.0, ge=0)
     notes: Optional[str] = None
 
 
@@ -84,6 +87,7 @@ class TripUpdate(StrictModel):
     end_odometer: Optional[float] = None
     distance_km: Optional[float] = None
     rate_per_km: Optional[float] = Field(default=None, gt=0)
+    tolls_parking_amount: Optional[float] = Field(default=None, ge=0)
     notes: Optional[str] = None
 
 
@@ -103,6 +107,8 @@ class TripOut(StrictModel):
     distance_km: float
     rate_per_km: float
     claim_amount: float
+    tolls_parking_amount: float = 0.0
+    total_claim_amount: float = 0.0
     posted_transaction_id: Optional[int] = None
     posted_at: Optional[datetime] = None
     notes: str = ""
@@ -112,6 +118,7 @@ class PostClaimRequest(StrictModel):
     trip_ids: List[int] = Field(..., min_length=1)
     expense_date: date
     expense_account_id: int
+    tolls_expense_account_id: Optional[int] = None
     paid_from_account_id: int
     payee: str = Field(default="Director / Owner Travel Reimbursement", min_length=1, max_length=200)
     reference: Optional[str] = Field(default=None, max_length=60)

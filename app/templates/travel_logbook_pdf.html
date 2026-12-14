@@ -275,6 +275,11 @@
             <div class="kpi-sub">@ {{ summary.rate_per_km | currency }}/km (SARS rate)</div>
         </div>
         <div class="kpi-card">
+            <div class="kpi-label">Tolls &amp; Parking</div>
+            <div class="kpi-val">{{ (summary.tolls_parking_total or 0) | currency }}</div>
+            <div class="kpi-sub">Total claim: {{ (summary.combined_claim_total or summary.prescribed_claim_total) | currency }}</div>
+        </div>
+        <div class="kpi-card">
             <div class="kpi-label">Annual Total Distance</div>
             <div class="kpi-val">{% if summary.total_annual_km is not none %}{{ "%.1f"|format(summary.total_annual_km) }} km{% else %}Not set{% endif %}</div>
             <div class="kpi-sub">{% if summary.private_km is not none %}Private: {{ "%.1f"|format(summary.private_km) }} km{% else %}Set 1 Mar &amp; 28 Feb odometer{% endif %}</div>
@@ -289,18 +294,20 @@
     <div class="bookend-box">
         <div><strong>1 March Opening Odometer:</strong> {% if summary.opening_odometer is not none %}{{ "%.1f"|format(summary.opening_odometer) }} km{% else %}________________ km{% endif %}</div>
         <div><strong>28 Feb Closing Odometer:</strong> {% if summary.closing_odometer is not none %}{{ "%.1f"|format(summary.closing_odometer) }} km{% else %}________________ km{% endif %}</div>
-        <div><strong>Posted to Books:</strong> {{ summary.posted_claim_total | currency }}</div>
+        <div><strong>Posted to Books:</strong> {{ (summary.posted_combined_total if summary.posted_combined_total is defined else summary.posted_claim_total) | currency }}</div>
     </div>
 
     <table class="trips">
         <thead>
             <tr>
-                <th style="width:72px;">Date</th>
+                <th style="width:68px;">Date</th>
                 <th>From &rarr; To</th>
                 <th>Business Purpose / Client</th>
-                <th class="r" style="width:92px;">Odometer</th>
-                <th class="r" style="width:58px;">Km</th>
-                <th class="r" style="width:76px;">Claim</th>
+                <th class="r" style="width:82px;">Odometer</th>
+                <th class="r" style="width:48px;">Km</th>
+                <th class="r" style="width:68px;">Km Claim</th>
+                <th class="r" style="width:62px;">Tolls/Park</th>
+                <th class="r" style="width:72px;">Total</th>
             </tr>
         </thead>
         <tbody>
@@ -312,9 +319,11 @@
                 <td class="r">{% if t.start_odometer is not none and t.end_odometer is not none %}{{ "%.0f"|format(t.start_odometer) }}–{{ "%.0f"|format(t.end_odometer) }}{% else %}&mdash;{% endif %}</td>
                 <td class="r">{{ "%.1f"|format(t.distance_km) }}</td>
                 <td class="r">{{ t.claim_amount | currency }}</td>
+                <td class="r">{% if t.tolls_parking_amount and t.tolls_parking_amount > 0 %}{{ t.tolls_parking_amount | currency }}{% else %}&mdash;{% endif %}</td>
+                <td class="r">{{ t.total_claim_amount | currency }}</td>
             </tr>
             {% else %}
-            <tr><td colspan="6" style="text-align:center; color:#6c7a74; padding:16px;">No business trips recorded in this period.</td></tr>
+            <tr><td colspan="8" style="text-align:center; color:#6c7a74; padding:16px;">No business trips recorded in this period.</td></tr>
             {% endfor %}
         </tbody>
         <tfoot>
@@ -322,6 +331,8 @@
                 <td colspan="4">TOTAL BUSINESS TRAVEL ({{ summary.trip_count }} trip{{ '' if summary.trip_count == 1 else 's' }})</td>
                 <td class="r">{{ "%.1f"|format(summary.business_km) }}</td>
                 <td class="r">{{ summary.prescribed_claim_total | currency }}</td>
+                <td class="r">{{ (summary.tolls_parking_total or 0) | currency }}</td>
+                <td class="r">{{ (summary.combined_claim_total or summary.prescribed_claim_total) | currency }}</td>
             </tr>
         </tfoot>
     </table>
