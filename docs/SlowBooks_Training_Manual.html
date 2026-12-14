@@ -601,6 +601,7 @@
 
     <div class="nav-group">Money Out (Costs)</div>
     <a class="nav-item" href="#expenses"><span class="ico">&#129534;</span> Suppliers, Bills &amp; Expenses</a>
+    <a class="nav-item" href="#travel-logbook"><span class="ico">&#128663;</span> Travel &amp; Km Logbook</a>
 
     <div class="nav-group">Bank &amp; Books</div>
     <a class="nav-item" href="#banking"><span class="ico">&#127974;</span> Banking &amp; SA CSV Import</a>
@@ -887,6 +888,53 @@
       </details>
     </section>
 
+    <!-- 5B. SARS TRAVEL & KM LOGBOOK -->
+    <section class="chapter searchable-block" id="travel-logbook">
+      <div class="chapter-head">
+        <h2>Travel &amp; Km Logbook (SARS R4.95/km + Tolls &amp; Parking)</h2>
+        <span class="chapter-tag">SARS Travel</span>
+      </div>
+
+      <details class="topic searchable-item" id="topic-logbook-setup" open>
+        <summary><span class="sum-left">How the SARS Logbook Works (1 March &amp; 28 Feb Odometer)</span><span class="sum-path">Accounting / Travel &amp; Km Logbook</span></summary>
+        <div class="topic-body">
+          <p>Under South African tax law, you can claim business travel on a personal car used for your <strong>(Pty) Ltd</strong> (or Sole Prop) as long as you keep a SARS-compliant logbook:</p>
+          <ol class="steps">
+            <li><strong>Add your vehicle once a year:</strong> Open <strong>Travel &amp; Km Logbook &rarr; Vehicles &amp; Odometer</strong> and enter your vehicle's <strong>1 March opening odometer</strong>. At tax year-end (28/29 Feb), enter the <strong>closing odometer</strong>. Per-trip start/end odometer readings are optional — SARS only requires the annual 1 March &amp; 28 Feb readings plus each trip's details.</li>
+            <li><strong>Log each business trip:</strong> Click <strong>+ Log Trip</strong> and enter <strong>Date</strong>, <strong>From &rarr; To</strong>, <strong>Business Purpose</strong> (e.g. <em>Deliver essential oils to stockist</em>), and <strong>Distance (km)</strong>. SlowBooks automatically calculates the <strong>2026/2027 SARS prescribed rate of R4.95/km</strong>.</li>
+            <li><strong>Add Tolls / Parking (optional):</strong> If you paid highway tolls or business parking on that trip, enter the amount in <strong>Tolls / Parking (R)</strong>. Under SARS s8(1)(b), actual tolls and business parking are the <em>only</em> travel costs that can be reimbursed tax-free <strong>on top of</strong> R4.95/km.</li>
+          </ol>
+          <div class="callout"><strong>Why not claim petrol slips as well?</strong> When a <strong>(Pty) Ltd</strong> reimburses a personal vehicle at <strong>R4.95/km</strong>, that rate already covers fuel, wear-and-tear, insurance, and servicing. Claiming personal petrol slips as well would double-dip (except tolls &amp; parking!). SlowBooks also shows a live <strong>Prescribed Rate vs Actual Vehicle Costs &times; Business %</strong> comparison box so you can see which method gives the bigger deduction.</div>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-post-travel">
+        <summary><span class="sum-left">What "Post Travel Claim" Means &amp; Why You Need To Do It</span><span class="sum-path">Travel &amp; Km Logbook &rarr; Post Travel Claim</span></summary>
+        <div class="topic-body">
+          <p>Trips sitting in your logbook as <strong>UNPOSTED</strong> are only in your mileage diary — they are <strong>not yet in your official accounting books</strong> (Profit &amp; Loss, Bank, or IRP6 Provisional Tax).</p>
+          <p>Clicking <strong>Post Travel Claim</strong> (e.g. once a month) converts your unposted trips into one balanced <strong>0% VAT Expense</strong> in SlowBooks and locks those trips as <strong>Posted</strong> so they can't be claimed twice:</p>
+          <table class="ref">
+            <thead><tr><th>How You Pay It Out</th><th>Pick This Credit Account</th><th>What Happens in Your Books</th></tr></thead>
+            <tbody>
+              <tr><td>You EFT the claim from the business bank account</td><td><strong>Business Cheque / Bank Account</strong></td><td>Reduces your taxable profit <em>and</em> records the tax-free EFT payout from the bank.</td></tr>
+              <tr><td>The business keeps the cash for now</td><td><strong>Director / Shareholder Loan</strong></td><td>Still reduces The Oil Jar's taxable profit right now, and tracks what the company owes you to withdraw tax-free later.</td></tr>
+            </tbody>
+          </table>
+          <p style="margin-top:8px;">If your selected trips include <strong>Tolls / Parking</strong>, you can optionally split tolls onto their own <strong>Tolls &amp; Parking</strong> expense account on your Profit &amp; Loss so you can track yearly toll/parking spend separately.</p>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-logbook-export">
+        <summary><span class="sum-left">Yearly Tracking, SARS PDF &amp; CSV Exports</span><span class="sum-path">Travel &amp; Km Logbook</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>Yearly KPI Cards:</strong> See total <strong>Business Distance</strong>, <strong>SARS Rate Claim</strong>, <strong>Yearly Tolls &amp; Parking</strong> (Posted vs Unposted), and <strong>SARS Audit Readiness</strong> at a glance.</li>
+            <li><strong>SARS PDF &amp; CSV:</strong> Download a forest-green A4 <strong>SARS Travel Logbook PDF</strong> (with 1 Mar / 28 Feb odometer bookends, trip table, tolls/parking, and Section 29 declaration) or CSV anytime. It is also included automatically inside the <strong>SARS 5-Year Audit ZIP</strong>.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
     <!-- 6. BANKING & RECONCILIATION -->
     <section class="chapter searchable-block" id="banking">
       <div class="chapter-head">
@@ -998,8 +1046,8 @@
           <p>SlowBooks Pro 2026 (SA Edition) includes three built-in South African statutory tools under <strong>Reports</strong>:</p>
           <ol class="steps">
             <li><strong>SARS VAT201 Return:</strong> (For VAT-registered businesses — stays hidden/optional if you are not VAT-registered.) Calculates Fields 1–4 (Output VAT), Fields 14–15 (Input VAT on capital &amp; non-capital goods), Field 19/20 (Net VAT Payable/Refundable), reconciles against your GL accounts <code>2200</code> &amp; <code>2215</code>, and exports a CSV ready for eFiling.</li>
-            <li><strong>IRP6 Provisional Tax Helper:</strong> Runs on your South African tax year (1 March – 28/29 Feb). Estimates your 1st Period (August, 6-month) and 2nd Period (February, 12-month) taxable income and tax payable using <strong>Small Business Corporation (SBC)</strong>, <strong>Standard Company (27%)</strong>, or <strong>Sole Proprietor</strong> tables.</li>
-            <li><strong>SARS 5-Year Audit Export (ZIP):</strong> SARS requires you to keep records for 5 years. One click downloads a complete 7-file ZIP pack (README, Trial Balance, General Ledger, VAT201, Sales Invoices &amp; Credit Notes, Supplier Bills &amp; Credits, and Audit Log) to hand straight to your accountant or SARS auditor.</li>
+            <li><strong>IRP6 Provisional Tax Helper &amp; Entity Comparison:</strong> Runs on your South African tax year (1 March – 28/29 Feb). Estimates your 1st Period (August, 6-month) and 2nd Period (February, 12-month) taxable income using <strong>2026/2027 SARS</strong> tables for <strong>Small Business Corporation (SBC: 0% up to R99k, then 7% / 21% / 27%)</strong>, <strong>Standard Company (27%)</strong>, or <strong>Sole Proprietor</strong> (R17,820 primary rebate). Includes an interactive <strong>(Pty) Ltd vs Sole Proprietor Tax Comparison</strong> calculator pre-filled from your live projected profit.</li>
+            <li><strong>SARS 5-Year Audit Export (ZIP):</strong> SARS requires you to keep records for 5 years. One click downloads a complete 8-file ZIP pack (README, Trial Balance, General Ledger, VAT201, Sales Invoices &amp; Credit Notes, Supplier Bills &amp; Credits, SARS Travel Logbook CSV, and Audit Log) to hand straight to your accountant or SARS auditor.</li>
           </ol>
           <div class="callout warn"><strong>Not VAT-Registered?</strong> Leave <em>VAT Registered</em> set to <strong>No</strong> in Settings (the default). You can turn it on anytime if your turnover crosses the R1 million mandatory threshold or you register voluntarily.</div>
         </div>
