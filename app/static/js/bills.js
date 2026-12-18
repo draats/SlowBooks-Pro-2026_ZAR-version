@@ -19,7 +19,7 @@ const BillsPage = {
             headerHtml: `<div class="btn-group">
                     <button class="btn btn-primary" ${App.shortcutAttrs('B', 'Enter Bill')} onclick="BillsPage.showForm()">+ Enter Bill</button>
                     <button class="btn btn-secondary" onclick="BillsPage.showPayForm()">Pay Bills</button>
-                    <button class="btn btn-secondary" onclick="BillsPage.showPrintChecks()" title="Print the cheques Pay Bills wrote, in one go">${T('Print Checks')}</button>
+                    ${Terms.isZA() ? '' : `<button class="btn btn-secondary" onclick="BillsPage.showPrintChecks()" title="Print the checks Pay Bills wrote, in one go">${T('Print Checks')}</button>`}
                     <button class="btn btn-secondary" data-write onclick="App.navigate('#/bill-entry')" title="A stack of bills, one after another">Quick Entry</button>
                 </div>` + (all ? '' : listCapNote(rows, 500, 'BillsPage.showAll()', 'bills')),
             filter: {
@@ -214,6 +214,7 @@ const BillsPage = {
     // check; ACH, cash and card payments have none to print.
     // `withMemo`: the payment's own view, which saves its memo field first.
     _printCheckButton(p, withMemo = false) {
+        if (typeof Terms !== 'undefined' && Terms.isZA && Terms.isZA()) return '';
         const byCheck = !p.method || p.method === 'check' || !!p.check_number;
         if (p.is_voided || !byCheck) return '';
         const url = `/api/checks/print?bill_payment_id=${p.id}`;
@@ -1094,7 +1095,7 @@ const BillsPage = {
                     <div class="form-group"><label>Method</label>
                         <select name="method">
                             ${Terms.isZA()
-                                ? '<option value="ach">EFT</option><option value="cash">Cash</option><option value="credit_card">Credit Card</option><option value="check">Cheque</option>'
+                                ? '<option value="ach">EFT</option><option value="cash">Cash</option><option value="credit_card">Credit Card</option><option value="other">Other</option>'
                                 : '<option value="check">Check</option><option value="ach">ACH</option><option value="cash">Cash</option><option value="credit_card">Credit Card</option>'}
                         </select></div>
                     <div class="form-group"><label>${T('Check #')}</label>

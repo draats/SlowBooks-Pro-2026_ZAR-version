@@ -100,6 +100,7 @@ class Invoice(Base):
     tax_amount = Column(Numeric(15, 2), default=0)
     total = Column(Numeric(15, 2), default=0)
     vat_inclusive = Column(Boolean, nullable=False, default=False, server_default=false())
+    show_discounts_on_pdf = Column(Boolean, nullable=False, default=False, server_default=false())
     amount_paid = Column(Numeric(15, 2), default=0)
     balance_due = Column(Numeric(15, 2), default=0)
 
@@ -265,6 +266,8 @@ class InvoiceLine(Base):
     # Unit price to four places: bulk goods are priced like $0.045 a box.
     # The line amount is still rounded to the cent (accounting._q).
     rate = Column(Numeric(17, 4), default=0)
+    original_rate = Column(Numeric(17, 4), nullable=True)
+    discount_percent = Column(Numeric(6, 2), nullable=False, default=0, server_default="0")
     amount = Column(Numeric(15, 2), default=0)
     class_name = Column(String(100), nullable=True)
     # Per-line job / class; NULL falls back to the transaction header

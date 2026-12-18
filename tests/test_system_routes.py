@@ -141,3 +141,54 @@ def test_version_comparison():
     assert not system_routes.is_newer("2.1.0", "2.1.0")
     assert not system_routes.is_newer("2.0.9", "2.1.0")
     assert not system_routes.is_newer("", "2.1.0")
+
+
+def test_zar_tag_comparison():
+    assert system_routes.is_newer_zar("zar-v2.32.4-r4", "2.32.4", 3)
+    assert system_routes.is_newer_zar("zar-v2.33.0-r1", "2.32.4", 3)
+    assert not system_routes.is_newer_zar("zar-v2.32.4-r3", "2.32.4", 3)
+    assert not system_routes.is_newer_zar("zar-v2.32.4-r2", "2.32.4", 3)
+    assert not system_routes.is_newer_zar("zar-v2.32.4", "2.32.4", 3)
+
+
+def test_update_check_detects_newer_zar_github_release(client, monkeypatch):
+    monkeypatch.setenv("SLOWBOOKS_DESKTOP", "1")
+    _mock_manifest(
+        monkeypatch,
+        payload={
+            "tag_name": "zar-v99.0.0-r2",
+            "name": "SlowBooks Pro 2026 ZAR — v99.0.0",
+            "html_url": "https://github.com/draats/SlowBooks-Pro-2026_ZAR-version/releases/tag/zar-v99.0.0-r2",
+            "draft": False,
+            "assets": [
+                {
+                    "name": "SlowBooksPro-ZAR-windows-x64.zip",
+                    "browser_download_url": "https://github.com/draats/SlowBooks-Pro-2026_ZAR-version/releases/download/zar-v99.0.0-r2/SlowBooksPro-ZAR-windows-x64.zip",
+                },
+                {
+                    "name": "SlowBooksPro-ZAR-Setup-x64.exe",
+                    "browser_download_url": "https://github.com/draats/SlowBooks-Pro-2026_ZAR-version/releases/download/zar-v99.0.0-r2/SlowBooksPro-ZAR-Setup-x64.exe",
+                },
+            ],
+        },
+    )
+    body = client.get("/api/system/update-check").json()
+    assert body["update_available"] is True
+    assert body["update_source"] == "zar_release"
+    assert body["latest_version"] == "zar-v99.0.0-r2"
+    assert body["installer_url"].endswith("SlowBooksPro-ZAR-Setup-x64.exe")
+    assert body["download_url"] == body["installer_url"]
+
+
+def test_update_check_ignores_same_or_older_zar_release(client, monkeypatch):
+    monkeypatch.setenv("SLOWBOOKS_DESKTOP", "1")
+    _mock_manifest(
+        monkeypatch,
+        payload={
+            "tag_name": f"zar-v{__version__}-r1",
+            "html_url": "https://github.com/draats/SlowBooks-Pro-2026_ZAR-version/releases/tag/zar-v2.32.4-r1",
+            "draft": False,
+            "assets": [],
+        },
+    )
+    assert client.get("/api/system/update-check").json() == {"update_available": False}

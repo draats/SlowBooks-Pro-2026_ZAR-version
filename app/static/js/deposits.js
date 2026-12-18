@@ -62,7 +62,7 @@ const DepositsPage = {
                 <thead><tr>
                     <th scope="col" style="width:30px;"><input type="checkbox" id="dep-select-all" data-write aria-label="Select all payments" onchange="DepositsPage.toggleAll()"></th>
                     <th scope="col">Date</th><th scope="col">Received From</th><th scope="col">Description</th>
-                    <th scope="col">Check # / Ref</th><th scope="col">Method</th>
+                    <th scope="col">${Terms.isZA() ? 'EFT / Ref #' : 'Check # / Ref'}</th><th scope="col">Method</th>
                     <th scope="col" class="amount">Amount</th>
                 </tr></thead><tbody>`;
             for (const p of pending) {
@@ -182,7 +182,7 @@ const DepositsPage = {
         return `<datalist id="${bodyId}-names">${names}</datalist>
             <div class="table-container"><table>
                 <thead><tr><th scope="col">Received From</th><th scope="col">From Account</th><th scope="col">Memo</th>
-                <th scope="col">Check #</th><th scope="col">Method</th>${c.classes.length ? `<th scope="col">${T('Class')}</th>` : ''}
+                <th scope="col">${T('Check #')}</th><th scope="col">Method</th>${c.classes.length ? `<th scope="col">${T('Class')}</th>` : ''}
                 ${c.construction ? `<th scope="col">${T('Job')}</th>` : ''}<th scope="col" class="amount">Amount</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
                 <tbody id="${bodyId}">${rows}</tbody>
             </table></div>
@@ -199,8 +199,12 @@ const DepositsPage = {
             ? c.accounts : c.accounts.concat([{ id: ln.account_id, name: ln.account_name || `Account ${ln.account_id}` }]);
         const acctOpts = '<option value="">— choose an account —</option>' + accounts.map(a =>
             `<option value="${a.id}"${sel(ln.account_id, a.id)}>${escapeHtml((a.account_number ? a.account_number + ' · ' : '') + a.name)}</option>`).join('');
-        const methodOpts = '<option value="">--</option>' + DepositsPage._methods.map(m =>
-            `<option${ln.method === m ? ' selected' : ''}>${m}</option>`).join('');
+        const depMethods = (typeof Terms !== 'undefined' && Terms.isZA && Terms.isZA())
+            ? ['EFT', 'Cash', 'Credit Card', 'Other']
+            : DepositsPage._methods;
+        const methodOpts = '<option value="">--</option>' + depMethods.map(m =>
+            `<option${ln.method === m ? ' selected' : ''}>${m}</option>`).join('')
+            + (ln.method && !depMethods.includes(ln.method) ? `<option selected>${escapeHtml(ln.method)}</option>` : '');
         const classOpts = '<option value=""></option>' + c.classes.map(x =>
             `<option value="${x.id}"${sel(ln.class_id, x.id)}>${escapeHtml(x.name)}</option>`).join('');
         const jobOpts = '<option value=""></option>' + c.jobs.map(j =>
@@ -326,13 +330,13 @@ const DepositsPage = {
             ? `<h4 style="margin:12px 0 4px; font-size:12px;">Other deposits</h4>
                 <div class="table-container"><table>
                 <thead><tr><th scope="col">Date</th><th scope="col">Received From</th><th scope="col">From Account</th>
-                <th scope="col">Check #</th><th scope="col">Method</th><th scope="col" class="amount">Amount</th></tr></thead>
+                <th scope="col">${T('Check #')}</th><th scope="col">Method</th><th scope="col" class="amount">Amount</th></tr></thead>
                 <tbody>${otherRows}</tbody></table></div>`
             : '';
         const payments = rows
             ? `<div class="table-container"><table>
                 <thead><tr><th scope="col">Date</th><th scope="col">Received From</th><th scope="col">Description</th>
-                <th scope="col">Check # / Ref</th><th scope="col">Method</th><th scope="col" class="amount">Amount</th></tr></thead>
+                <th scope="col">${Terms.isZA() ? 'EFT / Ref #' : 'Check # / Ref'}</th><th scope="col">Method</th><th scope="col" class="amount">Amount</th></tr></thead>
                 <tbody>${rows}</tbody></table></div>`
             : others.length && !d.voided ? '' : `<p style="font-size:11px; color:var(--text-muted);">${d.voided
                 ? 'This deposit is void: its payments went back on the Make Deposits list.'

@@ -165,7 +165,7 @@ const TaxPage = {
                         <input name="date" type="date" required value="${todayISO()}"></div>
                     <div class="form-group"><label>Pay From Account *</label>
                         <select name="pay_from_account_id" required><option value="">Select...</option>${bankOpts}</select>${noBank}</div>
-                    <div class="form-group"><label>Check #</label>
+                    <div class="form-group"><label>${T('Check #')}</label>
                         <input name="check_number"></div>
                 </div>
                 <div class="form-actions">

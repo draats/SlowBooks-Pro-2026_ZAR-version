@@ -69,7 +69,7 @@ const SalesReceiptsPage = {
                 <strong>Date:</strong> ${formatDate(sr.date)}<br>
                 <strong>Status:</strong> ${statusBadge(sr.status)}<br>
                 ${payment && payment.method ? `<strong>Payment Method:</strong> ${escapeHtml(payment.method)}<br>` : ''}
-                ${payment && payment.check_number ? `<strong>Check #:</strong> ${escapeHtml(payment.check_number)}<br>` : ''}
+                ${payment && payment.check_number ? `<strong>${T('Check #')}:</strong> ${escapeHtml(payment.check_number)}<br>` : ''}
                 ${payment && payment.reference ? `<strong>Reference:</strong> ${escapeHtml(payment.reference)}<br>` : ''}
             </div>
             <div class="table-container"><table>
@@ -204,7 +204,7 @@ const SalesReceiptsPage = {
                         <select name="method">
                             <option value="">--</option>
                             ${Terms.isZA()
-                                ? '<option>EFT</option><option>Cash</option><option>Credit Card</option><option>Cheque</option><option>Other</option>'
+                                ? '<option>EFT</option><option>Cash</option><option>Credit Card</option><option>Other</option>'
                                 : '<option>Cash</option><option>Check</option><option>Credit Card</option><option>ACH/EFT</option><option>Other</option>'}
                         </select></div>
                     <div class="form-group"><label>${T('Check #')}</label>

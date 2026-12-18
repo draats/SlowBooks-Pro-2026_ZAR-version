@@ -161,10 +161,14 @@ const EstimatesPage = {
         if (construction && est.totals) {
             bodyHtml = EstimatesPage.constructionViewHtml(est);
         } else {
-            const linesHtml = est.lines.map(l =>
-                `<tr><td>${escapeHtml(l.description || '')}</td><td class="amount">${l.quantity}</td>
-                 <td class="amount">${SalesLines.rate(l.rate, est.currency)}</td><td class="amount">${money(l.amount)}</td></tr>`
-            ).join('');
+            const linesHtml = est.lines.map(l => {
+                const discPct = Number(l.discount_percent || 0);
+                const discNote = discPct > 0 && l.original_rate != null
+                    ? `<div style="font-size:10px; color:#2d6a4f;">Asking: ${SalesLines.rate(l.original_rate, est.currency)} (-${discPct}%${est.show_discounts_on_pdf ? ' · shown on PDF' : ' · hidden on PDF'})</div>`
+                    : '';
+                return `<tr><td>${escapeHtml(l.description || '')}</td><td class="amount">${l.quantity}</td>
+                 <td class="amount">${SalesLines.rate(l.rate, est.currency)}${discNote}</td><td class="amount">${money(l.amount)}</td></tr>`;
+            }).join('');
             bodyHtml = `<div class="table-container"><table>
                     <thead><tr><th scope="col">Description</th><th scope="col" class="amount">Qty</th><th scope="col" class="amount">Rate</th><th scope="col" class="amount">Amount</th></tr></thead>
                     <tbody>${linesHtml}</tbody>
@@ -535,15 +539,22 @@ const EstimatesPage = {
                 <div class="table-container table-container--scroll"><table class="line-items-table">
                     <thead><tr>
                         ${lineMarkup ? EstimatesPage.markupHeadHtml() : `<th scope="col">Item</th><th scope="col">Description</th>${EstimatesPage.pkgHead()}${EstimatesPage.kindHead()}${CostCodes.headHtml()}${CostTypes.headHtml()}${EstimatesPage.costHead()}${EstimatesPage.unitHead()}<th scope="col" class="col-qty">Qty</th>
-                        <th scope="col" class="col-rate">Rate</th><th scope="col" title="Sales tax applies to this line">Tax</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>`}
+                        <th scope="col" class="col-rate">Rate</th><th scope="col" style="width:68px;" title="Optional % discount deducted from the item's asking price">Disc %</th><th scope="col" title="Sales tax applies to this line">Tax</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>`}
                     </tr></thead>
                     <tbody id="est-lines">
                         ${est.lines.map((l, i) => EstimatesPage.lineRowHtml(i, l, items)).join('')}
                     </tbody>
                 </table></div>
-                <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="EstimatesPage.addLine()">+ Add Line</button>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:8px;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="EstimatesPage.addLine()">+ Add Line</button>
+                    ${Terms.isConstruction() ? '' : `<label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; color:var(--text-muted, #9ca3af);" title="When ticked, the customer PDF shows the original asking price and discount %. When unticked, the customer only sees the net discounted price.">
+                        <input type="checkbox" name="show_discounts_on_pdf" style="width:auto; margin:0;" ${est.show_discounts_on_pdf ? 'checked' : ''}>
+                        Show product discounts on customer PDF
+                    </label>`}
+                </div>
                 ${EstimatesPage.markupsBlockHtml(est)}
                 ${Terms.isConstruction() ? '' : `<div class="invoice-totals" id="est-totals">
+                    <div class="total-row" id="est-disc-row" hidden style="color:#2d6a4f;"><span class="label">Internal Discount Given</span><span class="value" id="est-disc-total">R0.00</span></div>
                     <div class="total-row"><span class="label">Subtotal</span><span class="value" id="est-subtotal">R0.00</span></div>
                     <div class="total-row"><span class="label">Tax</span><span class="value" id="est-tax">R0.00</span></div>
                     <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="est-total">R0.00</span></div>
@@ -934,14 +945,20 @@ const EstimatesPage = {
 
     lineRowHtml(idx, line, items) {
         if (EstimatesPage.isLineMarkup()) return EstimatesPage.markupRowHtml(idx, line, items);
-        return `<tr data-eline="${idx}">
+        const discPct = Number(line.discount_percent || 0);
+        const origRate = line.original_rate != null ? Number(line.original_rate) : (Number(line.rate) || 0);
+        return `<tr data-eline="${idx}" data-orig-rate="${origRate}">
             <td><select class="line-item" style="min-width:150px" onchange="EstimatesPage.itemSelected(${idx})">
                 ${ItemQuickAdd.options(items, line.item_id)}</select></td>
             <td><input class="line-desc" value="${escapeHtml(line.description || '')}"></td>
             ${EstimatesPage.pkgCell(line)}${EstimatesPage.kindCell(line)}${CostCodes.cellHtml('line-cost-code', line.cost_code_id || null)}${CostTypes.cellHtml('line-cost-type', line.cost_type || null)}
             ${EstimatesPage.costCell(line)}
             ${EstimatesPage.unitCell(line)}<td><input class="line-qty" type="number" step="1" value="${line.quantity || 1}" oninput="EstimatesPage.recalc()"></td>
-            <td><input class="line-rate money" type="number" step="0.0001" min="0" value="${Number(line.rate) || 0}" oninput="EstimatesPage.recalc()"></td>
+            <td>
+                <input class="line-rate money" type="number" step="0.0001" min="0" value="${Number(line.rate) || 0}" oninput="SalesLines.onRateInput(this.closest('tr')); EstimatesPage.recalc()">
+                <div class="line-disc-note" style="font-size:10px; color:#2d6a4f; white-space:nowrap;"${discPct > 0 ? '' : ' hidden'}>${discPct > 0 ? `Asking: ${formatCurrency(origRate)} (-${discPct}%)` : ''}</div>
+            </td>
+            <td><input class="line-disc" type="number" step="0.5" min="0" max="100" placeholder="0" style="width:62px;" value="${discPct > 0 ? discPct : ''}" oninput="SalesLines.applyDiscount(this.closest('tr')); EstimatesPage.recalc()"></td>
             <td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="EstimatesPage.recalc()"></td>
             <td class="col-amount line-amount">${formatCurrency((line.quantity||1) * (line.rate||0))}</td>
             <td><button type="button" class="btn btn-sm btn-danger" aria-label="Remove line" onclick="EstimatesPage.removeLine(${idx})">X</button></td>
@@ -1039,7 +1056,10 @@ const EstimatesPage = {
         // bid panel (lines at cost, markups under the subtotal, #551); the
         // business form keeps the standard panel.
         if (Terms.isConstruction()) EstimatesPage.renderBidTotals();
-        else SalesLines.show(t, ['est-subtotal', 'est-tax', 'est-total'], cur);
+        else {
+            SalesLines.show(t, ['est-subtotal', 'est-tax', 'est-total'], cur);
+            SalesLines.updateInternalDiscountBanner($('#est-lines'), 'est-disc-row', 'est-disc-total', cur);
+        }
         return t;
     },
 
@@ -1122,6 +1142,7 @@ const EstimatesPage = {
                 description: row.querySelector('.line-desc')?.value || '',
                 quantity: EstimatesPage.qtyFromRow(row),
                 rate: parseFloat(row.querySelector('.line-rate')?.value) || 0,
+                ...SalesLines.discountPayload(row),
                 is_taxable: row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null,
                 cost_code_id: CostCodes.fromRow(row, 'line-cost-code'),
                 cost_type: CostTypes.fromRow(row, 'line-cost-type'),
@@ -1146,6 +1167,7 @@ const EstimatesPage = {
             ...currencyPayloadFromForm(form),
             tax_rate: (parseFloat(form.tax_rate.value) || 0) / 100,
             vat_inclusive: VatUI.isInclusive(form),
+            show_discounts_on_pdf: !!(form.show_discounts_on_pdf && form.show_discounts_on_pdf.checked),
             notes: form.notes.value || null,
             class_id: classIdFromForm(form),
             job_id: jobIdFromForm(form),

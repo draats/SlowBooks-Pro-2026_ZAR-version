@@ -45,6 +45,7 @@ const SalesLines = {
         const rate = row.querySelector('.line-rate');
         if (rate) {
             rate.value = item.rate;
+            if (row.dataset) row.dataset.origRate = String(item.rate ?? '');
             // A Discount item's price is entered negative (-10.00); any other
             // item gets back the floor its box had.
             if (item.is_discount && allowNegative && rate.dataset) {
@@ -56,6 +57,7 @@ const SalesLines = {
                 delete rate.dataset.floor;
                 rate.placeholder = '';
             }
+            SalesLines.applyDiscount(row);
         }
         const tax = row.querySelector('.line-taxable');
         if (tax) {
@@ -84,6 +86,95 @@ const SalesLines = {
         const note = row.querySelector('.line-on-hand');
         if (!note) return;
         note.outerHTML = SalesLines.onHandHtml(row.querySelector('.line-item')?.value, items);
+    },
+
+    // Per-line percentage discount helpers (ZAR Edition):
+    // Keeps `row.dataset.origRate` as the asking price and sets `.line-rate`
+    // to the net discounted price so GL, VAT, and totals stay exact.
+    applyDiscount(row) {
+        if (!row) return;
+        const rateEl = row.querySelector('.line-rate');
+        const discEl = row.querySelector('.line-disc');
+        const noteEl = row.querySelector('.line-disc-note');
+        if (!rateEl || !discEl) return;
+        let disc = parseFloat(discEl.value);
+        if (!Number.isFinite(disc) || disc < 0) disc = 0;
+        if (disc > 100) { disc = 100; discEl.value = '100'; }
+        let orig = parseFloat(row.dataset.origRate);
+        if (!Number.isFinite(orig)) {
+            orig = parseFloat(rateEl.value) || 0;
+            row.dataset.origRate = String(orig);
+        }
+        if (disc > 0 && orig > 0) {
+            const net = Math.round(orig * (100 - disc) * 100) / 10000;
+            rateEl.value = Number(net.toFixed(4));
+            if (noteEl) {
+                noteEl.textContent = `Asking: ${formatCurrency(orig)} (-${disc}%)`;
+                noteEl.hidden = false;
+            }
+        } else {
+            if (disc === 0 && row.dataset.origRate !== '' && row.dataset.origRate !== undefined) {
+                const base = parseFloat(row.dataset.origRate);
+                if (Number.isFinite(base)) rateEl.value = base;
+            }
+            if (noteEl) { noteEl.textContent = ''; noteEl.hidden = true; }
+        }
+    },
+
+    onRateInput(row) {
+        if (!row) return;
+        const rateEl = row.querySelector('.line-rate');
+        const discEl = row.querySelector('.line-disc');
+        const noteEl = row.querySelector('.line-disc-note');
+        if (!rateEl) return;
+        const curRate = parseFloat(rateEl.value) || 0;
+        const disc = discEl ? (parseFloat(discEl.value) || 0) : 0;
+        if (disc > 0 && disc < 100) {
+            // User manually adjusted net rate while a % discount is active:
+            // keep the asking price synced cleanly
+            const backOrig = Math.round((curRate / ((100 - disc) / 100)) * 10000) / 10000;
+            row.dataset.origRate = String(backOrig);
+            if (noteEl) {
+                noteEl.textContent = `Asking: ${formatCurrency(backOrig)} (-${disc}%)`;
+                noteEl.hidden = false;
+            }
+        } else {
+            row.dataset.origRate = String(curRate);
+            if (noteEl) { noteEl.textContent = ''; noteEl.hidden = true; }
+        }
+    },
+
+    discountPayload(row) {
+        const discEl = row.querySelector('.line-disc');
+        const disc = discEl ? Math.min(100, Math.max(0, parseFloat(discEl.value) || 0)) : 0;
+        const orig = parseFloat(row.dataset && row.dataset.origRate);
+        return {
+            discount_percent: disc,
+            original_rate: disc > 0 && Number.isFinite(orig) && orig > 0 ? orig : null,
+        };
+    },
+
+    updateInternalDiscountBanner(tbody, rowId, valId, currency) {
+        const wrap = document.getElementById(rowId);
+        const valEl = document.getElementById(valId);
+        if (!wrap || !valEl || !tbody) return;
+        let saved = 0;
+        [...tbody.querySelectorAll('tr')].forEach(row => {
+            const disc = parseFloat(row.querySelector('.line-disc')?.value) || 0;
+            if (disc <= 0) return;
+            const qty = parseFloat(row.querySelector('.line-qty')?.value) || 0;
+            const rate = parseFloat(row.querySelector('.line-rate')?.value) || 0;
+            const orig = parseFloat(row.dataset && row.dataset.origRate) || rate;
+            if (orig > rate) saved += SalesLines.cents(qty * (orig - rate));
+        });
+        saved = SalesLines.cents(saved);
+        if (saved > 0) {
+            wrap.hidden = false;
+            valEl.textContent = `-${SalesLines.money(saved, currency)}`;
+        } else {
+            wrap.hidden = true;
+            valEl.textContent = SalesLines.money(0, currency);
+        }
     },
 
     // Recompute every row of `tbody` and return {subtotal, tax, total}. A
@@ -388,10 +479,14 @@ const InvoicesPage = {
             API.get('/settings'),
         ]);
         const money = (v) => SalesLines.money(v, inv.currency);
-        let linesHtml = inv.lines.map(l =>
-            `<tr><td>${escapeHtml(l.description || '')}</td><td class="amount">${l.quantity}</td>
-             <td class="amount">${SalesLines.rate(l.rate, inv.currency)}</td><td class="amount">${money(l.amount)}</td></tr>`
-        ).join('');
+        let linesHtml = inv.lines.map(l => {
+            const discPct = Number(l.discount_percent || 0);
+            const discNote = discPct > 0 && l.original_rate != null
+                ? `<div style="font-size:10px; color:#2d6a4f;">Asking: ${SalesLines.rate(l.original_rate, inv.currency)} (-${discPct}%${inv.show_discounts_on_pdf ? ' · shown on PDF' : ' · hidden on PDF'})</div>`
+                : '';
+            return `<tr><td>${escapeHtml(l.description || '')}</td><td class="amount">${l.quantity}</td>
+             <td class="amount">${SalesLines.rate(l.rate, inv.currency)}${discNote}</td><td class="amount">${money(l.amount)}</td></tr>`;
+        }).join('');
         // A pay application's invoice with no lines (#751, #815): name what it
         // bills (the release, the retainage a lower percent gives back), and
         // drop the $0.00 subtotal, tax and total rows. The rows are the
@@ -927,14 +1022,21 @@ const InvoicesPage = {
                 <table class="line-items-table">
                     <thead><tr>
                         <th scope="col">Item</th><th scope="col">Description</th>${InvoicesPage.lineClasses() ? Nonprofit.classHeadHtml() : ''}${InvoicesPage.costCells() ? SalesCost.headHtml() : ''}<th scope="col" class="col-qty">Qty</th>
-                        <th scope="col" class="col-rate">Rate</th><th scope="col" title="${vatReg ? 'South African VAT code' : 'Sales tax applies to this line'}">${vatReg ? 'VAT' : 'Tax'}</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>
+                        <th scope="col" class="col-rate">Rate</th><th scope="col" style="width:68px;" title="Optional % discount deducted from the item's asking price">Disc %</th><th scope="col" title="${vatReg ? 'South African VAT code' : 'Sales tax applies to this line'}">${vatReg ? 'VAT' : 'Tax'}</th><th scope="col" class="col-amount">Amount</th><th scope="col" class="col-actions"></th>
                     </tr></thead>
                     <tbody id="inv-lines">
                         ${inv.lines.map((l, i) => InvoicesPage.lineRowHtml(i, l, items)).join('')}
                     </tbody>
                 </table>
-                <button type="button" class="btn btn-sm btn-secondary" style="margin-top:8px;" onclick="InvoicesPage.addLine()">+ Add Line</button>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-top:8px;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="InvoicesPage.addLine()">+ Add Line</button>
+                    <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; color:var(--text-muted, #9ca3af);" title="When ticked, the customer PDF shows the original asking price and discount %. When unticked, the customer only sees the net discounted price.">
+                        <input type="checkbox" name="show_discounts_on_pdf" style="width:auto; margin:0;" ${inv.show_discounts_on_pdf ? 'checked' : ''}>
+                        Show product discounts on customer PDF
+                    </label>
+                </div>
                 <div class="invoice-totals" id="inv-totals">
+                    <div class="total-row" id="inv-disc-row" hidden style="color:#2d6a4f;"><span class="label">Internal Discount Given</span><span class="value" id="inv-disc-total">R0.00</span></div>
                     <div class="total-row"><span class="label">Subtotal</span><span class="value" id="inv-subtotal">R0.00</span></div>
                     <div class="total-row"><span class="label">Tax</span><span class="value" id="inv-tax">R0.00</span></div>
                     <div class="total-row grand-total"><span class="label">Total</span><span class="value" id="inv-total">R0.00</span></div>
@@ -1057,14 +1159,20 @@ const InvoicesPage = {
         // where no cell is drawn.
         const dim = (v) => (v == null ? '' : escapeHtml(String(v)));
         const costAttrs = InvoicesPage.costCells() ? SalesCost.dataAttrs(line) : `data-cost-code-id="${dim(line.cost_code_id)}" data-cost-type="${dim(line.cost_type)}"`;
-        return `<tr data-line="${idx}" data-job-id="${dim(line.job_id)}" data-class-id="${dim(line.class_id)}" ${costAttrs}>
+        const discPct = Number(line.discount_percent || 0);
+        const origRate = line.original_rate != null ? Number(line.original_rate) : (Number(line.rate) || 0);
+        return `<tr data-line="${idx}" data-job-id="${dim(line.job_id)}" data-class-id="${dim(line.class_id)}" data-orig-rate="${origRate}" ${costAttrs}>
             <td><select class="line-item" onchange="InvoicesPage.itemSelected(${idx})">
                 ${ItemQuickAdd.options(items, line.item_id)}</select></td>
             <td><input class="line-desc" value="${escapeHtml(line.description || '')}"></td>
             ${InvoicesPage.lineClasses() ? Nonprofit.classCellHtml('line-class', line.class_id) : ''}
             ${InvoicesPage.costCells() ? SalesCost.cellHtml(line) : ''}
             <td><input class="line-qty" type="number" step="1" value="${line.quantity || 1}" oninput="InvoicesPage.recalc()">${SalesLines.onHandHtml(line.item_id, items)}</td>
-            <td><input class="line-rate money" type="number" step="0.0001" ${Number(line.rate) < 0 || items.some(i => i.is_discount && i.id == line.item_id) ? '' : 'min="0" '}value="${Number(line.rate) || 0}" oninput="InvoicesPage.recalc()"></td>
+            <td>
+                <input class="line-rate money" type="number" step="0.0001" ${Number(line.rate) < 0 || items.some(i => i.is_discount && i.id == line.item_id) ? '' : 'min="0" '}value="${Number(line.rate) || 0}" oninput="SalesLines.onRateInput(this.closest('tr')); InvoicesPage.recalc()">
+                <div class="line-disc-note" style="font-size:10px; color:#2d6a4f; white-space:nowrap;"${discPct > 0 ? '' : ' hidden'}>${discPct > 0 ? `Asking: ${formatCurrency(origRate)} (-${discPct}%)` : ''}</div>
+            </td>
+            <td><input class="line-disc" type="number" step="0.5" min="0" max="100" placeholder="0" style="width:62px;" value="${discPct > 0 ? discPct : ''}" oninput="SalesLines.applyDiscount(this.closest('tr')); InvoicesPage.recalc()"></td>
             ${InvoicesPage._vatReg
                 ? `<td><select class="line-vat-code" style="min-width:86px;" onchange="InvoicesPage.recalc()">${VatUI.codeOptionsHtml(line.vat_code || (line.is_taxable === false ? 'out_of_scope' : 'standard'))}</select></td>`
                 : `<td style="text-align:center"><input type="checkbox" class="line-taxable" title="Sales tax applies to this line" ${TaxDefault.checked(line)} onchange="InvoicesPage.recalc()"></td>`}
@@ -1118,6 +1226,7 @@ const InvoicesPage = {
         const hint = document.getElementById('inv-kept-tax');
         if (hint) hint.style.display = keeping ? '' : 'none';
         SalesLines.show(t, ['inv-subtotal', 'inv-tax', 'inv-total'], cur);
+        SalesLines.updateInternalDiscountBanner($('#inv-lines'), 'inv-disc-row', 'inv-disc-total', cur);
         // SARS Section 20 warning: full Tax Invoice > R5,000 should carry customer's VAT No.
         const warnEl = document.getElementById('inv-sars-vat-warn');
         if (warnEl && InvoicesPage._vatReg) {
@@ -1176,6 +1285,7 @@ const InvoicesPage = {
                 is_taxable: vatSel ? (vatSel.value === 'standard') : (row.querySelector('.line-taxable') ? row.querySelector('.line-taxable').checked : null),
                 vat_code: vatSel ? vatSel.value : null,
                 rate: parseFloat(row.querySelector('.line-rate')?.value) || 0,
+                ...SalesLines.discountPayload(row),
                 // a stored line job of another customer is dropped, so the
                 // save clears it (the server refuses one it is asked to keep)
                 job_id: JobPicker.ownJob(form, row.dataset.jobId ? parseInt(row.dataset.jobId) : null),
@@ -1202,6 +1312,7 @@ const InvoicesPage = {
             ...currencyPayloadFromForm(form),
             tax_rate: (parseFloat(form.tax_rate.value) || 0) / 100,
             vat_inclusive: VatUI.isInclusive(form),
+            show_discounts_on_pdf: !!(form.show_discounts_on_pdf && form.show_discounts_on_pdf.checked),
             notes: form.notes.value || null,
             lines,
         };

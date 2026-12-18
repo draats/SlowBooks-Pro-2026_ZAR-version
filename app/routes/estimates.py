@@ -189,6 +189,7 @@ _FROZEN_ON_SETTLE = {
     "job_id",
     "tax_rate",
     "vat_inclusive",
+    "show_discounts_on_pdf",
     "gc_pct",
     "insurance_pct",
     "fee_pct",
@@ -646,6 +647,7 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
             subtotal=subtotal,
             tax_rate=data.tax_rate,
             vat_inclusive=bool(data.vat_inclusive),
+            show_discounts_on_pdf=bool(data.show_discounts_on_pdf),
             tax_amount=tax_amount,
             total=total,
             notes=data.notes,
@@ -684,6 +686,8 @@ def create_estimate(data: EstimateCreate, db: Session = Depends(get_db)):
             description=line_data.description,
             quantity=line_data.quantity,
             rate=line_data.rate,
+            original_rate=line_data.original_rate,
+            discount_percent=line_data.discount_percent or Decimal("0"),
             amount=_q(Decimal(str(line_data.quantity)) * Decimal(str(line_data.rate))),
             class_name=line_data.class_name,
             job_id=line_data.job_id,
@@ -847,6 +851,8 @@ def update_estimate(
                 description=line_data.description,
                 quantity=line_data.quantity,
                 rate=line_data.rate,
+                original_rate=line_data.original_rate,
+                discount_percent=line_data.discount_percent or Decimal("0"),
                 amount=_q(
                     Decimal(str(line_data.quantity)) * Decimal(str(line_data.rate))
                 ),
@@ -1210,6 +1216,7 @@ def duplicate_estimate(estimate_id: int, db: Session = Depends(get_db)):
     src_bond_pct = original.bond_pct
     src_markup_allowances = original.markup_allowances
     src_show_markup_rows = original.show_markup_rows
+    src_show_discounts_on_pdf = bool(getattr(original, "show_discounts_on_pdf", False))
     src_terms = original.terms
     src_lines = [
         dict(
@@ -1217,6 +1224,8 @@ def duplicate_estimate(estimate_id: int, db: Session = Depends(get_db)):
             description=ln.description,
             quantity=ln.quantity,
             rate=ln.rate,
+            original_rate=ln.original_rate,
+            discount_percent=ln.discount_percent or Decimal("0"),
             amount=ln.amount,
             class_name=ln.class_name,
             job_id=ln.job_id,
@@ -1263,6 +1272,7 @@ def duplicate_estimate(estimate_id: int, db: Session = Depends(get_db)):
             bond_pct=src_bond_pct,
             markup_allowances=src_markup_allowances,
             show_markup_rows=src_show_markup_rows,
+            show_discounts_on_pdf=src_show_discounts_on_pdf,
             terms=src_terms,
             **bill_to,
         )
@@ -1343,12 +1353,15 @@ def convert_to_proforma(estimate_id: int, db: Session = Depends(get_db)):
     src_class_id = estimate.class_id
     src_job_id = estimate.job_id
     src_tax_exempt = bool(estimate.tax_exempt)
+    src_show_discounts_on_pdf = bool(getattr(estimate, "show_discounts_on_pdf", False))
     src_lines = [
         dict(
             item_id=ln.item_id,
             description=ln.description,
             quantity=ln.quantity,
             rate=ln.rate,
+            original_rate=ln.original_rate,
+            discount_percent=ln.discount_percent or Decimal("0"),
             amount=ln.amount,
             class_name=ln.class_name,
             job_id=ln.job_id,
@@ -1379,6 +1392,7 @@ def convert_to_proforma(estimate_id: int, db: Session = Depends(get_db)):
             subtotal=subtotal,
             tax_rate=src_tax_rate,
             vat_inclusive=src_vat_inclusive,
+            show_discounts_on_pdf=src_show_discounts_on_pdf,
             tax_amount=tax_amount,
             total=total,
             notes=src_notes,
@@ -1586,6 +1600,7 @@ def convert_to_invoice(
         subtotal=subtotal,
         tax_rate=estimate.tax_rate,
         vat_inclusive=est_vat_inclusive,
+        show_discounts_on_pdf=bool(getattr(estimate, "show_discounts_on_pdf", False)),
         tax_amount=tax_amount,
         total=total,
         balance_due=total,
@@ -1610,6 +1625,8 @@ def convert_to_invoice(
             description=eline.description,
             quantity=eline.quantity,
             rate=eline.rate,
+            original_rate=eline.original_rate,
+            discount_percent=eline.discount_percent or Decimal("0"),
             amount=eline.amount,
             class_name=eline.class_name,
             job_id=own_job(db, estimate.customer_id, eline.job_id, left_off),

@@ -14,25 +14,35 @@
 
 import os
 import platform
+import re
 import sys
 import time
 
 import httpx
 from fastapi import APIRouter
 
-from app import __version__, build_info
+from app import __version__, __zar_release__, build_info
 
 router = APIRouter(prefix="/api/system", tags=["system"])
 
-LATEST_URL = "https://dl.slowbookspro.com/latest.json"
+LATEST_URL = "https://api.github.com/repos/draats/SlowBooks-Pro-2026_ZAR-version/releases/latest"
 _CHECK_TTL_SECONDS = 12 * 60 * 60
 
-# South African (ZAR) fork metadata — prevents the desktop update badge from
-# sending users to the official US installer (which lacks ZAR customizations).
+# South African (ZAR) fork metadata — desktop installs check the ZAR fork's
+# GitHub Releases so friends running SlowBooksPro-ZAR-Setup-x64.exe are
+# notified directly whenever a new zar-v* release is published.
 ZAR_EDITION = "ZA"
-ZAR_FORK_REPO_URL = "https://github.com/draats/SlowBooks-Pro-2026_ZAR-version"
+ZAR_FORK_REPO = "draats/SlowBooks-Pro-2026_ZAR-version"
+ZAR_FORK_REPO_URL = f"https://github.com/{ZAR_FORK_REPO}"
+ZAR_RELEASES_API_URL = LATEST_URL
+ZAR_RELEASES_URL = f"{ZAR_FORK_REPO_URL}/releases"
 ZAR_FORK_BRANCH = "za-localization"
 UPSTREAM_RELEASES_URL = "https://github.com/VonHoltenCodes/SlowBooks-Pro-2026/releases"
+
+_ZAR_TAG_RE = re.compile(
+    r"^(?:zar-)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-_.]?r(\d+))?",
+    re.IGNORECASE,
+)
 
 # Process-lifetime cache: the desktop app runs for a session at a time, so
 # one real fetch per half-day is plenty.
@@ -74,6 +84,49 @@ def is_newer(remote: str, local: str) -> bool:
     return _parse(remote) > _parse(local)
 
 
+def _parse_zar_tag(tag: str) -> tuple[int, int, int, int]:
+    """Parse 'zar-v2.32.4-r3' or '2.32.4' → (2, 32, 4, 3) for ZAR release checks."""
+    m = _ZAR_TAG_RE.match(str(tag or "").strip())
+    if not m:
+        return (0, 0, 0, 0)
+    return tuple(int(g) if g else 0 for g in m.groups())
+
+
+def is_newer_zar(remote_tag: str, local_version: str, local_zar_release: int) -> bool:
+    """True when a GitHub ZAR release tag is strictly newer than this build."""
+    remote_tuple = _parse_zar_tag(remote_tag)
+    if remote_tuple == (0, 0, 0, 0):
+        return False
+    base = _parse(local_version)
+    local_tuple = (
+        base[0] if len(base) > 0 else 0,
+        base[1] if len(base) > 1 else 0,
+        base[2] if len(base) > 2 else 0,
+        int(local_zar_release or 0),
+    )
+    return remote_tuple > local_tuple
+
+
+def _pick_installer_asset(assets) -> str:
+    """Find the Windows ZAR .exe installer URL in a GitHub Release's assets."""
+    if not isinstance(assets, list):
+        return ""
+    fallback_exe = ""
+    for asset in assets:
+        if not isinstance(asset, dict):
+            continue
+        name = str(asset.get("name", "") or "")
+        url = str(asset.get("browser_download_url", "") or "").strip()
+        if not url:
+            continue
+        lower = name.lower()
+        if lower.endswith(".exe") and "zar" in lower:
+            return url
+        if lower.endswith(".exe") and not fallback_exe:
+            fallback_exe = url
+    return fallback_exe
+
+
 def _this_macos() -> str:
     """The running macOS version ("15.1"), or "" anywhere else."""
     if sys.platform != "darwin":
@@ -100,6 +153,8 @@ async def system_info():
     sha = build_info.build_sha()
     return {
         "version": __version__,
+        "zar_release": __zar_release__,
+        "zar_tag": f"zar-v{__version__}-r{__zar_release__}",
         "commit": sha,
         "build_version": build_info.version_string(__version__, sha or ""),
         "desktop": _is_desktop(),
@@ -109,6 +164,7 @@ async def system_info():
         "zar_fork": True,
         "fork_repo_url": ZAR_FORK_REPO_URL,
         "fork_branch": ZAR_FORK_BRANCH,
+        "releases_url": ZAR_RELEASES_URL,
     }
 
 
@@ -128,30 +184,57 @@ async def update_check():
         async with httpx.AsyncClient(timeout=6) as client:
             resp = await client.get(
                 LATEST_URL,
-                headers={"User-Agent": f"SlowBooksPro/{__version__}"},
+                headers={
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": f"SlowBooksPro-ZAR/{__version__}-r{__zar_release__}",
+                },
             )
             resp.raise_for_status()
             data = resp.json()
-        remote = str(data.get("version", "")).strip()
-        download_url = str(data.get("download_url", "")).strip()
-        if (
-            remote
-            and download_url
-            and is_newer(remote, __version__)
-            and runs_here(data)
-        ):
-            notes_url = str(data.get("notes_url", "")).strip()
-            tag = remote if remote.lower().startswith("v") else f"v{remote}"
-            result = {
-                "update_available": True,
-                "latest_version": remote,
-                "download_url": download_url,
-                "notes_url": notes_url,
-                "zar_fork": True,
-                "fork_repo_url": ZAR_FORK_REPO_URL,
-                "fork_branch": ZAR_FORK_BRANCH,
-                "release_notes_url": notes_url or f"{UPSTREAM_RELEASES_URL}/tag/{tag}",
-            }
+
+        # Primary path: GitHub Releases API payload for the ZAR fork
+        # (e.g. {"tag_name": "zar-v2.32.4-r4", "html_url": "...", "assets": [...]})
+        tag_name = str(data.get("tag_name", "") or "").strip()
+        if tag_name and not data.get("draft"):
+            html_url = str(data.get("html_url", "") or "").strip() or ZAR_RELEASES_URL
+            installer_url = _pick_installer_asset(data.get("assets"))
+            if is_newer_zar(tag_name, __version__, __zar_release__) and runs_here(data):
+                result = {
+                    "update_available": True,
+                    "update_source": "zar_release",
+                    "latest_version": tag_name,
+                    "release_name": str(data.get("name", "") or tag_name).strip(),
+                    "download_url": installer_url or html_url,
+                    "installer_url": installer_url,
+                    "notes_url": html_url,
+                    "release_notes_url": html_url,
+                    "zar_fork": True,
+                    "fork_repo_url": ZAR_FORK_REPO_URL,
+                    "fork_branch": ZAR_FORK_BRANCH,
+                }
+        else:
+            # Compatibility path: simple latest.json manifest ({"version", "download_url"})
+            remote = str(data.get("version", "")).strip()
+            download_url = str(data.get("download_url", "")).strip()
+            if (
+                remote
+                and download_url
+                and is_newer(remote, __version__)
+                and runs_here(data)
+            ):
+                notes_url = str(data.get("notes_url", "")).strip()
+                tag = remote if remote.lower().startswith("v") else f"v{remote}"
+                result = {
+                    "update_available": True,
+                    "update_source": "upstream_manifest",
+                    "latest_version": remote,
+                    "download_url": download_url,
+                    "notes_url": notes_url,
+                    "zar_fork": True,
+                    "fork_repo_url": ZAR_FORK_REPO_URL,
+                    "fork_branch": ZAR_FORK_BRANCH,
+                    "release_notes_url": notes_url or f"{UPSTREAM_RELEASES_URL}/tag/{tag}",
+                }
     except Exception:  # noqa: BLE001 — best-effort by design (see header)
         result = _NO_UPDATE
 

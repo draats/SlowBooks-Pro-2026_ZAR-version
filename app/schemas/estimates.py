@@ -101,6 +101,8 @@ class EstimateLineCreate(StrictModel):
     description: Optional[str] = None
     quantity: Decimal = Decimal("1")
     rate: Decimal = Decimal("0")
+    original_rate: Optional[Decimal] = None
+    discount_percent: Decimal = Field(Decimal("0"), ge=Decimal("0"), le=Decimal("100"))
     amount: Decimal = Decimal("0")
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
@@ -160,6 +162,13 @@ class EstimateLineCreate(StrictModel):
 
     @model_validator(mode="after")
     def _check_non_negative(self):
+        disc = Decimal(str(self.discount_percent or 0))
+        if disc > 0 and self.original_rate is not None and self.original_rate > 0:
+            self.rate = (
+                Decimal(str(self.original_rate))
+                * (Decimal("100") - disc)
+                / Decimal("100")
+            ).quantize(Decimal("0.0001"))
         # each figure fits its own column first, whatever the other is (#782),
         # so an oversize unit cost gets its own sentence at any quantity
         # (W-145, the 2.31.14 gate); then the product must fit the money column
@@ -187,6 +196,8 @@ class EstimateLineResponse(BaseModel):
     description: Optional[str]
     quantity: Decimal
     rate: RateOut
+    original_rate: Optional[RateOut] = None
+    discount_percent: Decimal = Decimal("0")
     amount: Decimal
     cost_code_id: Optional[int] = None
     cost_type: Optional[str] = None
@@ -227,6 +238,7 @@ class EstimateCreate(StrictModel):
     exchange_rate: Optional[Decimal] = None
     tax_rate: NewTaxRate = None
     vat_inclusive: bool = False
+    show_discounts_on_pdf: bool = False
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -278,6 +290,7 @@ class EstimateUpdate(StrictModel):
     status: Optional[EstimateStatus] = None
     tax_rate: Optional[TaxRate] = None
     vat_inclusive: Optional[bool] = None
+    show_discounts_on_pdf: Optional[bool] = None
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -402,6 +415,7 @@ class EstimateResponse(BaseModel):
     subtotal: AmountOut
     tax_rate: TaxRateOut
     vat_inclusive: bool = False
+    show_discounts_on_pdf: bool = False
     tax_amount: AmountOut
     total: AmountOut
     gc_pct: Decimal = Decimal("0")

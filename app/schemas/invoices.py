@@ -73,6 +73,8 @@ class InvoiceLineCreate(StrictModel):
         "credit memo, not a negative line.",
     )
     amount: Decimal = Decimal("0")
+    original_rate: Optional[Decimal] = None
+    discount_percent: Decimal = Field(Decimal("0"), ge=Decimal("0"), le=Decimal("100"))
     class_name: Optional[str] = None
     job_id: Optional[int] = None
     class_id: Optional[int] = None
@@ -90,6 +92,15 @@ class InvoiceLineCreate(StrictModel):
 
     @model_validator(mode="after")
     def _check_non_negative(self):
+        # If a per-line percentage discount is supplied with an asking/original rate,
+        # compute the net unit rate so GL, VAT, and totals always use the net rate.
+        disc = Decimal(str(self.discount_percent or 0))
+        if disc > 0 and self.original_rate is not None and self.original_rate > 0:
+            self.rate = (
+                Decimal(str(self.original_rate))
+                * (Decimal("100") - disc)
+                / Decimal("100")
+            ).quantize(Decimal("0.0001"))
         # A negative price is a discount; whether this line may carry one
         # depends on its item and on the invoice it is on, which the route
         # decides (routes/invoices/helpers.py, refuse_negative_lines).
@@ -106,6 +117,8 @@ class InvoiceLineResponse(BaseModel):
     description: Optional[str]
     quantity: Decimal
     rate: RateOut
+    original_rate: Optional[RateOut] = None
+    discount_percent: Decimal = Decimal("0")
     amount: Decimal
     class_name: Optional[str]
     job_id: Optional[int] = None
@@ -148,6 +161,7 @@ class InvoiceCreate(StrictModel):
     ship_to_country: Optional[str] = Field(None, max_length=100)
     tax_rate: NewTaxRate = None
     vat_inclusive: bool = False
+    show_discounts_on_pdf: bool = False
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -215,6 +229,7 @@ class InvoiceUpdate(StrictModel):
     status: Optional[InvoiceStatus] = None
     tax_rate: Optional[TaxRate] = None
     vat_inclusive: Optional[bool] = None
+    show_discounts_on_pdf: Optional[bool] = None
     notes: Optional[str] = None
     class_id: Optional[int] = None
     job_id: Optional[int] = None
@@ -300,6 +315,7 @@ class InvoiceResponse(BaseModel):
     tax_amount: AmountOut
     total: AmountOut
     vat_inclusive: bool = False
+    show_discounts_on_pdf: bool = False
     amount_paid: AmountOut
     balance_due: AmountOut
     # Construction progress billing (#555): retainage held this period (to

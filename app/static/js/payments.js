@@ -93,7 +93,7 @@ const PaymentsPage = {
                 <strong>Date:</strong> ${formatDate(p.date)}<br>
                 <strong>Amount:</strong> ${formatCurrency(p.amount)}<br>
                 <strong>Method:</strong> ${escapeHtml(p.method || 'N/A')}<br>
-                ${p.check_number ? `<strong>Check #:</strong> ${escapeHtml(p.check_number)}<br>` : ''}
+                ${p.check_number ? `<strong>${T('Check #')}:</strong> ${escapeHtml(p.check_number)}<br>` : ''}
                 ${p.reference ? `<strong>Reference:</strong> ${escapeHtml(p.reference)}<br>` : ''}
                 ${p.notes ? `<strong>Notes:</strong> ${escapeHtml(p.notes)}<br>` : ''}
                 ${p.deposited_in ? `<strong>Deposited:</strong> in ${escapeHtml(p.deposited_in)}<br>` : ''}
@@ -318,7 +318,7 @@ const PaymentsPage = {
                 + '</optgroup>';
         }
         const methods = Terms.isZA()
-            ? ['EFT', 'Cash', 'Credit Card', 'Cheque', 'Other']
+            ? ['EFT', 'Cash', 'Credit Card', 'Other']
             : ['Check', 'Cash', 'Credit Card', 'ACH/EFT', 'Other'];
         const methodOpts = methods.map(m => `<option>${m}</option>`).join('')
             + (keepMethod && !methods.includes(String(keepMethod))

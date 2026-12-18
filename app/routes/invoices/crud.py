@@ -274,6 +274,7 @@ def post_invoice(data: InvoiceCreate, db: Session, *, number: str | None = None)
             tax_amount=tax_amount,
             total=total,
             vat_inclusive=bool(data.vat_inclusive),
+            show_discounts_on_pdf=bool(data.show_discounts_on_pdf),
             balance_due=total,
             notes=data.notes,
             class_id=data.class_id,
@@ -318,6 +319,8 @@ def post_invoice(data: InvoiceCreate, db: Session, *, number: str | None = None)
             description=line_data.description,
             quantity=line_data.quantity,
             rate=line_data.rate,
+            original_rate=line_data.original_rate,
+            discount_percent=line_data.discount_percent or Decimal("0"),
             amount=_q(Decimal(str(line_data.quantity)) * Decimal(str(line_data.rate))),
             class_name=line_data.class_name,
             job_id=line_data.job_id,
@@ -750,6 +753,8 @@ def update_invoice(invoice_id: int, data: InvoiceUpdate, db: Session = Depends(g
                         description=line_data.description,
                         quantity=line_data.quantity,
                         rate=line_data.rate,
+                        original_rate=line_data.original_rate,
+                        discount_percent=line_data.discount_percent or Decimal("0"),
                         amount=_q(
                             Decimal(str(line_data.quantity))
                             * Decimal(str(line_data.rate))

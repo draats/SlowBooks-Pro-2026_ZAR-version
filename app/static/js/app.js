@@ -3422,7 +3422,9 @@ const App = {
             // sign-in's own state was read, so the password page never
             // drew (W-18 / NEW-149): the version is skipped, the rest goes on.
             const info = res.ok ? await res.json() : {};
-            const editionTag = info.zar_fork ? ' · ZAR' : '';
+            const editionTag = info.zar_fork
+                ? (info.zar_release ? ` · ZAR r${info.zar_release}` : ' · ZAR')
+                : '';
             const label = info.version
                 ? (info.server_mode
                     ? `v${info.version}${editionTag} · Server`
@@ -3518,14 +3520,21 @@ const App = {
             const mount = $('#sidebar-update') || $('#sidebar-footer');
             if (!mount || mount.querySelector('.update-badge')) return;
             if (check.zar_fork || info.zar_fork) {
+                const isZarRelease = check.update_source === 'zar_release';
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'update-badge update-badge--zar';
-                btn.title = `You are on v${info.version || '?'} (ZAR) — click for safe update instructions`;
-                btn.innerHTML =
-                    `<span class="update-badge__arrow" aria-hidden="true">&#8593;</span>`
-                    + `<span class="update-badge__text">Upstream v${escapeHtml(check.latest_version)} available`
-                    + `<span class="update-badge__cta">How to update ZAR safely &rarr;</span></span>`;
+                const curVer = info.zar_tag || `v${info.version || '?'}`;
+                btn.title = isZarRelease
+                    ? `You are on ${curVer} — click to download ${check.latest_version}`
+                    : `You are on v${info.version || '?'} (ZAR) — click for safe update instructions`;
+                btn.innerHTML = isZarRelease
+                    ? `<span class="update-badge__arrow" aria-hidden="true">&#8593;</span>`
+                      + `<span class="update-badge__text">ZAR Update ${escapeHtml(check.latest_version)}`
+                      + `<span class="update-badge__cta">Download installer &rarr;</span></span>`
+                    : `<span class="update-badge__arrow" aria-hidden="true">&#8593;</span>`
+                      + `<span class="update-badge__text">Upstream v${escapeHtml(check.latest_version)} available`
+                      + `<span class="update-badge__cta">How to update ZAR safely &rarr;</span></span>`;
                 btn.addEventListener('click', () => App.showZarUpdateModal(info, check));
                 mount.appendChild(btn);
             } else {
@@ -3547,12 +3556,54 @@ const App = {
     },
 
     showZarUpdateModal(info, check) {
-        const currentVer = info && info.version ? `v${info.version}` : 'current';
+        const currentVer = (info && info.zar_tag)
+            || (info && info.version ? `v${info.version}` : 'current');
         const rawRemote = String((check && check.latest_version) || '').trim();
-        const remoteTag = rawRemote.toLowerCase().startsWith('v') ? rawRemote : `v${rawRemote}`;
         const branch = (check && check.fork_branch) || (info && info.fork_branch) || 'za-localization';
         const forkUrl = (check && check.fork_repo_url) || (info && info.fork_repo_url) || '';
         const notesUrl = (check && check.release_notes_url) || (check && check.notes_url) || '';
+
+        if (check && check.update_source === 'zar_release') {
+            const downloadUrl = (check.installer_url || check.download_url || notesUrl || '').trim();
+            const downloadBtn = /^https?:\/\//.test(downloadUrl)
+                ? `<a class="btn btn-primary" href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener">Download ZAR Installer (.exe)</a>`
+                : '';
+            const notesBtn = /^https?:\/\//.test(notesUrl)
+                ? `<a class="btn btn-secondary" href="${escapeHtml(notesUrl)}" target="_blank" rel="noopener">View Release Notes</a>`
+                : '';
+            openModal('SlowBooks ZAR Update Available', `
+                <div style="display:flex; flex-direction:column; gap:12px;">
+                    <div style="background:rgba(45,106,79,0.16); border:1px solid rgba(45,106,79,0.5); border-left:4px solid #2d6a4f; border-radius:6px; padding:10px 12px; font-size:13px; line-height:1.5;">
+                        <strong>New South African (ZAR) release ready:</strong> <code>${escapeHtml(rawRemote)}</code><br>
+                        You are currently running <code>${escapeHtml(currentVer)}</code>.
+                    </div>
+                    <div style="font-size:13px; line-height:1.55;">
+                        <strong>How to update (your company data stays safe):</strong>
+                        <ol style="margin:6px 0 0 18px; padding:0;">
+                            <li>Click <strong>Download ZAR Installer (.exe)</strong> below.</li>
+                            <li>Close SlowBooks and run the downloaded installer over your existing installation.</li>
+                            <li>If Windows Defender SmartScreen appears, click <strong>More info &rarr; Run anyway</strong>.</li>
+                            <li>Re-open SlowBooks &mdash; your database and settings remain untouched and update automatically.</li>
+                        </ol>
+                    </div>
+                    <div style="font-size:12px; color:var(--muted, #9ca3af);">
+                        Running from a Git checkout instead of the installer? Run <code>git pull origin ${escapeHtml(branch)}</code>.
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; margin-top:4px;">
+                        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+                            ${notesBtn}
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            ${downloadBtn}
+                            <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+                        </div>
+                    </div>
+                </div>
+            `);
+            return;
+        }
+
+        const remoteTag = rawRemote.toLowerCase().startsWith('v') ? rawRemote : `v${rawRemote}`;
         const gitCmds = [
             'git fetch upstream --tags',
             `git checkout ${branch}`,

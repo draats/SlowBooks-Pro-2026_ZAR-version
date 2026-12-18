@@ -103,19 +103,19 @@ const TERMS_ZA = {
     "New Credit Memo": "New Credit Note",
     "Edit Credit Memo": "Edit Credit Note",
     "Create Credit Memo": "Create Credit Note",
-    "Check #": "Ref / Cheque #",
-    "Check Number": "Ref / Cheque Number",
-    "Check No.": "Ref / Cheque No.",
+    "Check #": "EFT / Payment Ref",
+    "Check Number": "Payment Reference",
+    "Check No.": "Ref No.",
     "Check memo": "Payment / EFT memo",
-    "Starting check #": "Starting ref / cheque #",
-    "Write Check": "Record EFT / Cheque",
-    "Write Checks": "Record EFT / Cheques",
-    "Print Check": "Print Cheque",
-    "Print Checks": "Print Cheques",
+    "Starting check #": "Starting ref #",
+    "Write Check": "Record EFT / Payment",
+    "Write Checks": "Record EFT / Payments",
+    "Print Check": "Print Payment",
+    "Print Checks": "Print Payments",
     "Check Register": "Bank Register",
     "Checking": "Current Account",
     "Checking Account": "Bank / Current Account",
-    "Pay by Check": "Pay by EFT / Cheque"
+    "Pay by Check": "Pay by EFT"
 };
 
 // The dictionary for each non-business company type; business has none.

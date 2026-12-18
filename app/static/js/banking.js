@@ -1687,6 +1687,7 @@ const BankingPage = {
     // its check (discussion #354); the register says which (`printable`:
     // money out of a bank account, not a card, not void).
     _printCheckButton(e) {
+        if (typeof Terms !== 'undefined' && Terms.isZA && Terms.isZA()) return '';
         if (!e.printable) return '';
         return `<button class="btn btn-sm btn-secondary" onclick="window.open('/api/checks/print?transaction_id=${e.transaction_id}','_blank')">Print Check</button> `;
     },
@@ -4230,7 +4231,7 @@ const BankingPage = {
                 <div class="form-group"><label for="csv-map-description">Description *</label>${pick('description', true)}</div>
                 <div class="form-group"><label for="csv-map-payee">Payee</label>${pick('payee')}</div>
                 <div class="form-group"><label for="csv-map-amount">Amount (one column; money out is negative)</label>${pick('amount')}</div>
-                <div class="form-group"><label for="csv-map-check_number">Check #</label>${pick('check_number')}</div>
+                <div class="form-group"><label for="csv-map-check_number">${T('Check #')}</label>${pick('check_number')}</div>
                 <div class="form-group"><label for="csv-map-debit">…or money out (debit)</label>${pick('debit')}</div>
                 <div class="form-group"><label for="csv-map-credit">…and money in (credit)</label>${pick('credit')}</div>
             </div>

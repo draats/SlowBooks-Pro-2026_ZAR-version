@@ -510,8 +510,20 @@
         {% endif %}
     </div>
 
+    {% set disc_ns = namespace(any=false, saved=0.0) %}
+    {% if inv.show_discounts_on_pdf | default(false) %}
+        {% for _ln in inv.lines %}
+            {% if (_ln.discount_percent | default(0)) | float > 0 %}
+                {% set disc_ns.any = true %}
+                {% if _ln.original_rate is defined and _ln.original_rate is not none %}
+                    {% set disc_ns.saved = disc_ns.saved + ((_ln.quantity | float) * ((_ln.original_rate | float) - (_ln.rate | float))) %}
+                {% endif %}
+            {% endif %}
+        {% endfor %}
+    {% endif %}
+    {% set show_disc_col = disc_ns.any %}
     <table class="line-items">
-        <thead><tr><th>Description</th><th class="r" style="width:60px;">Qty</th><th class="r" style="width:90px;">Rate</th><th class="r" style="width:95px;">Amount</th></tr></thead>
+        <thead><tr><th>Description</th><th class="r" style="width:58px;">Qty</th><th class="r" style="width:86px;">Rate</th>{% if show_disc_col %}<th class="r" style="width:56px;">Disc</th>{% endif %}<th class="r" style="width:92px;">Amount</th></tr></thead>
         <tbody>
         {% set rl = retainage_lines or [] %}
         {#- What is short stays in the last group (#1045): a last line with a long
@@ -529,10 +541,11 @@
             <tr{% if loop.index is even or cut %} class="{{ ['alt' if loop.index is even, 'row-head' if cut, 'joined' if d_end] | select | join(' ') }}"{% endif %}{% if cut %} data-last-line{% endif %}>
                 <td>{{ d_head | desc }}{% if not d_end %}{{ untaxed }}{% endif %}</td>
                 <td class="r">{{ line.quantity | qty }}</td>
-                <td class="r">{{ line.rate | rate(cur) }}</td>
+                <td class="r">{{ (line.original_rate if (show_disc_col and (line.discount_percent | default(0)) | float > 0 and line.original_rate is defined and line.original_rate is not none) else line.rate) | rate(cur) }}</td>
+                {% if show_disc_col %}<td class="r">{% if (line.discount_percent | default(0)) | float > 0 %}{{ '%g'|format(line.discount_percent | float) }}%{% else %}&mdash;{% endif %}</td>{% endif %}
                 <td class="r">{{ line.amount | currency(cur) }}</td>
             </tr>
-            {% if cut %}</tbody><tbody class="doc-tail"><tr class="{% if loop.index is even %}alt {% endif %}row-end"><td>{{ d_end | desc }}{% if d_end %}{{ untaxed }}{% endif %}</td><td colspan="3"></td></tr>{% endif %}
+            {% if cut %}</tbody><tbody class="doc-tail"><tr class="{% if loop.index is even %}alt {% endif %}row-end"><td>{{ d_end | desc }}{% if d_end %}{{ untaxed }}{% endif %}</td><td colspan="{{ 4 if show_disc_col else 3 }}"></td></tr>{% endif %}
         {% endfor %}
         {# A pay application's invoice with no lines (#751, #815): the release,
            the retainage a lower percent gives back, or holds, named as its
@@ -546,18 +559,22 @@
                 <td>{{ d_head | desc }}</td>
                 <td class="r">1</td>
                 <td class="r">{{ row.amount | currency(cur) }}</td>
+                {% if show_disc_col %}<td class="r">&mdash;</td>{% endif %}
                 <td class="r">{{ row.amount | currency(cur) }}</td>
             </tr>
-            {% if cut %}</tbody><tbody class="doc-tail"><tr class="{% if even %}alt {% endif %}row-end"><td>{{ d_end | desc }}</td><td colspan="3"></td></tr>{% endif %}
+            {% if cut %}</tbody><tbody class="doc-tail"><tr class="{% if even %}alt {% endif %}row-end"><td>{{ d_end | desc }}</td><td colspan="{{ 4 if show_disc_col else 3 }}"></td></tr>{% endif %}
         {% endfor %}
         {% if not inv.lines and not rl %}</tbody><tbody class="doc-tail">{% endif %}
-        <tr class="doc-end"><td colspan="4">
+        <tr class="doc-end"><td colspan="{{ 5 if show_disc_col else 4 }}">
 
     {% set lineless = (retainage_lines or []) | length > 0 %}
     <div class="totals">
         <table>
             {# A line-less invoice's R0.00 subtotal and total would lead the block; its retainage lines carry it (#751). #}
             {% if not (lineless and not inv.total and not inv.tax_amount) %}
+            {% if show_disc_col and disc_ns.saved > 0.005 %}
+            <tr><td class="label" style="color:#2d6a4f;">Total Discount</td><td class="r" style="color:#2d6a4f;">-{{ disc_ns.saved | currency(cur) }}</td></tr>
+            {% endif %}
             <tr><td class="label">{% if is_tax_invoice %}Subtotal (Excl. VAT){% else %}Subtotal{% endif %}</td><td class="r">{{ inv.subtotal | currency(cur) }}</td></tr>
             {% if is_tax_invoice %}
             <tr><td class="label">VAT ({{ inv.tax_rate | tax_percent }}%)</td><td class="r">{{ (inv.tax_amount or 0) | currency(cur) }}</td></tr>
