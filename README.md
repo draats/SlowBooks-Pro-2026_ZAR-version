@@ -2,22 +2,28 @@
 
 **Local-first, double-entry accounting for South African small businesses — customized from [VonHoltenCodes/SlowBooks-Pro-2026](https://github.com/VonHoltenCodes/SlowBooks-Pro-2026).**
 
-Free, source-available desktop bookkeeping built for South Africa (`ZAR`): invoicing, Quotes & Proforma Invoices, opt-in SARS 15% VAT & VAT201 reporting, VAT-inclusive or exclusive line pricing, SA terminology (*Supplier*, *Credit Note*, *EFT*), Mar–Feb tax year, SA IFRS Chart of Accounts, IRP6 provisional tax helper, 7 South African bank CSV import presets, forest-green A4 PDFs with EFT banking details, and an interactive offline training manual — all stored locally on your PC with no cloud, no subscription, and no caps.
+Free, source-available desktop bookkeeping built for South Africa (`ZAR`): invoicing, Quotes & Proforma Invoices, per-line product discounts, opt-in SARS 15% VAT & VAT201 reporting, VAT-inclusive or exclusive line pricing, SARS Travel & Km Logbook (`R4.95/km` + Tolls & Parking), SA terminology (*Supplier*, *Credit Note*, *EFT*, no paper cheques), Mar–Feb tax year, SA IFRS Chart of Accounts, 2026/2027 IRP6 & `(Pty) Ltd` vs Sole Proprietor tax comparison, Excel (`.xlsx`) bulk imports, 7 South African bank CSV presets, forest-green A4 PDFs with EFT banking details, and an interactive offline training manual — all stored locally on your PC with no cloud, no subscription, and no caps.
 
-> **Important:** This fork lives on the **`za-localization`** branch. Do **not** install updates from the official US `slowbookspro.com` installer — it does not include the South African (ZAR) customizations. See [Updating Safely](#updating-slowbooks-zar-safely) below.
+> **Downloads & What's Changed:**  
+> - **Windows Installer (`.exe`) & Offline Manual:** [GitHub Releases](https://github.com/draats/SlowBooks-Pro-2026_ZAR-version/releases)  
+> - **Full ZAR Release Log:** See **[`ZAR_CHANGELOG.md`](ZAR_CHANGELOG.md)** for everything changed from upstream and across each `zar-v*` release.  
+> - **Important:** This fork lives on the **`za-localization`** branch. Do **not** install updates from the official US `slowbookspro.com` installer — it does not include the South African (ZAR) customizations.
 
 ---
 
 ## South African (ZAR) Customizations
 
-- **ZAR Currency & A4 Print Defaults:** South African Rand (`R` / `ZAR`) formatting across UI, charts, CSV imports, and A4 PDFs (`en-ZA` dates).
+- **ZAR Currency & A4 Print Defaults:** South African Rand (`R` / `ZAR`) formatting across UI, charts, imports, and A4 PDFs (`en-ZA` dates).
 - **Opt-In SARS 15% VAT Engine:** Non-VAT-registered by default (`INVOICE`, no VAT lines); enable VAT in Settings when registered for SARS Section 20/21 **TAX INVOICE** & **TAX CREDIT NOTE** PDFs, **VAT201** return report & CSV export, and per-document **Exclusive / Inclusive of VAT** line pricing toggle (plus company-wide default).
-- **SA Financial Year & Statutory Compliance:** Default **March–February** financial year, **SA IFRS Chart of Accounts** preset, **IRP6 Provisional Tax** helper, **SARS 5-Year Audit Export** (7-file ZIP), and US-only Payroll / 1099 / US Sales Tax screens hidden in ZA mode.
-- **SA Terminology Pack:** Swaps US labels to South African English across menus, forms, and reports (*Supplier*, *Supplier Credit*, *Credit Note*, *Ref / Cheque #*, *Bank Register*, and EFT-first payment methods).
-- **Quotes & Proforma Invoices:** Unified `QT-` / `PI-` workflow with one-click conversion (`Quote → Proforma → Invoice`), carrying VAT-inclusive settings and PO numbers through.
+- **Per-Line Product Discounts:** Optional **`Disc %`** per line on Invoices, Quotes, and Proforma Invoices with internal asking-price & total discount tracking, plus a **`Show product discounts on customer PDF`** toggle.
+- **SARS Travel & Km Logbook (`R4.95/km` + Tolls & Parking):** Annual 1 March / 28 Feb odometer bookends, trip logging, tax-free tolls/parking pass-through, one-click balanced GL travel claim posting, forest-green A4 SARS PDF, and CSV export.
+- **SA Financial Year & Statutory Compliance:** Default **March–February** financial year, **SA IFRS Chart of Accounts** preset, **2026/2027 IRP6 Provisional Tax** helper + interactive **`(Pty) Ltd` vs Sole Proprietor** comparison, **SARS 5-Year Audit Export** (8-file ZIP including Travel Logbook), and US-only Payroll / 1099 / US Sales Tax screens hidden in ZA mode.
+- **SA Terminology Pack & No Paper Cheques:** Swaps US labels to South African English (*Supplier*, *Supplier Credit*, *Credit Note*, *EFT / Payment Ref*) and removes discontinued paper cheque buttons/options in ZA mode.
+- **Bulk Import / Export (Excel `.xlsx`, `.tsv`, `;` & `,` CSV):** Downloadable forest-green **`.xlsx` Excel templates** (Customers, Suppliers, Items/Products, Chart of Accounts, Invoices) so every column opens in its own cell on South African Excel, plus direct `.xlsx`, tab-delimited, semicolon, and SA comma-decimal (`R 48,00`) uploads.
+- **Quotes & Proforma Invoices:** Unified `QT-` / `PI-` workflow with one-click conversion (`Quote → Proforma → Invoice`), carrying discounts, VAT-inclusive settings, and PO numbers through.
 - **7 South African Bank CSV Presets:** Built-in statement import presets for **FNB**, **Standard Bank**, **Absa**, **Nedbank**, **Capitec**, **Investec**, and **TymeBank**.
-- **Branded Forest-Green A4 PDFs:** Invoices, Sales Receipts, Quotes, Proforma Invoices, Credit Notes, Customer Statements, Purchase Orders, and Supplier Bills with CIPC Reg No., VAT No., and 2-column **EFT Banking Details** with auto-filled Payment Reference.
-- **Usability & Offline Training Manual:** Whole-number quantity spinners (`step="1"`), custom forest-green desktop icon (`assets/slowbooks-zar.ico`), safe in-app ZAR update modal, and an interactive searchable [Training Manual for Non-Accountants](docs/SlowBooks_Training_Manual.html).
+- **Branded Forest-Green A4 PDFs:** Invoices (with automatic green `PAID` badge), Sales Receipts, Quotes, Proforma Invoices, Credit Notes, Customer Statements, Purchase Orders, Supplier Bills, and Travel Logbooks with CIPC Reg No., VAT No., and 2-column **EFT Banking Details**.
+- **Automatic ZAR Release Notifications & Offline Training Manual:** Desktop installs automatically check this fork's GitHub Releases for newer `zar-v*` `.exe` installers, include a custom forest-green icon (`assets/slowbooks-zar.ico`), whole-number quantity spinners (`step="1"`), and an interactive searchable [Training Manual for Non-Accountants](docs/SlowBooks_Training_Manual.html).
 
 ---
 

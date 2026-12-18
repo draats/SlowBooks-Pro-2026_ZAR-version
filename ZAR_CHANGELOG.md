@@ -1,0 +1,63 @@
+# SlowBooks Pro 2026 — South African (ZAR) Edition Changelog
+
+This log tracks every change made in the **South African (ZAR) Edition** (`za-localization` branch) relative to the original upstream SlowBooks Pro 2026 and across each ZAR Windows installer release (`zar-v*`).
+
+> For the upstream SlowBooks Pro changelog, see [`CHANGELOG.md`](CHANGELOG.md).  
+> Download the latest Windows `.exe` installer and offline Training Manual from **[GitHub Releases](https://github.com/draats/SlowBooks-Pro-2026_ZAR-version/releases)**.
+
+---
+
+## [zar-v2.32.4-r3] — 2026-12-18
+
+### Added
+- **Per-Line Product Discounts (Internal + Optional Customer PDF Visibility):**
+  - Added a per-line **`Disc %`** field on **Invoices**, **Quotes**, and **Proforma Invoices** that automatically deducts from your system asking price while keeping accounting/GL, VAT, and A/R exact on net revenue.
+  - Your screen always tracks the original asking price (`Asking: R64.00 (-10%)`) and total **Internal Discount Given**.
+  - Added a **`Show product discounts on customer PDF`** checkbox (default off = clean net prices; tick to display a `Disc` column and green **Total Discount** row on the customer PDF).
+  - Discounts and PDF visibility settings carry through automatically on **Quote → Proforma → Invoice** conversion and duplication.
+- **Bulk Import / Export — Native Excel (`.xlsx`), Tab (`.tsv`), & Semicolon (`;`) Support:**
+  - Added **Download Excel Template (`.xlsx`)** buttons for **Customers**, **Suppliers**, **Items / Products**, **Chart of Accounts**, and **Invoices** (forest-green formatted workbooks with `Province` and `Postal Code` headers so every column opens in its own cell on South African Excel).
+  - Direct upload support for **`.xlsx`**, **tab-delimited (`.tsv`/`.txt`)**, **South African Excel semicolon (`;`)** (including `sep=;`), and standard comma (`,`) CSV files.
+  - Automatic parsing of South African decimal commas in prices and costs (e.g. `R 48,00` and `R 1 250,50`).
+  - Renamed the sidebar link and page from *CSV Import/Export* to **`Bulk Import / Export`**.
+- **Automatic ZAR Release Update Notifications:**
+  - Desktop installs now check this repository's GitHub Releases (`draats/SlowBooks-Pro-2026_ZAR-version`) instead of the US server.
+  - Sidebar displays `v2.32.4 · ZAR r3`, and whenever a newer `zar-v*` release is published, users see a **`ZAR Update ... Download installer →`** banner with a direct `.exe` download button and safe in-place upgrade instructions.
+
+### Changed
+- **Removed Discontinued Paper Cheques in South African (ZA) Mode:**
+  - Replaced all remaining cheque references with **`EFT / Payment Ref`** and **`Payment Reference`**.
+  - Hidden *Print Check* / *Print Checks* buttons and removed *Cheque* from payment method dropdowns across Bills, Banking, Expenses, Payments, Sales Receipts, Deposits, and Tax (preserving historical records if opened).
+- **Generic Interactive Training Manual (`docs/SlowBooks_Training_Manual.html`):**
+  - Updated with Per-Line Discounts, Bulk Import / Export (`.xlsx`), Proof of Payment (`PAID` PDF stamp), Cheque Removal, and Automatic ZAR Update Notifications, and removed all single-business examples so it applies to any South African small business.
+- **Upstream Sync:** Merged latest upstream SlowBooks Pro improvements cleanly into `za-localization`.
+
+---
+
+## [zar-v2.32.4-r2] — 2026-12-14
+
+### Added
+- **SARS Travel & Km Logbook (`#/travel-logbook`):**
+  - Vehicle setup with SARS-compliant annual **1 March opening** and **28/29 February closing** odometer bookends (per-trip start/end odometer optional).
+  - Trip logging with automatic **2026/2027 SARS prescribed rate (`R4.95/km`)** calculation.
+  - Optional **Tolls / Parking (R)** pass-through field per trip (tax-free reimbursement on top of `R4.95/km` under SARS s8(1)(b)), with a **Yearly Tolls & Parking** KPI card (Posted vs Unposted).
+  - One-click **Post Travel Claim** posting a balanced `0% VAT` Expense (with optional split **Tolls & Parking** expense line) to your Business Bank Account or Director's Loan Account.
+  - Live **Prescribed Rate vs Actual Vehicle Costs × Business %** comparison box.
+  - Forest-green A4 **SARS Travel Logbook PDF** (with Section 29 declaration), CSV export, and automatic inclusion (`07_SARS_Travel_Logbook.csv`) inside the **8-file SARS 5-Year Audit ZIP**.
+- **2026/2027 SARS Entity Structure Tax Comparison (Reports → IRP6 Provisional Tax):**
+  - Updated IRP6 brackets to **2026/2027 SARS** rates (`R99,000` SBC threshold, `R17,820` individual primary rebate).
+  - Interactive **`(Pty) Ltd` (SBC) vs Standard `(Pty) Ltd` (27%) vs Sole Proprietor** tax comparison calculator pre-filled from live projected annual profit.
+
+---
+
+## [zar-v2.32.4] — 2026-12-13 (Initial ZAR Windows Installer Release)
+
+### Core South African (ZAR) Localization
+- **ZAR Currency & A4 Print Defaults:** South African Rand (`R` / `ZAR`) formatting across UI, charts, imports, and A4 PDFs (`en-ZA` dates), plus Company settings for `Province`, `Postal Code`, `Registration No. (CIPC)`, `Tax Ref No.`, and **EFT Banking Details**.
+- **Quotes & Proforma Invoices:** Unified `QT-` / `PI-` workflow with one-click conversion (`Quote → Proforma → Invoice`) and automatic EFT banking details on Proforma PDFs.
+- **Opt-In SARS 15% VAT Engine:** Non-VAT-registered by default (`INVOICE`, no VAT); opt-in 15% VAT with SARS Section 20/21 **TAX INVOICE** & **TAX CREDIT NOTE** PDFs, **VAT201** return report & CSV export, and end-to-end **Exclusive / Inclusive of VAT** line pricing toggle.
+- **SA Financial Year & Statutory Compliance:** Default **March–February** tax year, one-click **SA IFRS Chart of Accounts** preset, **IRP6 Provisional Tax** helper, **SARS 5-Year Audit Export (ZIP)**, and US-only screens (US Payroll, 1099s, US Sales Tax) hidden in ZA mode.
+- **SA Terminology Pack:** Swaps US terms to South African English (*Supplier*, *Supplier Credit*, *Credit Note*, EFT-first payment methods).
+- **7 South African Bank CSV Import Presets:** Auto-detection for **FNB**, **Standard Bank**, **Absa**, **Nedbank**, **Capitec**, **Investec**, and **TymeBank**.
+- **Forest-Green A4 PDFs:** Consistent `#1b4332` branding across Invoices, Sales Receipts, Quotes, Proforma Invoices, Credit Notes, Customer Statements, Purchase Orders, and Supplier Bills.
+- **Windows Desktop Polish:** Whole-number quantity spinners (`step="1"`), custom forest-green icon (`assets/slowbooks-zar.ico`), native Windows receipt & PDF OCR support, automated Windows `.exe` installer CI, and an interactive offline Training Manual (`docs/SlowBooks_Training_Manual.html`).

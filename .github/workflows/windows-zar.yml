@@ -170,26 +170,46 @@ jobs:
             SlowBooks_Training_Manual.html
             SHA256SUMS.windows
 
+      - name: Extract release notes from ZAR_CHANGELOG.md
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF -like 'refs/tags/zar-v*') { $env:GITHUB_REF_NAME } else { $env:ZAR_TAG }
+          $notes = ""
+          if (Test-Path "ZAR_CHANGELOG.md") {
+            $raw = Get-Content -Path "ZAR_CHANGELOG.md" -Raw
+            $pattern = "(?ms)^## \[" + [regex]::Escape($tag) + "\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)"
+            $m = [regex]::Match($raw, $pattern)
+            if ($m.Success) {
+              $notes = $m.Groups[1].Value.Trim()
+            }
+          }
+          if (-not $notes) {
+            $notes = "South African (ZAR) Edition build for ``$tag``. See [ZAR_CHANGELOG.md](https://github.com/$($env:GITHUB_REPOSITORY)/blob/za-localization/ZAR_CHANGELOG.md) for full details."
+          }
+          $body = @"
+          ## SlowBooks Pro 2026 — South African (ZAR) Edition ($tag)
+
+          $notes
+
+          ---
+
+          ### How to Install or Upgrade (Windows 10 / 11)
+          1. Download **`SlowBooksPro-ZAR-Setup-x64.exe`** below and double-click it. *(Upgrading over an existing install keeps your encrypted company database intact and auto-migrates it on next launch.)*
+          2. Because this community fork is not signed with a paid Microsoft certificate, Windows Defender SmartScreen may show *"Windows protected your PC"* — click **More info → Run anyway** to run the normal setup wizard.
+          3. *(Optional)* Download **`SlowBooks_Training_Manual.html`** and double-click it to open the searchable offline guide in your browser.
+
+          Full ZAR change history: [ZAR_CHANGELOG.md](https://github.com/$($env:GITHUB_REPOSITORY)/blob/za-localization/ZAR_CHANGELOG.md)
+          "@
+          [IO.File]::WriteAllText("$PWD\RELEASE_NOTES.md", $body)
+          Get-Content RELEASE_NOTES.md
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/zar-v') || inputs.publish_release == true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/zar-v') && github.ref_name || env.ZAR_TAG }}
-          name: SlowBooks Pro 2026 ZAR — v${{ env.APP_VERSION }}
-          body: |
-            ## SlowBooks Pro 2026 — South African (ZAR) Edition (v${{ env.APP_VERSION }})
-
-            Double-entry local bookkeeping customized for South African small businesses:
-            - **ZAR (`R`) currency**, A4 forest-green PDFs with EFT banking details, and Quotes & Proforma Invoices
-            - **Opt-in SARS 15% VAT**, Section 20/21 Tax Invoices & Credit Notes, VAT201 report, and VAT-inclusive/exclusive line pricing
-            - **March–February SA tax year**, SA IFRS Chart of Accounts, IRP6 Provisional Tax helper, and SARS 5-Year Audit Export
-            - **South African terminology** (*Supplier*, *Credit Note*, *EFT*) and **7 SA bank CSV presets** (FNB, Standard Bank, Absa, Nedbank, Capitec, Investec, TymeBank)
-            - **Native Windows receipt & PDF scanning** included
-
-            ### How to Install (Windows 10 / 11)
-            1. Download **`SlowBooksPro-ZAR-Setup-x64.exe`** below and double-click it.
-            2. Because this community fork is not signed with a paid Microsoft certificate, Windows Defender SmartScreen may show *"Windows protected your PC"* — click **More info → Run anyway** to run the normal setup wizard.
-            3. *(Optional)* Download **`SlowBooks_Training_Manual.html`** and double-click it to open the searchable offline guide in your browser.
+          name: SlowBooks Pro 2026 ZAR — ${{ startsWith(github.ref, 'refs/tags/zar-v') && github.ref_name || env.ZAR_TAG }}
+          body_path: RELEASE_NOTES.md
           files: |
             SlowBooksPro-ZAR-Setup-x64.exe
             SlowBooksPro-ZAR-windows-x64.zip
