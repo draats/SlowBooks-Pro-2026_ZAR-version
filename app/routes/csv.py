@@ -3,6 +3,8 @@
 # Feature 14: Combined with IIF into Import/Export Center
 # ============================================================================
 
+import csv as csv_mod
+import io
 from datetime import date
 
 from fastapi import (
@@ -153,6 +155,69 @@ def _decode_csv_upload(raw: bytes) -> str:
             )
 
 
+def _normalize_delimited_text(text: str) -> str:
+    """Convert tab-delimited (.tsv/.txt) or semicolon-delimited (South African
+    Excel .csv) text into standard comma-separated CSV so every importer reads
+    every column cleanly."""
+    if not text:
+        return text
+    lines = text.splitlines()
+    forced_delim = None
+    first_idx = 0
+    while first_idx < len(lines) and not lines[first_idx].strip():
+        first_idx += 1
+    if first_idx < len(lines):
+        head = lines[first_idx].strip()
+        if head.lower().startswith("sep=") and len(head) == 5:
+            forced_delim = head[4]
+            text = "\n".join(lines[first_idx + 1 :])
+            lines = text.splitlines()
+            first_idx = 0
+            while first_idx < len(lines) and not lines[first_idx].strip():
+                first_idx += 1
+
+    delim = forced_delim
+    if delim is None and first_idx < len(lines):
+        header_line = lines[first_idx]
+        # Strip quoted segments before counting delimiters
+        in_q = False
+        unquoted = []
+        for ch in header_line:
+            if ch == '"':
+                in_q = not in_q
+            elif not in_q:
+                unquoted.append(ch)
+        sample = "".join(unquoted)
+        tabs = sample.count("\t")
+        semis = sample.count(";")
+        commas = sample.count(",")
+        if tabs > 0 and tabs >= commas and tabs >= semis:
+            delim = "\t"
+        elif semis > 0 and semis > commas:
+            delim = ";"
+
+    if not delim or delim == ",":
+        return text
+
+    out = io.StringIO()
+    writer = csv_mod.writer(out)
+    for row in csv_mod.reader(io.StringIO(text), delimiter=delim):
+        writer.writerow(row)
+    return out.getvalue()
+
+
+def _read_tabular_upload(raw: bytes, filename: str | None) -> str:
+    """Read an uploaded .xlsx workbook, tab-delimited (.tsv/.txt),
+    semicolon-delimited (SA Excel .csv), or standard comma .csv into
+    normalized UTF-8 CSV text."""
+    lower = (filename or "").lower()
+    if lower.endswith(".xlsx") or raw[:4] == b"PK\x03\x04":
+        from app.routes.migration import _sheet_as_csv
+
+        return _sheet_as_csv(raw, computed=True)
+    return _normalize_delimited_text(_decode_csv_upload(raw))
+
+
 def _fitted(db: Session, run):
     """An import whose values longer than their column are cut to fit and
     said in its warnings (column_fit), not refused by PostgreSQL."""
@@ -162,11 +227,226 @@ def _fitted(db: Session, run):
     return add_notes(result, cut)
 
 
+_XLSX_TEMPLATES: dict[str, dict] = {
+    "items": {
+        "filename": "products-import-template.xlsx",
+        "sheet": "Products & Services",
+        "headers": [
+            "Name",
+            "Code",
+            "Type",
+            "Description",
+            "Rate",
+            "Cost",
+            "Income Account",
+            "Negative Price",
+        ],
+        "numeric_cols": {5, 6},
+        "rows": [
+            [
+                "Lavender Essential Oil - 10ml",
+                "EO-LAV-10",
+                "product",
+                "10ml pure lavender essential oil",
+                85.00,
+                40.00,
+                "4000",
+                "",
+            ],
+            [
+                "Aromatherapy Consultation",
+                "CONS-HR",
+                "service",
+                "1-hour private consultation",
+                450.00,
+                0.00,
+                "4000",
+                "",
+            ],
+        ],
+    },
+    "customers": {
+        "filename": "customers-import-template.xlsx",
+        "sheet": "Customers",
+        "headers": [
+            "Name",
+            "Company",
+            "Email",
+            "Phone",
+            "Address",
+            "City",
+            "Province",
+            "Postal Code",
+            "Terms",
+        ],
+        "numeric_cols": set(),
+        "rows": [
+            [
+                "Bloom Botanicals",
+                "Bloom Botanicals (Pty) Ltd",
+                "orders@bloombotanicals.co.za",
+                "012 555 0142",
+                "14 Jacaranda Street",
+                "Pretoria",
+                "Gauteng",
+                "0081",
+                "Due on Receipt",
+            ],
+        ],
+    },
+    "vendors": {
+        "filename": "suppliers-import-template.xlsx",
+        "sheet": "Suppliers",
+        "headers": [
+            "Name",
+            "Company",
+            "Email",
+            "Phone",
+            "Address",
+            "City",
+            "Province",
+            "Postal Code",
+            "Terms",
+        ],
+        "numeric_cols": set(),
+        "rows": [
+            [
+                "Cape Glass Packaging",
+                "Cape Glass Packaging (Pty) Ltd",
+                "accounts@capeglass.co.za",
+                "021 555 0199",
+                "8 Industria Road",
+                "Cape Town",
+                "Western Cape",
+                "7441",
+                "Net 30",
+            ],
+        ],
+    },
+    "accounts": {
+        "filename": "chart-of-accounts-template.xlsx",
+        "sheet": "Chart of Accounts",
+        "headers": ["Number", "Name", "Type", "Parent", "Description", "Active"],
+        "numeric_cols": set(),
+        "rows": [
+            ["1000", "Business Bank Account", "bank", "", "Main operating account", "true"],
+            ["4000", "Sales Revenue", "income", "", "Product and service sales", "true"],
+            ["6000", "Advertising & Marketing", "expense", "", "", "true"],
+        ],
+    },
+    "invoices": {
+        "filename": "invoices-import-template.xlsx",
+        "sheet": "Invoices",
+        "headers": [
+            "invoice_number",
+            "date",
+            "due_date",
+            "customer",
+            "item",
+            "description",
+            "quantity",
+            "rate",
+            "taxable",
+            "memo",
+            "class",
+            "job",
+        ],
+        "numeric_cols": {7, 8},
+        "rows": [
+            [
+                "INV-2026-001",
+                "2026-03-15",
+                "2026-03-15",
+                "Bloom Botanicals",
+                "EO-LAV-10",
+                "Lavender Essential Oil - 10ml",
+                2,
+                85.00,
+                "no",
+                "Thank you for your order",
+                "",
+                "",
+            ],
+        ],
+    },
+}
+
+
+@router.get("/templates/{entity}.xlsx")
+def xlsx_import_template(entity: str, request: Request):
+    """Download a formatted Excel (.xlsx) import template where every column
+    is in its own cell — avoids South African Excel semicolon/comma CSV issues."""
+    spec = _XLSX_TEMPLATES.get(entity.lower())
+    if not spec:
+        raise HTTPException(status_code=404, detail="Unknown template type.")
+
+    import openpyxl
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = spec["sheet"]
+
+    header_fill = PatternFill("solid", fgColor="1B4332")
+    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    body_font = Font(name="Calibri", size=11, color="111827")
+    thin = Side(style="thin", color="CFE0D7")
+    border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    headers = spec["headers"]
+    ws.append(headers)
+    ws.row_dimensions[1].height = 24
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(vertical="center", horizontal="left")
+        cell.border = border
+
+    for r_idx, row in enumerate(spec["rows"], start=2):
+        ws.append(row)
+        ws.row_dimensions[r_idx].height = 20
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=r_idx, column=col_idx)
+            cell.font = body_font
+            cell.border = border
+            if col_idx in spec["numeric_cols"]:
+                cell.number_format = "#,##0.00"
+                cell.alignment = Alignment(vertical="center", horizontal="right")
+            else:
+                cell.alignment = Alignment(vertical="center", horizontal="left")
+
+    # Auto-size columns cleanly so nothing is clipped on open
+    for col_idx, heading in enumerate(headers, start=1):
+        max_len = len(str(heading))
+        for row in spec["rows"]:
+            if col_idx - 1 < len(row):
+                max_len = max(max_len, len(str(row[col_idx - 1])))
+        col_letter = openpyxl.utils.get_column_letter(col_idx)
+        ws.column_dimensions[col_letter].width = min(max(max_len + 4, 14), 42)
+
+    ws.freeze_panes = "A2"
+    buf = io.BytesIO()
+    wb.save(buf)
+
+    desktop = request.headers.get(_DESKTOP_HEADER)
+    disposition = "inline" if desktop else "attachment"
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": content_disposition(spec["filename"], disposition)
+        },
+    )
+
+
 @router.post("/import/customers")
 async def csv_import_customers(
     file: UploadFile = File(...), db: Session = Depends(get_db)
 ):
-    content = _decode_csv_upload(await read_limited(file, label="CSV file"))
+    content = _read_tabular_upload(
+        await read_limited(file, label="Spreadsheet file"), file.filename
+    )
     result = _fitted(db, lambda: import_customers(db, content))
     return result
 
@@ -175,14 +455,18 @@ async def csv_import_customers(
 async def csv_import_vendors(
     file: UploadFile = File(...), db: Session = Depends(get_db)
 ):
-    content = _decode_csv_upload(await read_limited(file, label="CSV file"))
+    content = _read_tabular_upload(
+        await read_limited(file, label="Spreadsheet file"), file.filename
+    )
     result = _fitted(db, lambda: import_vendors(db, content))
     return result
 
 
 @router.post("/import/items")
 async def csv_import_items(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    content = _decode_csv_upload(await read_limited(file, label="CSV file"))
+    content = _read_tabular_upload(
+        await read_limited(file, label="Spreadsheet file"), file.filename
+    )
     result = _fitted(db, lambda: import_items(db, content))
     return result
 
@@ -195,15 +479,17 @@ async def csv_import_accounts(
     db: Session = Depends(get_db),
 ):
     """Import a chart of accounts (#139 / #161): SlowBooks' own export
-    columns, any CSV with Number/Name/Type headers, or hledger's account
-    list (`hledger accounts`, `accounts --types`, `balance -O csv`).
+    columns, any Excel/CSV/TSV with Number/Name/Type headers, or hledger's
+    account list (`hledger accounts`, `accounts --types`, `balance -O csv`).
 
     `dry_run=true` (the default) returns the plan and writes nothing; the
     page shows it and posts again with `dry_run=false` to apply exactly that
     plan. `replace=true` also deactivates every account the file does not
     name that has never been posted to — control accounts and accounts with
     history are kept either way."""
-    content = _decode_csv_upload(await read_limited(file, label="chart file"))
+    content = _read_tabular_upload(
+        await read_limited(file, label="chart file"), file.filename
+    )
     if not content.strip():
         raise HTTPException(status_code=400, detail="The file is empty.")
     return _fitted(
@@ -233,7 +519,9 @@ async def csv_import_invoices(
     post; `dry_run=false` posts them, and only when no row is refused."""
     from app.services.csv_invoice_import import import_invoices
 
-    content = _decode_csv_upload(await read_limited(file, label="CSV file"))
+    content = _read_tabular_upload(
+        await read_limited(file, label="Spreadsheet file"), file.filename
+    )
     if not content.strip():
         raise HTTPException(status_code=400, detail="The file is empty.")
     return _fitted(db, lambda: import_invoices(db, content, dry_run=dry_run))

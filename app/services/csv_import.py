@@ -308,7 +308,7 @@ def import_vendors(db: Session, csv_text: str) -> dict:
 
 def _amount(row: dict, key: str) -> Decimal | None:
     """The cell as an amount (blank is 0), or None when it is not one."""
-    raw = (row.get(key) or "").strip().replace("\u00a0", "").replace(",", "")
+    raw = (row.get(key) or "").strip().replace("\u00a0", "")
     # "varies": a price list's word for a price set on each sale, as an
     # item at 0 is (#710's sample list); any other word is refused.
     if not raw or raw.lower() in ("varies", "variable"):
@@ -321,7 +321,23 @@ def _amount(row: dict, key: str) -> Decimal | None:
         raw = raw[3:].strip()
     elif raw[:1] in ("R", "r", "$", "€", "£"):
         raw = raw[1:].strip()
-    raw = sign + raw.replace(" ", "")
+    raw = raw.replace("\u00a0", "").replace(" ", "")
+    if "," in raw and "." in raw:
+        if raw.rfind(",") > raw.rfind("."):
+            # 1.250,50 -> 1250.50
+            raw = raw.replace(".", "").replace(",", ".")
+        else:
+            # 1,250.50 -> 1250.50
+            raw = raw.replace(",", "")
+    elif "," in raw:
+        parts = raw.split(",")
+        if len(parts) == 2 and len(parts[1]) in (1, 2):
+            # South African / European decimal comma: 48,00 or 12,5
+            raw = f"{parts[0]}.{parts[1]}"
+        else:
+            # Thousands separator: 1,250 or 1,250,000
+            raw = raw.replace(",", "")
+    raw = sign + raw
     if not raw or raw == "-":
         return Decimal("0")
     try:

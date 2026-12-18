@@ -76,7 +76,7 @@ const App = {
         '/memorized':     { page: 'memorized',       label: 'Memorized Transactions', render: () => MemorizedPage.render() },
         '/batch-payments': { page: 'batch-payments', label: 'Batch Payments',     render: () => BatchPaymentsPage.render() },
         // Phase 4: CSV Import/Export
-        '/csv':           { page: 'csv',             label: 'CSV Import/Export',  render: () => App.renderCSV() },
+        '/csv':           { page: 'csv',             label: 'Bulk Import / Export', render: () => App.renderCSV() },
         // Phase 5: Advanced Integration
         '/tax':           { page: 'tax',             label: 'Tax Reports',        render: () => TaxPage.render() },
         // Phase 6: Ambitious
@@ -1923,9 +1923,10 @@ const App = {
                     <code>balance -O csv</code>). Accounts you already have are matched by number or
                     name and renamed to the file's names; the control accounts the software posts to by
                     number are kept and renamed, never duplicated.
-                    <a href="/static/downloads/chart-of-accounts-template.csv" download>Download a template</a>
+                    <a href="/api/csv/templates/accounts.xlsx" download>Download Excel template (.xlsx)</a>
+                    or <a href="/static/downloads/chart-of-accounts-template.csv" download>CSV template</a>
                     with the columns and a few example rows.`, 'File')}</label>
-                    <input type="file" id="chart-import-file" name="file" accept=".csv,.txt,.journal" required></div>
+                    <input type="file" id="chart-import-file" name="file" accept=".xlsx,.csv,.tsv,.txt,.journal" required></div>
                 <div class="form-group">
                     <label style="display:flex; gap:8px; align-items:flex-start; font-weight:normal;">
                         <input type="checkbox" name="replace" style="margin-top:2px;">
@@ -2191,15 +2192,15 @@ const App = {
     async renderCSV() {
         return `
             <div class="page-header">
-                <h2>CSV Import / Export</h2>
+                <h2>Bulk Import / Export (Excel &amp; CSV)</h2>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px;">
                 <div class="settings-section">
-                    <div class="settings-h-row"><h3>Export</h3>${hint('Download data as CSV files.', 'Export')}</div>
+                    <div class="settings-h-row"><h3>Export</h3>${hint('Download lists and records as CSV files.', 'Export')}</div>
                     <div style="display:flex; flex-direction:column; gap:8px;">
                         <a href="/api/csv/export/customers" class="btn btn-secondary" download>Export ${T('Customers')}</a>
-                        <a href="/api/csv/export/vendors" class="btn btn-secondary" download>Export Vendors</a>
-                        <a href="/api/csv/export/items" class="btn btn-secondary" download>Export Items</a>
+                        <a href="/api/csv/export/vendors" class="btn btn-secondary" download>Export ${T('Vendors')}</a>
+                        <a href="/api/csv/export/items" class="btn btn-secondary" download>Export Items / Products</a>
                         <a href="/api/csv/export/invoices" class="btn btn-secondary" download>Export ${T('Invoices')}</a>
                         <a href="/api/csv/export/bills" class="btn btn-secondary" download>Export Bills</a>
                         <a href="/api/csv/export/sales-receipts" class="btn btn-secondary" download>Export ${T('Sales Receipts')}</a>
@@ -2210,18 +2211,23 @@ const App = {
                     </div>
                 </div>
                 <div class="settings-section" data-write>
-                    <div class="settings-h-row"><h3>Import</h3>${hint('Upload CSV files to import data.', 'Import')}</div>
+                    <div class="settings-h-row"><h3>Import</h3>${hint('Upload Excel (.xlsx), tab-delimited (.tsv), or CSV files to bulk-import lists and invoices.', 'Import')}</div>
                     <form id="csv-import-form" onsubmit="App.importCSV(event)">
                         <div class="form-group"><label for="csv-entity">Entity Type ${hint(App._csvImportHelpHtml('customers'), 'Entity Type', 'csv-import-help')}</label>
                             <select name="entity_type" id="csv-entity" aria-describedby="csv-import-help" onchange="App.csvImportHelp(this.value)">
                                 <option value="customers">${T('Customers')}</option>
-                                <option value="vendors">Vendors</option>
-                                <option value="items">Items</option>
+                                <option value="vendors">${T('Vendors')}</option>
+                                <option value="items">Items / Products</option>
                                 <option value="accounts">Chart of Accounts</option>
                                 <option value="invoices">${T('Invoices')}</option>
-                            </select></div>
-                        <div class="form-group"><label>CSV File</label>
-                            <input type="file" name="file" accept=".csv" required></div>
+                            </select>
+                            <div style="margin-top:6px; font-size:12px;">
+                                <a id="csv-xlsx-template-link" href="/api/csv/templates/customers.xlsx" download style="color:var(--primary); font-weight:600;">&#128229; Download Excel Template (.xlsx)</a>
+                                <span style="color:var(--muted, #9ca3af);"> &mdash; opens with every column in its own cell</span>
+                            </div>
+                        </div>
+                        <div class="form-group"><label>Spreadsheet File (.xlsx, .csv, .tsv)</label>
+                            <input type="file" name="file" accept=".xlsx,.csv,.tsv,.txt" required></div>
                         <button type="submit" class="btn btn-primary">Import</button>
                     </form>
                     <div id="csv-import-results" style="margin-top:12px;"></div>
@@ -2281,19 +2287,25 @@ const App = {
         if (spec.notes) {
             const items = spec.notes().map(([column, note]) => `<li><code>${escapeHtml(column)}</code>: ${escapeHtml(note)}</li>`).join('');
             return `Columns, with these headings, in any order: <ul style="margin:4px 0 4px 18px;">${items}</ul>`
+                + `Accepts Excel (.xlsx), tab-delimited (.tsv/.txt), semicolon (;) or comma (,) CSV. `
                 + `A dry run comes first and shows what would post; nothing posts while any row is refused. `
-                + `<a href="${spec.templateUrl}" download>Download the template</a>.`;
+                + `<a href="/api/csv/templates/${entity}.xlsx" download>Download Excel template (.xlsx)</a> or `
+                + `<a href="${spec.templateUrl}" download>CSV template</a>.`;
         }
         const required = entity === 'accounts' ? '' : ' Only Name is required; headings match in any case, and other columns are ignored.';
         const columns = typeof spec.columns === 'function' ? spec.columns() : spec.columns;
         return `Columns read: ${escapeHtml(columns)}.${required} `
-            + `<a href="/static/downloads/${spec.template}" download>Download a template</a>.`;
+            + `Accepts Excel (.xlsx), tab-delimited (.tsv/.txt), semicolon (;) or comma (,) CSV. `
+            + `<a href="/api/csv/templates/${entity}.xlsx" download>Download Excel template (.xlsx)</a> or `
+            + `<a href="/static/downloads/${spec.template}" download>CSV template</a>.`;
     },
 
     // The columns follow the type, inside the Entity Type note (#977): its
     // body's markup swapped (a list and a template link, so not
     // Hints.setText's plain words), the field's name kept at its head
     csvImportHelp(entity) {
+        const xlsxLink = $('#csv-xlsx-template-link');
+        if (xlsxLink) xlsxLink.href = `/api/csv/templates/${entity}.xlsx`;
         const body = $('#csv-import-help');  // the note's text: hint()'s id names it
         if (!body) return;
         const head = body.querySelector('.hint-pop-title');
