@@ -344,16 +344,17 @@ const EstimatesPage = {
     async emailEstimate(id) {
         const est = await API.get(`/estimates/${id}`);
         const label = EstimatesPage.docLabel(est.doc_type);
-        let email = '';
-        try { email = (await API.get(`/customers/${est.customer_id}`)).email || ''; }
-        catch (e) { /* the user types it */ }
+        // the customer's contacts that receive invoices and estimates
+        // start in the CC box (#1231); either box can be changed
+        const sendTo = await ContactsPanel.sendTo(est.customer_id, 'estimate');
+        const email = sendTo.to;
         openModal(`Email ${label}`, `
-            <form onsubmit="EstimatesPage.sendEmail(event, ${id}, '${escapeHtml(label)}')">
+            <form onsubmit="EstimatesPage.sendEmail(event, ${id}, '${escapeHtml(label)}')" data-sends-email>
                 <div class="form-grid">
                     <div class="form-group full-width"><label>Recipient Email *</label>
                         <input name="recipient" type="email" required value="${escapeHtml(email)}"></div>
                     <div class="form-group"><label>CC ${hint('Optional. Separate addresses with commas.', 'CC')}</label>
-                        <input name="cc" placeholder="office@example.com"></div>
+                        <input name="cc" placeholder="office@example.com" value="${escapeHtml(sendTo.cc)}"></div>
                     <div class="form-group"><label>BCC ${hint('Optional. Hidden from the recipient.', 'BCC')}</label>
                         <input name="bcc" placeholder="books@example.com"></div>
                     <div class="form-group full-width"><label>Subject</label>
@@ -566,7 +567,7 @@ const EstimatesPage = {
                 ${id ? '' : PendingFiles.stripHtml()}
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-                    <button type="submit" id="est-submit-btn" class="btn btn-primary">${id ? 'Update' : 'Create'} ${label}</button>
+                    <button type="submit" id="est-submit-btn" class="btn btn-primary">Save ${label}</button>
                 </div>
             </form>`, { wide: true, onClose: () => PendingFiles.discard() });
         $('#est-form [name="currency"]')?.addEventListener('change', () => EstimatesPage.recalc());

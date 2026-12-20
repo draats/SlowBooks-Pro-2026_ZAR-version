@@ -24,6 +24,9 @@ This log tracks every change made in the **South African (ZAR) Edition** (`za-lo
 - **Dashboard Cards — Weekly Revenue & Daily Revenue:**
   - Added **Weekly Revenue** (last 12 weeks, Mon–Sun) and **Daily Revenue** (last 14 days) bar-chart cards alongside Monthly Revenue, available via **Dashboard → Customize → `+ Add a card`**.
 
+### Changed
+- **Upstream Sync (`v2.33.0`):** Merged upstream SlowBooks Pro **`v2.33.0`** cleanly into `za-localization` (including Alembic merge migration `8e83c3cbbbe8`), bringing in all upstream improvements (contacts, billable job costs, simplified sidebar, attachments on payments, backup-at-close, etc.) while preserving every South African (ZAR) customization.
+
 ---
 
 ## [zar-v2.32.4-r3] — 2026-12-18

@@ -42,7 +42,7 @@ const InKindPage = {
         const custOpts = customers.map(c => `<option value="${c.id}">${escapeHtml(customerLabel(c))}</option>`).join('');
         InKindPage._lineCount = 0;
         openModal('In-Kind Gift', `
-            <form onsubmit="InKindPage.save(event)">
+            <form onsubmit="InKindPage.save(event)" data-amount-form>
                 <div class="form-grid">
                     <div class="form-group"><label>${T('Customer')} *</label>
                         <select name="customer_id" id="ik-customer" required><option value="">Select...</option>${custOpts}</select></div>
@@ -61,7 +61,7 @@ const InKindPage = {
                 <div style="margin-top:8px;text-align:right;font-weight:700" id="ik-total">Total: ${formatCurrency(0)}</div>
                 <div class="form-actions">
                     <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Post Gift</button>
+                    <button type="submit" class="btn btn-primary">Save Gift</button>
                 </div>
             </form>`);
         InKindPage._lineCount = 1;
@@ -108,6 +108,8 @@ const InKindPage = {
     async save(e) {
         e.preventDefault();
         const form = e.target;
+        // a fair value finer than a cent, or a minus, at its box (#1442)
+        if (AmountProblem.rows(form, $$('#ik-lines .ik-fv'))) return;
         const lines = [];
         $$('#ik-lines tr').forEach(row => {
             lines.push({
@@ -132,7 +134,7 @@ const InKindPage = {
             toastPosted(`${g.number} posted`);
             closeModal();
             App.navigate('#/in-kind-gifts');
-        } catch (err) { toast(err.message, 'error'); }
+        } catch (err) { AmountProblem.show(form, err); toast(err.message, 'error'); }
     },
 
     async view(id) {
