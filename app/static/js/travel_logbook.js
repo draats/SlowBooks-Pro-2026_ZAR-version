@@ -14,6 +14,7 @@ const TravelLogbookPage = {
     _selectedVehicleId: '',
     _statusFilter: 'all',
     _selectedTripIds: new Set(),
+    _pendingReceiptPreviews: {}, // pending_id -> objectURL for instant thumbnail preview
 
     _today() {
         const d = new Date();
@@ -268,10 +269,16 @@ const TravelLogbookPage = {
                         <td class="amount" style="white-space:nowrap;">${odoText}</td>
                         <td class="amount">${Number(t.distance_km).toFixed(1)}</td>
                         <td class="amount">${formatCurrency(t.claim_amount)}</td>
-                        <td class="amount">${Number(t.tolls_parking_amount || 0) > 0 ? formatCurrency(t.tolls_parking_amount) : '—'}</td>
+                        <td class="amount">
+                            ${Number(t.tolls_parking_amount || 0) > 0 ? formatCurrency(t.tolls_parking_amount) : '—'}
+                            ${Number(t.receipt_count || 0) > 0
+                                ? `<button type="button" class="btn btn-sm" onclick="TravelLogbookPage.showReceiptsModal(${t.id})" title="View or upload tollgate &amp; parking receipt photos (${t.receipt_count})" style="margin-left:5px; padding:1px 6px; font-size:11px; background:rgba(45,106,79,0.18); border:1px solid rgba(45,106,79,0.45); color:inherit; border-radius:999px; cursor:pointer;">&#128247; ${t.receipt_count}</button>`
+                                : ''}
+                        </td>
                         <td class="amount"><strong>${formatCurrency(t.total_claim_amount !== undefined ? t.total_claim_amount : (Number(t.claim_amount || 0) + Number(t.tolls_parking_amount || 0)))}</strong></td>
                         <td>${statusHtml}</td>
                         <td class="actions">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="TravelLogbookPage.showReceiptsModal(${t.id})" title="Attach or view tollgate &amp; parking receipt pictures">${Number(t.receipt_count || 0) > 0 ? `Receipts (${t.receipt_count})` : '+ Receipt'}</button>
                             ${isPosted ? '' : `
                                 <button type="button" class="btn btn-sm btn-secondary" data-write onclick="TravelLogbookPage.showTripModal(${t.id})">Edit</button>
                                 <button type="button" class="btn btn-sm btn-danger" data-destructive onclick="TravelLogbookPage.deleteTrip(${t.id})">Delete</button>
@@ -336,6 +343,15 @@ const TravelLogbookPage = {
             ...customers.map(c => `<option value="${c.id}"${trip && trip.customer_id === c.id ? ' selected' : ''}>${escapeHtml(c.name)}</option>`),
         ].join('');
 
+        if (!trip) {
+            this._clearPendingReceiptPreviews();
+            if (typeof PendingFiles !== 'undefined') PendingFiles.reset();
+        }
+        let existingReceipts = [];
+        if (trip) {
+            try { existingReceipts = await API.get(`/attachments/travel_trip/${trip.id}`); } catch (e) { existingReceipts = []; }
+        }
+
         openModal(trip ? 'Edit Business Trip' : 'Log Business Trip', `
             <form id="tl-trip-form" onsubmit="TravelLogbookPage.saveTrip(event, ${trip ? trip.id : 'null'})">
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -351,16 +367,16 @@ const TravelLogbookPage = {
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                     <div class="form-group">
                         <label>From *</label>
-                        <input type="text" name="from_location" required placeholder="e.g. Pretoria Workshop" value="${trip ? escapeHtml(trip.from_location) : ''}">
+                        <input type="text" name="from_location" required placeholder="e.g. Pretoria Office" value="${trip ? escapeHtml(trip.from_location) : ''}">
                     </div>
                     <div class="form-group">
                         <label>To (Destination) *</label>
-                        <input type="text" name="to_location" required placeholder="e.g. Centurion / Bloom Botanicals" value="${trip ? escapeHtml(trip.to_location) : ''}">
+                        <input type="text" name="to_location" required placeholder="e.g. Centurion / Client Office" value="${trip ? escapeHtml(trip.to_location) : ''}">
                     </div>
                 </div>
                 <div class="form-group">
                     <label>Business Purpose * <span style="font-weight:400; color:var(--text-muted,#9ca3af);">(required by SARS)</span></label>
-                    <input type="text" name="purpose" required placeholder="e.g. Deliver essential oils order, collect amber bottles, market stall" value="${trip ? escapeHtml(trip.purpose) : ''}">
+                    <input type="text" name="purpose" required placeholder="e.g. Deliver client order, supplier pickup, client meeting" value="${trip ? escapeHtml(trip.purpose) : ''}">
                 </div>
                 <div class="form-group">
                     <label>Customer / Client (optional)</label>
@@ -392,6 +408,18 @@ const TravelLogbookPage = {
                     <div class="form-group">
                         <label>Notes (optional)</label>
                         <input type="text" name="notes" placeholder="e.g. N1 toll slip + mall parking" value="${trip ? escapeHtml(trip.notes || '') : ''}">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top:4px; padding:10px 12px; border:1px dashed var(--border-color, #475569); border-radius:6px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                        <label style="margin:0; font-size:12px;">Tollgate &amp; Parking Receipt Photos / PDF <span style="font-weight:400; color:var(--text-muted,#9ca3af);">(proof for SARS)</span></label>
+                        <label class="btn btn-sm btn-secondary" style="margin:0; cursor:pointer;">
+                            &#128247; Upload Picture / PDF
+                            <input type="file" id="tl-trip-receipt-input" accept="image/*,.pdf" multiple style="display:none;" onchange="TravelLogbookPage.uploadTripReceipts(this, ${trip ? trip.id : 'null'}, 'tl-trip-receipts-list')">
+                        </label>
+                    </div>
+                    <div id="tl-trip-receipts-list" style="display:flex; flex-wrap:wrap; gap:8px; font-size:11.5px;">
+                        ${trip ? this._renderSavedReceiptsHtml(existingReceipts, trip.id, 'tl-trip-receipts-list') : this._renderPendingReceiptsHtml()}
                     </div>
                 </div>
                 <div id="tl-claim-preview" style="padding:8px 12px; border-radius:6px; background:rgba(45,106,79,0.12); border:1px solid rgba(45,106,79,0.35); font-size:13px; margin-bottom:12px;">
@@ -458,7 +486,11 @@ const TravelLogbookPage = {
                 await API.put(`/travel-logbook/trips/${tripId}`, payload);
                 toast('Trip updated');
             } else {
+                const pendingIds = typeof PendingFiles !== 'undefined' ? PendingFiles.ids() : [];
+                if (pendingIds.length) payload.pending_attachments = pendingIds;
                 await API.post('/travel-logbook/trips', payload);
+                if (typeof PendingFiles !== 'undefined') PendingFiles.saved();
+                this._clearPendingReceiptPreviews();
                 toast('Business trip logged');
             }
             closeModal();
@@ -746,5 +778,190 @@ const TravelLogbookPage = {
         } catch (err) {
             toast(err.message || 'Could not delete vehicle', 'error');
         }
+    },
+
+    // -----------------------------------------------------------------------
+    // Tollgate & Parking Receipt Pictures (Upload, Thumbnail Gallery, Preview)
+    // -----------------------------------------------------------------------
+
+    _isImageMime(mime, filename) {
+        if (mime && /^image\//i.test(mime)) return true;
+        return /\.(png|jpe?g|gif|webp)$/i.test(filename || '');
+    },
+
+    _clearPendingReceiptPreviews() {
+        for (const url of Object.values(this._pendingReceiptPreviews || {})) {
+            try { URL.revokeObjectURL(url); } catch (e) {}
+        }
+        this._pendingReceiptPreviews = {};
+    },
+
+    _renderPendingReceiptsHtml() {
+        const files = (typeof PendingFiles !== 'undefined' && PendingFiles._files) ? PendingFiles._files : [];
+        if (!files.length) {
+            return '<span style="color:var(--text-muted, #9ca3af);">No receipt photos attached yet. You can attach toll slips or parking tickets now, or later from the logbook table.</span>';
+        }
+        return files.map(f => {
+            const isImg = this._isImageMime(f.mime_type, f.filename);
+            const previewUrl = this._pendingReceiptPreviews[f.id] || '';
+            const safeName = escapeHtml(f.filename);
+            const safeId = escapeHtml(f.id);
+            return `
+                <div style="display:flex; flex-direction:column; align-items:center; width:108px; padding:6px; border:1px solid var(--border-color, #475569); border-radius:6px; background:rgba(255,255,255,0.03); position:relative;">
+                    <button type="button" title="Remove receipt" onclick="TravelLogbookPage.removePendingReceipt('${safeId}')" style="position:absolute; top:2px; right:2px; width:18px; height:18px; border:none; border-radius:50%; background:rgba(220,38,38,0.85); color:#fff; font-size:11px; line-height:1; cursor:pointer;">&times;</button>
+                    ${isImg && previewUrl
+                        ? `<img src="${escapeHtml(previewUrl)}" alt="${safeName}" onclick="TravelLogbookPage.openReceiptLightbox('${escapeHtml(previewUrl)}', '${safeName}')" style="width:92px; height:68px; object-fit:cover; border-radius:4px; cursor:zoom-in; margin-bottom:4px;">`
+                        : `<div style="width:92px; height:68px; display:flex; align-items:center; justify-content:center; border-radius:4px; background:rgba(45,106,79,0.16); font-size:20px; margin-bottom:4px;">&#128196;</div>`}
+                    <div title="${safeName}" style="width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; text-align:center;">${safeName}</div>
+                    ${f.file_size != null ? `<div style="font-size:10px; color:var(--text-muted,#9ca3af);">${formatFileSize(f.file_size)}</div>` : ''}
+                </div>`;
+        }).join('');
+    },
+
+    _renderSavedReceiptsHtml(attachments, tripId, containerId) {
+        if (!attachments || !attachments.length) {
+            return '<span style="color:var(--text-muted, #9ca3af);">No receipt photos attached yet.</span>';
+        }
+        return attachments.map(a => {
+            const isImg = this._isImageMime(a.mime_type, a.filename);
+            const url = `/api/attachments/download/${a.id}`;
+            const safeName = escapeHtml(a.filename);
+            const safeContainer = escapeHtml(containerId);
+            return `
+                <div style="display:flex; flex-direction:column; align-items:center; width:126px; padding:6px; border:1px solid var(--border-color, #475569); border-radius:6px; background:rgba(255,255,255,0.03); position:relative;">
+                    <button type="button" data-destructive title="Delete receipt" onclick="TravelLogbookPage.deleteTripReceipt(${a.id}, ${tripId}, '${safeContainer}')" style="position:absolute; top:3px; right:3px; width:19px; height:19px; border:none; border-radius:50%; background:rgba(220,38,38,0.85); color:#fff; font-size:12px; line-height:1; cursor:pointer;">&times;</button>
+                    ${isImg && !a.missing
+                        ? `<img src="${url}" alt="${safeName}" onclick="TravelLogbookPage.openReceiptLightbox('${url}', '${safeName}')" style="width:110px; height:82px; object-fit:cover; border-radius:4px; cursor:zoom-in; margin-bottom:5px;">`
+                        : `<div style="width:110px; height:82px; display:flex; align-items:center; justify-content:center; border-radius:4px; background:rgba(45,106,79,0.16); font-size:24px; margin-bottom:5px;">&#128196;</div>`}
+                    <div title="${safeName}" style="width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; text-align:center;">${safeName}</div>
+                    <div style="display:flex; gap:6px; align-items:center; margin-top:3px; font-size:10.5px;">
+                        ${a.file_size != null ? `<span style="color:var(--text-muted,#9ca3af);">${formatFileSize(a.file_size)}</span>` : ''}
+                        ${!a.missing ? `<a href="${url}" target="_blank" rel="noopener" style="text-decoration:underline;">Download</a>` : ''}
+                    </div>
+                </div>`;
+        }).join('');
+    },
+
+    async uploadTripReceipts(inputEl, tripId, containerId) {
+        const files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
+        if (!files.length) return;
+        let uploaded = 0;
+        for (const file of files) {
+            const fd = new FormData();
+            fd.append('file', file);
+            try {
+                const endpoint = tripId
+                    ? `/api/attachments/travel_trip/${tripId}`
+                    : '/api/attachments/pending';
+                const resp = await fetch(endpoint, { method: 'POST', body: fd });
+                if (!resp.ok) throw new Error(await API.responseError(resp, 'Receipt upload failed'));
+                const data = await resp.json();
+                if (!tripId && typeof PendingFiles !== 'undefined') {
+                    PendingFiles._files.push(data);
+                    if (this._isImageMime(file.type, file.name)) {
+                        this._pendingReceiptPreviews[data.id] = URL.createObjectURL(file);
+                    }
+                }
+                uploaded += 1;
+            } catch (err) {
+                toast(err.message || `Could not upload ${file.name}`, 'error');
+            }
+        }
+        inputEl.value = '';
+        if (uploaded > 0) {
+            toast(uploaded === 1 ? 'Receipt photo uploaded' : `${uploaded} receipt photos uploaded`);
+        }
+        const box = document.getElementById(containerId);
+        if (tripId) {
+            try {
+                const list = await API.get(`/attachments/travel_trip/${tripId}`);
+                if (box) box.innerHTML = this._renderSavedReceiptsHtml(list, tripId, containerId);
+            } catch (e) {}
+            await this._reload();
+        } else if (box) {
+            box.innerHTML = this._renderPendingReceiptsHtml();
+        }
+    },
+
+    async removePendingReceipt(pendingId) {
+        if (this._pendingReceiptPreviews[pendingId]) {
+            try { URL.revokeObjectURL(this._pendingReceiptPreviews[pendingId]); } catch (e) {}
+            delete this._pendingReceiptPreviews[pendingId];
+        }
+        if (typeof PendingFiles !== 'undefined') {
+            await PendingFiles.remove(pendingId);
+        }
+        const box = document.getElementById('tl-trip-receipts-list');
+        if (box) box.innerHTML = this._renderPendingReceiptsHtml();
+    },
+
+    async deleteTripReceipt(attachmentId, tripId, containerId) {
+        if (!confirm('Delete this receipt picture?')) return;
+        try {
+            await API.del(`/attachments/${attachmentId}`);
+            toast('Receipt deleted');
+            const box = document.getElementById(containerId);
+            if (box) {
+                const list = await API.get(`/attachments/travel_trip/${tripId}`);
+                box.innerHTML = this._renderSavedReceiptsHtml(list, tripId, containerId);
+            }
+            await this._reload();
+        } catch (err) {
+            toast(err.message || 'Could not delete receipt', 'error');
+        }
+    },
+
+    async showReceiptsModal(tripId) {
+        const trip = this._trips.find(t => t.id === tripId);
+        if (!trip) return;
+        let attachments = [];
+        try {
+            attachments = await API.get(`/attachments/travel_trip/${tripId}`);
+        } catch (e) {
+            attachments = [];
+        }
+        const tollsText = Number(trip.tolls_parking_amount || 0) > 0
+            ? ` · Tolls/Parking: <strong>${formatCurrency(trip.tolls_parking_amount)}</strong>`
+            : '';
+        openModal('Tollgate & Parking Receipts', `
+            <div style="padding:10px 12px; border-radius:6px; background:rgba(45,106,79,0.12); border:1px solid rgba(45,106,79,0.35); margin-bottom:12px; font-size:12.5px;">
+                <strong>${formatDate(trip.trip_date)}</strong> · ${escapeHtml(trip.from_location)} &rarr; ${escapeHtml(trip.to_location)}${tollsText}<br>
+                <span style="font-size:11.5px; color:var(--text-muted,#9ca3af);">
+                    ${escapeHtml(trip.purpose)} — Receipts are saved securely inside your encrypted company file and included in your backups.
+                </span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <span style="font-size:12px; color:var(--text-muted,#9ca3af);">Click any photo to view full size. Accepts JPG, PNG, WebP, GIF, or PDF.</span>
+                <label class="btn btn-sm btn-primary" data-write style="margin:0; cursor:pointer;">
+                    &#128247; + Upload Receipt Photo / PDF
+                    <input type="file" accept="image/*,.pdf" multiple style="display:none;" onchange="TravelLogbookPage.uploadTripReceipts(this, ${trip.id}, 'tl-modal-receipts-list')">
+                </label>
+            </div>
+            <div id="tl-modal-receipts-list" style="display:flex; flex-wrap:wrap; gap:10px; min-height:72px; padding:8px 0;">
+                ${this._renderSavedReceiptsHtml(attachments, trip.id, 'tl-modal-receipts-list')}
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+            </div>
+        `);
+    },
+
+    openReceiptLightbox(url, filename) {
+        const existing = document.getElementById('tl-receipt-lightbox');
+        if (existing) existing.remove();
+        const overlay = document.createElement('div');
+        overlay.id = 'tl-receipt-lightbox';
+        overlay.style.cssText = 'position:fixed; inset:0; z-index:9999; background:rgba(0,0,0,0.82); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; cursor:zoom-out;';
+        overlay.innerHTML = `
+            <div style="max-width:92vw; max-height:86vh; display:flex; flex-direction:column; align-items:center; gap:10px;" onclick="event.stopPropagation()">
+                <div style="display:flex; align-items:center; gap:12px; color:#f8fafc; font-size:13px;">
+                    <strong>${escapeHtml(filename || 'Receipt')}</strong>
+                    <a href="${escapeHtml(url)}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" style="color:#fff;">Download</a>
+                    <button type="button" class="btn btn-sm btn-danger" onclick="document.getElementById('tl-receipt-lightbox')?.remove()">Close &times;</button>
+                </div>
+                <img src="${escapeHtml(url)}" alt="${escapeHtml(filename || 'Receipt')}" style="max-width:90vw; max-height:78vh; border-radius:6px; box-shadow:0 12px 40px rgba(0,0,0,0.6); background:#111;">
+            </div>`;
+        overlay.addEventListener('click', () => overlay.remove());
+        document.body.appendChild(overlay);
     },
 };

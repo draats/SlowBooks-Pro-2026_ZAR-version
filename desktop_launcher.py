@@ -3325,6 +3325,7 @@ def run_window(port: int, log_fh=None) -> int:
         # see the comment above where storage_dir is created.
         install_mac_print_panel()
         install_mac_window_menu()
+        install_win_spellcheck_and_context_menu()
         webview.start(gui=gui, private_mode=False, storage_path=str(storage_dir))
         # Clean exit: save again in case the closing event never fired.
         save_window_geometry(geometry_tracker.geometry(), geometry_path)
@@ -3975,6 +3976,106 @@ def install_mac_window_menu() -> bool:
 
     recreate._slowbooks = True
     BrowserView._recreate_menus = recreate
+    return True
+
+
+# Browser-navigation items stripped from the Windows WebView2 right-click menu
+# so editing fields show spelling suggestions and Cut/Copy/Paste without noisy
+# "Back / Reload / View page source" entries.
+_WIN_HIDDEN_CONTEXT_ITEMS = frozenset({
+    "back",
+    "forward",
+    "reload",
+    "saveAs",
+    "savePageAs",
+    "viewSource",
+    "createQrCode",
+    "webCapture",
+    "share",
+    "inspectElement",
+})
+
+
+def install_win_spellcheck_and_context_menu(language: str = "en-ZA") -> bool:
+    """On Windows (WebView2), enable South African English (en-ZA) spellcheck
+    and right-click spelling suggestions in editable fields.
+
+    pywebview disables ``AreDefaultContextMenusEnabled`` whenever ``debug=False``,
+    which leaves WebView2 drawing red spelling underlines without any way to
+    right-click a word for spelling suggestions or Cut/Copy/Paste. This hook:
+      1. Sets ``CoreWebView2CreationProperties.Language`` to ``en-ZA`` so
+         South African / British spellings (colour, authorised, litre, centre,
+         cancelled, etc.) are accepted instead of US-only spelling.
+      2. Re-enables ``AreDefaultContextMenusEnabled`` while keeping DevTools
+         disabled, and filters ``ContextMenuRequested`` so right-clicking a
+         text input, textarea, or selected text shows spelling suggestions and
+         clipboard actions without browser navigation noise.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        from webview.platforms import edgechromium as ec
+    except Exception:
+        return False
+
+    edge_cls = getattr(ec, "EdgeChrome", None)
+    if edge_cls is None:
+        return False
+    orig_ready = getattr(edge_cls, "on_webview_ready", None)
+    if orig_ready is None:
+        return False
+    if getattr(orig_ready, "_slowbooks_spellcheck", False):
+        return True
+
+    # 1. Default WebView2 browser/spellcheck language to South African English.
+    orig_props_cls = getattr(ec, "CoreWebView2CreationProperties", None)
+    if orig_props_cls is not None and not getattr(orig_props_cls, "_slowbooks_spellcheck", False):
+        def _make_props(*args, **kwargs):
+            props = orig_props_cls(*args, **kwargs)
+            try:
+                if not getattr(props, "Language", None):
+                    props.Language = language
+            except Exception:
+                pass
+            return props
+
+        _make_props._slowbooks_spellcheck = True
+        ec.CoreWebView2CreationProperties = _make_props
+
+    # 2. Re-enable default context menu on editable fields / text selections
+    #    so right-clicking a red-underlined word offers spelling corrections.
+    def _on_context_menu_requested(sender, args):
+        try:
+            target = args.ContextMenuTarget
+            is_editable = bool(getattr(target, "IsEditable", False))
+            has_selection = bool(getattr(target, "HasSelection", False))
+            if not is_editable and not has_selection:
+                args.Handled = True
+                return
+            items = args.MenuItems
+            for idx in range(items.Count - 1, -1, -1):
+                item = items[idx]
+                name = str(getattr(item, "Name", "") or "")
+                if name in _WIN_HIDDEN_CONTEXT_ITEMS:
+                    items.RemoveAt(idx)
+        except Exception:
+            pass
+
+    def _on_webview_ready(self, sender, args):
+        orig_ready(self, sender, args)
+        try:
+            if not getattr(args, "IsSuccess", False):
+                return
+            core = getattr(sender, "CoreWebView2", None)
+            if core is None:
+                return
+            core.Settings.AreDefaultContextMenusEnabled = True
+            core.ContextMenuRequested += _on_context_menu_requested
+        except Exception:
+            pass
+
+    _on_webview_ready._slowbooks_spellcheck = True
+    edge_cls.on_webview_ready = _on_webview_ready
     return True
 
 

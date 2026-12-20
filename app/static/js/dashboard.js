@@ -250,6 +250,24 @@ const DashboardPage = {
                 <div style="font-size:9px;color:var(--gray-500);margin-top:2px">${m.month}</div></div>`).join('')}</div>${d.note ? `
                 <div class="dash-card__note" style="font-size:11px;color:var(--gray-500);margin-top:4px">${escapeHtml(d.note)}</div>` : ''}`;
         },
+        weekly_revenue(d) {
+            const weeks = d.weeks || [];
+            const max = Math.max(...weeks.map(w => w.amount), 1);
+            return `<div style="display:flex;align-items:flex-end;gap:4px;height:132px">${weeks.map(w => `<div style="flex:1;min-width:0;text-align:center;height:100%;display:flex;flex-direction:column;justify-content:flex-end" title="Week of ${escapeHtml(w.range)}: ${formatCurrency(w.amount)}">
+                <div style="font-size:9px;color:var(--gray-500);line-height:12px;white-space:nowrap;overflow:hidden">${w.amount ? compactMoney(w.amount) : ''}</div>
+                <div style="width:80%;margin:0 auto;background:var(--qb-blue);height:${Math.max(2, w.amount / max * 80)}%;border-radius:2px 2px 0 0"></div>
+                <div style="font-size:8.5px;color:var(--gray-500);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(w.label)}</div></div>`).join('')}</div>${d.note ? `
+                <div class="dash-card__note" style="font-size:11px;color:var(--gray-500);margin-top:4px">${escapeHtml(d.note)}</div>` : ''}`;
+        },
+        daily_revenue(d) {
+            const days = d.days || [];
+            const max = Math.max(...days.map(x => x.amount), 1);
+            return `<div style="display:flex;align-items:flex-end;gap:3px;height:132px">${days.map(x => `<div style="flex:1;min-width:0;text-align:center;height:100%;display:flex;flex-direction:column;justify-content:flex-end" title="${escapeHtml(x.full_date || x.date)}: ${formatCurrency(x.amount)}">
+                <div style="font-size:9px;color:var(--gray-500);line-height:12px;white-space:nowrap;overflow:hidden">${x.amount ? compactMoney(x.amount) : ''}</div>
+                <div style="width:82%;margin:0 auto;background:var(--qb-blue);height:${Math.max(2, x.amount / max * 80)}%;border-radius:2px 2px 0 0"></div>
+                <div style="font-size:8.5px;color:var(--gray-500);margin-top:2px;line-height:1.1">${escapeHtml(x.day_num)}<br><span style="font-size:7.5px;opacity:0.8">${escapeHtml(x.short_day)}</span></div></div>`).join('')}</div>${d.note ? `
+                <div class="dash-card__note" style="font-size:11px;color:var(--gray-500);margin-top:4px">${escapeHtml(d.note)}</div>` : ''}`;
+        },
         recent_invoices(d) {
             if (!d.items.length) return '<div style="color:var(--gray-500);font-size:12px">No invoices yet.</div>';
             return `<table class="data-table" style="font-size:12px"><thead><tr><th scope="col">#</th><th scope="col">${T('Customer')}</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col" class="amount">Total</th></tr></thead>

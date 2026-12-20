@@ -24,6 +24,7 @@ from app.models.estimates import Estimate
 from app.models.field_tickets import FieldTicket
 from app.models.invoices import Invoice
 from app.models.purchase_orders import PurchaseOrder
+from app.models.travel_logbook import TravelTrip
 from app.models.vendor_credits import VendorCredit
 from app.models.transactions import Transaction
 from app.schemas.attachments import AttachmentResponse, PendingAttachmentResponse
@@ -60,6 +61,8 @@ _ENTITY_TYPE_DIRS = {
     # A field ticket's photo of the signed paper (construction mode): v1's
     # signature is the typed name and date plus this.
     "field_ticket": "field_ticket",
+    # SARS Travel & Km Logbook trip receipts (tollgate slips, parking tickets).
+    "travel_trip": "travel_trip",
 }
 
 # Whitelist of MIME types we accept for attachments. An attachment is served
@@ -138,6 +141,7 @@ _RECORD_TABLES = {
     "vendor": (Vendor, "Vendor"),
     "customer": (Customer, "Customer"),
     "field_ticket": (FieldTicket, "Field ticket"),
+    "travel_trip": (TravelTrip, "Travel trip"),
 }
 
 

@@ -1621,6 +1621,9 @@ a:hover { text-decoration: underline; }
 .modal-overlay.hidden { display: none; }
 
 .modal {
+    position: relative;
+    display: flex;
+    flex-direction: column;
     background: var(--form-bg);
     border: 2px solid var(--qb-navy);
     border-radius: 0;
@@ -1629,8 +1632,21 @@ a:hover { text-decoration: underline; }
     /* the overlay's height less its 40px at the top and 40px at the
        bottom; a percentage, so it holds at any text size (100vh did not) */
     max-height: calc(100% - 40px);
-    overflow-y: auto;
+    overflow: hidden;
     box-shadow: 4px 4px 12px rgba(0,0,0,0.3);
+}
+.modal.modal--floating {
+    position: fixed;
+    margin: 0;
+    max-width: none;
+    max-height: none;
+}
+.modal.modal--dragging,
+.modal.modal--resizing {
+    user-select: none;
+}
+.modal.modal--dragging .modal-header {
+    cursor: grabbing;
 }
 
 /* A dialog for a form with a wide line-item table: as wide as the window
@@ -2027,14 +2043,29 @@ a:hover { text-decoration: underline; }
     padding: 6px 10px;
     background: linear-gradient(180deg, var(--qb-blue-light) 0%, var(--qb-navy) 100%);
     color: white;
+    cursor: grab;
+    user-select: none;
+    flex-shrink: 0;
 }
 
 .modal-header h2 {
     font-size: 12px;
     font-weight: 700;
     text-shadow: 0 1px 1px rgba(0,0,0,0.3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-right: 8px;
 }
 
+.modal-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.modal-max,
 .modal-close {
     background: none;
     border: none;
@@ -2043,16 +2074,59 @@ a:hover { text-decoration: underline; }
     /* white: the dialog header's gradient starts at --qb-blue-light, where
        0.7 white was 3.11:1 and white is 4.56 */
     color: #ffffff;
-    padding: 2px 4px;
+    padding: 2px 5px;
     line-height: 1;
     /* room above and below for the keyboard's ring and its halo (8px):
        the dialog scrolls, which cut them at the title bar's top */
     margin: 2px 0;
 }
+.modal-max { font-size: 13px; }
+.modal-max:hover,
 .modal-close:hover { color: #ffffff; background: rgba(255, 255, 255, 0.15); }
 
 #modal-body {
     padding: 14px 16px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* Floating modal edge & corner resize handles */
+.modal-resize-handle {
+    position: absolute;
+    z-index: 10;
+    touch-action: none;
+}
+.modal-resize-handle--e {
+    top: 32px; right: 0; bottom: 14px; width: 6px;
+    cursor: ew-resize;
+}
+.modal-resize-handle--w {
+    top: 32px; left: 0; bottom: 14px; width: 6px;
+    cursor: ew-resize;
+}
+.modal-resize-handle--s {
+    left: 14px; right: 14px; bottom: 0; height: 6px;
+    cursor: ns-resize;
+}
+.modal-resize-handle--sw {
+    left: 0; bottom: 0; width: 14px; height: 14px;
+    cursor: nesw-resize;
+}
+.modal-resize-handle--se {
+    right: 0; bottom: 0; width: 16px; height: 16px;
+    cursor: nwse-resize;
+    background: linear-gradient(
+        135deg,
+        transparent 0%, transparent 45%,
+        rgba(148, 163, 184, 0.55) 45%, rgba(148, 163, 184, 0.55) 55%,
+        transparent 55%, transparent 70%,
+        rgba(148, 163, 184, 0.75) 70%, rgba(148, 163, 184, 0.75) 80%,
+        transparent 80%
+    );
+}
+@media print {
+    .modal-resize-handle, .modal-max { display: none !important; }
 }
 
 /* An employee's Opening YTD: each quarter's state table (State, six

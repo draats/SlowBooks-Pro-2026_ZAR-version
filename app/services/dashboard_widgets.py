@@ -275,6 +275,94 @@ def monthly_revenue(db: Session) -> dict:
     return data
 
 
+def _income_by_date(db: Session, start: date, end: date) -> dict[date, Decimal]:
+    """Sum net ledger income (credit - debit) grouped by transaction date."""
+    from app.services.jobs_service import not_wip_entry
+
+    rows = (
+        db.query(
+            Transaction.date,
+            func.coalesce(
+                func.sum(TransactionLine.credit - TransactionLine.debit), 0
+            ),
+        )
+        .join(Transaction, TransactionLine.transaction_id == Transaction.id)
+        .join(Account, Account.id == TransactionLine.account_id)
+        .filter(Transaction.date >= start, Transaction.date <= end)
+        .filter(Account.account_type == AccountType.INCOME)
+        .filter(not_wip_entry())
+        .group_by(Transaction.date)
+        .all()
+    )
+    by_day: dict[date, Decimal] = {}
+    for d, total in rows:
+        day = date.fromisoformat(d) if isinstance(d, str) else d
+        by_day[day] = _money(total)
+    return by_day
+
+
+def weekly_revenue(db: Session) -> dict:
+    """Last 12 weeks (Monday–Sunday) of income from the ledger."""
+    from app.services.terminology import terms_from_db
+
+    today = date.today()
+    current_monday = today - timedelta(days=today.weekday())
+    first_monday = current_monday - timedelta(weeks=11)
+    last_sunday = current_monday + timedelta(days=6)
+    by_day = _income_by_date(db, first_monday, last_sunday)
+
+    out = []
+    for w in range(12):
+        wk_start = first_monday + timedelta(weeks=w)
+        wk_end = wk_start + timedelta(days=6)
+        total = Decimal("0")
+        for offset in range(7):
+            total += by_day.get(wk_start + timedelta(days=offset), Decimal("0"))
+        label = f"{wk_start.day} {wk_start.strftime('%b')}"
+        rng = f"{wk_start.day} {wk_start.strftime('%b')} – {wk_end.day} {wk_end.strftime('%b %Y')}"
+        out.append(
+            {
+                "label": label,
+                "range": rng,
+                "start": wk_start.isoformat(),
+                "end": wk_end.isoformat(),
+                "amount": float(_q(total)),
+            }
+        )
+    data = {"weeks": out}
+    if terms_from_db(db).is_construction:
+        data["note"] = "Billed revenue by week; WIP adjustments are on the P&L"
+    return data
+
+
+def daily_revenue(db: Session) -> dict:
+    """Last 14 days of income from the ledger."""
+    from app.services.terminology import terms_from_db
+
+    today = date.today()
+    first_day = today - timedelta(days=13)
+    by_day = _income_by_date(db, first_day, today)
+
+    out = []
+    for offset in range(14):
+        day = first_day + timedelta(days=offset)
+        total = by_day.get(day, Decimal("0"))
+        out.append(
+            {
+                "label": f"{day.day} {day.strftime('%b')}",
+                "short_day": day.strftime("%a"),
+                "day_num": str(day.day),
+                "date": day.isoformat(),
+                "full_date": f"{day.strftime('%a')} {day.day} {day.strftime('%b %Y')}",
+                "amount": float(_q(total)),
+            }
+        )
+    data = {"days": out}
+    if terms_from_db(db).is_construction:
+        data["note"] = "Billed revenue by day; WIP adjustments are on the P&L"
+    return data
+
+
 def recent_invoices(db: Session) -> dict:
     from app.services.donor_documents import document_label
     from app.services.terminology import terms_from_db
@@ -771,6 +859,18 @@ WIDGETS: dict[str, tuple[str, str, str, Callable[[Session], dict]]] = {
         "half",
         "Billed revenue by month, last 12 months",
         monthly_revenue,
+    ),
+    "weekly_revenue": (
+        "Weekly Revenue",
+        "half",
+        "Billed revenue by week (Mon–Sun), last 12 weeks",
+        weekly_revenue,
+    ),
+    "daily_revenue": (
+        "Daily Revenue",
+        "half",
+        "Billed revenue by day, last 14 days",
+        daily_revenue,
     ),
     "recent_invoices": (
         "Recent Invoices",

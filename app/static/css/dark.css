@@ -291,6 +291,7 @@
 }
 
 [data-theme="dark"] .modal-header h2 { color: #e0e4ec; }
+[data-theme="dark"] .modal-max,
 [data-theme="dark"] .modal-close { color: var(--text-secondary); }
 
 /* Buttons */

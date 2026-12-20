@@ -20,10 +20,12 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.models.accounts import Account
+from app.models.attachments import Attachment
 from app.models.contacts import Customer
 from app.models.transactions import Transaction, TransactionLine
 from app.models.travel_logbook import TravelTrip, TravelVehicle
@@ -36,6 +38,7 @@ from app.schemas.travel_logbook import (
     VehicleOut,
     VehicleUpdate,
 )
+from app.services import file_store, pending_attachments
 from app.services.accounting import create_journal_entry
 from app.services.closing_date import check_closing_date
 from app.services.pdf_service import _render, render_pdf
@@ -155,7 +158,27 @@ def _serialize_vehicle(v: TravelVehicle, trips: list[TravelTrip], voided_ids: se
     )
 
 
-def _serialize_trip(t: TravelTrip, voided_ids: set[int]) -> TripOut:
+def _trip_receipt_counts(db: Session, trip_ids: list[int]) -> dict[int, int]:
+    if not trip_ids:
+        return {}
+    rows = (
+        db.query(Attachment.entity_id, func.count(Attachment.id))
+        .filter(
+            Attachment.entity_type == "travel_trip",
+            Attachment.entity_id.in_(trip_ids),
+            Attachment.employee_id.is_(None),
+        )
+        .group_by(Attachment.entity_id)
+        .all()
+    )
+    return {int(eid): int(cnt) for eid, cnt in rows}
+
+
+def _serialize_trip(
+    t: TravelTrip,
+    voided_ids: set[int],
+    receipt_counts: Optional[dict[int, int]] = None,
+) -> TripOut:
     active_txn = _active_posted_id(t, voided_ids)
     km_claim = _round2(Decimal(str(t.claim_amount)))
     tolls = _round2(Decimal(str(t.tolls_parking_amount or 0)))
@@ -180,6 +203,7 @@ def _serialize_trip(t: TravelTrip, voided_ids: set[int]) -> TripOut:
         posted_transaction_id=active_txn,
         posted_at=t.posted_at if active_txn else None,
         notes=t.notes or "",
+        receipt_count=(receipt_counts or {}).get(t.id, 0),
     )
 
 
@@ -350,6 +374,8 @@ def delete_vehicle(vehicle_id: int, db: Session = Depends(get_db)):
             detail="Cannot delete a vehicle with posted travel claims. Mark it inactive instead.",
         )
 
+    for t in v.trips:
+        file_store.delete_record_attachments(db, "travel_trip", t.id)
     db.delete(v)
     db.commit()
     return {"deleted": True, "id": vehicle_id}
@@ -391,7 +417,8 @@ def list_trips(
     voided = _voided_expense_ids(
         db, [t.posted_transaction_id for t in trips if t.posted_transaction_id]
     )
-    out = [_serialize_trip(t, voided) for t in trips]
+    receipt_counts = _trip_receipt_counts(db, [t.id for t in trips])
+    out = [_serialize_trip(t, voided, receipt_counts) for t in trips]
     if status == "unposted":
         out = [t for t in out if t.posted_transaction_id is None]
     elif status == "posted":
@@ -415,6 +442,8 @@ def create_trip(data: TripCreate, db: Session = Depends(get_db)):
     claim = _round2(dist * rate)
     tolls = _round2(Decimal(str(data.tolls_parking_amount or 0)))
 
+    held = pending_attachments.take(db, data.pending_attachments)
+
     trip = TravelTrip(
         vehicle_id=vehicle.id,
         trip_date=data.trip_date,
@@ -431,6 +460,9 @@ def create_trip(data: TripCreate, db: Session = Depends(get_db)):
         notes=(data.notes or "").strip() or None,
     )
     db.add(trip)
+    db.flush()
+    if held:
+        pending_attachments.bind(db, held, "travel_trip", trip.id)
     db.commit()
     db.refresh(trip)
     # Reload relationships for serialization
@@ -440,7 +472,8 @@ def create_trip(data: TripCreate, db: Session = Depends(get_db)):
         .filter(TravelTrip.id == trip.id)
         .first()
     )
-    return _serialize_trip(trip, set())
+    receipt_counts = _trip_receipt_counts(db, [trip.id])
+    return _serialize_trip(trip, set(), receipt_counts)
 
 
 @router.put("/trips/{trip_id}", response_model=TripOut)
@@ -512,7 +545,8 @@ def update_trip(trip_id: int, data: TripUpdate, db: Session = Depends(get_db)):
         .filter(TravelTrip.id == trip.id)
         .first()
     )
-    return _serialize_trip(trip, voided)
+    receipt_counts = _trip_receipt_counts(db, [trip.id])
+    return _serialize_trip(trip, voided, receipt_counts)
 
 
 @router.delete("/trips/{trip_id}")
@@ -530,6 +564,7 @@ def delete_trip(trip_id: int, db: Session = Depends(get_db)):
             detail="Cannot delete a trip that has already been posted to Expenses.",
         )
 
+    file_store.delete_record_attachments(db, "travel_trip", trip.id)
     db.delete(trip)
     db.commit()
     return {"deleted": True, "id": trip_id}
@@ -671,6 +706,34 @@ def post_travel_claim(data: PostClaimRequest, db: Session = Depends(get_db)):
         t.posted_transaction_id = txn.id
         t.posted_at = now
 
+    # Copy any tollgate/parking receipt attachments from the claimed trips onto
+    # the posted Expense so auditors & bookkeepers can view proof right inside Expenses too.
+    trip_ids_list = [t.id for t in trips]
+    trip_attachments = (
+        db.query(Attachment)
+        .filter(
+            Attachment.entity_type == "travel_trip",
+            Attachment.entity_id.in_(trip_ids_list),
+            Attachment.employee_id.is_(None),
+        )
+        .order_by(Attachment.id.asc())
+        .all()
+    )
+    copied_receipts = 0
+    for att in trip_attachments:
+        raw = None if att.missing else file_store.read_data(db, att.stored_file_id)
+        if raw is None:
+            continue
+        file_store.add_attachment(
+            db,
+            entity_type="expense",
+            entity_id=txn.id,
+            filename=att.filename,
+            content_type=att.mime_type,
+            data=raw,
+        )
+        copied_receipts += 1
+
     db.commit()
     return {
         "success": True,
@@ -684,6 +747,7 @@ def post_travel_claim(data: PostClaimRequest, db: Session = Depends(get_db)):
         "expense_account": expense_acct.name,
         "tolls_expense_account": tolls_acct.name if total_tolls > 0 else None,
         "paid_from_account": paid_from.name,
+        "receipts_copied": copied_receipts,
     }
 
 
@@ -855,6 +919,7 @@ def build_travel_logbook_csv(
     voided = _voided_expense_ids(
         db, [t.posted_transaction_id for t in trips if t.posted_transaction_id]
     )
+    receipt_counts = _trip_receipt_counts(db, [t.id for t in trips])
 
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -873,6 +938,7 @@ def build_travel_logbook_csv(
         "Km Claim (R)",
         "Tolls & Parking (R)",
         "Total Claim (R)",
+        "Receipts",
         "Posted Expense #",
         "Notes",
     ])
@@ -896,6 +962,7 @@ def build_travel_logbook_csv(
             f"{float(km_claim):.2f}",
             f"{float(tolls):.2f}",
             f"{float(tot):.2f}",
+            str(receipt_counts.get(t.id, 0)),
             str(posted) if posted else "",
             t.notes or "",
         ])

@@ -74,6 +74,7 @@ class TripCreate(StrictModel):
     rate_per_km: Optional[float] = Field(default=None, gt=0)
     tolls_parking_amount: float = Field(default=0.0, ge=0)
     notes: Optional[str] = None
+    pending_attachments: Optional[List[str]] = None
 
 
 class TripUpdate(StrictModel):
@@ -112,6 +113,7 @@ class TripOut(StrictModel):
     posted_transaction_id: Optional[int] = None
     posted_at: Optional[datetime] = None
     notes: str = ""
+    receipt_count: int = 0
 
 
 class PostClaimRequest(StrictModel):

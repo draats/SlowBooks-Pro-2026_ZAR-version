@@ -1230,7 +1230,9 @@ function openModal(title, html, opts) {
     }
     $('#modal-overlay').classList.remove('hidden');
     const modal = $('#modal');
+    if (!wasOpen) _resetModalGeometry();
     modal.classList.toggle('modal--wide', !!(opts && opts.wide));
+    _initModalDragAndResize();
     // No address of its own until the router gives it one (a document, a
     // page, a report view: App.dialogAddressed); over a plain form the
     // toolbar's Back is inert, and sits under the overlay (App.syncBack).
@@ -1286,6 +1288,7 @@ function closeModal(opts) {
     const wasOpen = !overlay.classList.contains('hidden');
     overlay.classList.add('hidden');
     $('#modal').classList.remove('modal--wide');
+    _resetModalGeometry();
     delete $('#modal').dataset.address;
     if (window.App && typeof window.App.syncBack === 'function') window.App.syncBack();
     const opener = _modalOpener;
@@ -1295,6 +1298,239 @@ function closeModal(opts) {
     if (opener && document.contains(opener)) focusFor(opener, _byKeyboard());
     if (wasOpen && !(opts && opts.keepAddress) && window.App && typeof App.dialogClosed === 'function') App.dialogClosed();
     if (wasOpen && onClose) onClose(!!(opts && opts.chosen === true));
+}
+
+// ---------------------------------------------------------------------------
+// Draggable, resizable, and maximizable floating modal dialogs (ZAR UX)
+// ---------------------------------------------------------------------------
+let _modalDragResizeWired = false;
+let _modalMaximized = false;
+let _modalPreMaxRect = null;
+
+function _modalUiScale() {
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--ui-scale');
+    const val = parseFloat(raw);
+    return Number.isFinite(val) && val > 0 ? val : 1;
+}
+
+function _modalViewport() {
+    const scale = _modalUiScale();
+    return {
+        scale,
+        vw: window.innerWidth / scale,
+        vh: window.innerHeight / scale,
+    };
+}
+
+function _updateModalMaxBtn() {
+    const btn = document.getElementById('modal-max-btn');
+    if (!btn) return;
+    btn.innerHTML = _modalMaximized ? '&#10064;' : '&#9633;';
+    btn.setAttribute('aria-label', _modalMaximized ? 'Restore dialog size' : 'Maximize dialog');
+    btn.title = _modalMaximized ? 'Restore size' : 'Maximize';
+}
+
+function _resetModalGeometry() {
+    const modal = document.getElementById('modal');
+    if (modal) {
+        modal.classList.remove('modal--floating', 'modal--dragging', 'modal--resizing');
+        modal.style.left = '';
+        modal.style.top = '';
+        modal.style.width = '';
+        modal.style.height = '';
+    }
+    _modalMaximized = false;
+    _modalPreMaxRect = null;
+    _updateModalMaxBtn();
+}
+
+function _floatModalInPlace(modal) {
+    if (modal.classList.contains('modal--floating')) {
+        return {
+            left: parseFloat(modal.style.left) || 0,
+            top: parseFloat(modal.style.top) || 0,
+            width: parseFloat(modal.style.width) || modal.offsetWidth,
+            height: parseFloat(modal.style.height) || modal.offsetHeight,
+        };
+    }
+    const { scale } = _modalViewport();
+    const r = modal.getBoundingClientRect();
+    const rect = {
+        left: Math.round(r.left / scale),
+        top: Math.round(r.top / scale),
+        width: Math.round(r.width / scale),
+        height: Math.round(r.height / scale),
+    };
+    modal.classList.add('modal--floating');
+    modal.style.left = `${rect.left}px`;
+    modal.style.top = `${rect.top}px`;
+    modal.style.width = `${rect.width}px`;
+    modal.style.height = `${rect.height}px`;
+    return rect;
+}
+
+function _toggleModalMaximize() {
+    const modal = document.getElementById('modal');
+    if (!modal) return;
+    const { vw, vh } = _modalViewport();
+    if (!_modalMaximized) {
+        if (modal.classList.contains('modal--floating')) {
+            _modalPreMaxRect = {
+                floating: true,
+                left: modal.style.left,
+                top: modal.style.top,
+                width: modal.style.width,
+                height: modal.style.height,
+            };
+        } else {
+            _modalPreMaxRect = { floating: false };
+        }
+        modal.classList.add('modal--floating');
+        modal.style.left = '8px';
+        modal.style.top = '8px';
+        modal.style.width = `${Math.max(360, Math.round(vw - 16))}px`;
+        modal.style.height = `${Math.max(220, Math.round(vh - 16))}px`;
+        _modalMaximized = true;
+    } else {
+        const prev = _modalPreMaxRect;
+        _modalMaximized = false;
+        _modalPreMaxRect = null;
+        if (prev && prev.floating) {
+            modal.classList.add('modal--floating');
+            modal.style.left = prev.left;
+            modal.style.top = prev.top;
+            modal.style.width = prev.width;
+            modal.style.height = prev.height;
+        } else {
+            _resetModalGeometry();
+        }
+    }
+    _updateModalMaxBtn();
+    if (window.App && typeof window.App.syncBack === 'function') window.App.syncBack();
+}
+
+function _initModalDragAndResize() {
+    if (_modalDragResizeWired) return;
+    const modal = document.getElementById('modal');
+    const header = document.getElementById('modal-header') || (modal && modal.querySelector('.modal-header'));
+    if (!modal || !header) return;
+    _modalDragResizeWired = true;
+
+    const maxBtn = document.getElementById('modal-max-btn');
+    if (maxBtn) {
+        maxBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            _toggleModalMaximize();
+        });
+    }
+
+    header.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button')) return;
+        _toggleModalMaximize();
+    });
+
+    // Drag by title bar
+    header.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        if (e.target.closest('button, a, input, select')) return;
+        const { scale, vw, vh } = _modalViewport();
+        if (_modalMaximized) {
+            // Un-maximize smoothly when dragging a maximized dialog
+            _toggleModalMaximize();
+        }
+        const startRect = _floatModalInPlace(modal);
+        const startX = e.clientX / scale;
+        const startY = e.clientY / scale;
+        modal.classList.add('modal--dragging');
+        if (header.setPointerCapture) header.setPointerCapture(e.pointerId);
+
+        const onMove = (ev) => {
+            const dx = ev.clientX / scale - startX;
+            const dy = ev.clientY / scale - startY;
+            const curW = parseFloat(modal.style.width) || startRect.width;
+            const minLeft = -(curW - 100);
+            const maxLeft = vw - 100;
+            const minTop = 4;
+            const maxTop = Math.max(minTop, vh - 40);
+            const nextLeft = Math.min(maxLeft, Math.max(minLeft, Math.round(startRect.left + dx)));
+            const nextTop = Math.min(maxTop, Math.max(minTop, Math.round(startRect.top + dy)));
+            modal.style.left = `${nextLeft}px`;
+            modal.style.top = `${nextTop}px`;
+        };
+        const onUp = (ev) => {
+            modal.classList.remove('modal--dragging');
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            if (header.releasePointerCapture) {
+                try { header.releasePointerCapture(ev.pointerId); } catch (_) {}
+            }
+            if (window.App && typeof window.App.syncBack === 'function') window.App.syncBack();
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+    });
+
+    // Resize from edges / corners (e, w, s, se, sw)
+    modal.querySelectorAll('.modal-resize-handle').forEach((handle) => {
+        handle.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const dir = handle.dataset.resize || 'se';
+            const { scale, vw, vh } = _modalViewport();
+            const startRect = _floatModalInPlace(modal);
+            _modalMaximized = false;
+            _modalPreMaxRect = null;
+            _updateModalMaxBtn();
+
+            const startX = e.clientX / scale;
+            const startY = e.clientY / scale;
+            const minW = 360;
+            const minH = 220;
+            const maxW = Math.max(minW, Math.round(vw - 16));
+            const maxH = Math.max(minH, Math.round(vh - 16));
+            modal.classList.add('modal--resizing');
+            if (handle.setPointerCapture) handle.setPointerCapture(e.pointerId);
+
+            const onMove = (ev) => {
+                const dx = ev.clientX / scale - startX;
+                const dy = ev.clientY / scale - startY;
+                let left = startRect.left;
+                let width = startRect.width;
+                let height = startRect.height;
+
+                if (dir.includes('e')) {
+                    width = Math.min(maxW, Math.max(minW, Math.round(startRect.width + dx)));
+                }
+                if (dir.includes('w')) {
+                    const nextW = Math.min(maxW, Math.max(minW, Math.round(startRect.width - dx)));
+                    left = Math.round(startRect.left + (startRect.width - nextW));
+                    width = nextW;
+                }
+                if (dir.includes('s')) {
+                    height = Math.min(maxH, Math.max(minH, Math.round(startRect.height + dy)));
+                }
+                modal.style.left = `${left}px`;
+                modal.style.width = `${width}px`;
+                modal.style.height = `${height}px`;
+            };
+            const onUp = (ev) => {
+                modal.classList.remove('modal--resizing');
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                window.removeEventListener('pointercancel', onUp);
+                if (handle.releasePointerCapture) {
+                    try { handle.releasePointerCapture(ev.pointerId); } catch (_) {}
+                }
+                if (window.App && typeof window.App.syncBack === 'function') window.App.syncBack();
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onUp);
+        });
+    });
 }
 
 // Keys inside an open dialog. Escape closes it. Tab and Shift+Tab are

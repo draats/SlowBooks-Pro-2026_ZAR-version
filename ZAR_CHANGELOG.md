@@ -7,6 +7,25 @@ This log tracks every change made in the **South African (ZAR) Edition** (`za-lo
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Draggable & Resizable Pop-Up Modals:**
+  - Drag any pop-up modal (e.g. **New Invoice**, **Quotes & Proformas**, **Bills**, **Travel Logbook**) by its title bar to reposition it and see underlying data.
+  - Resize modals from the left, right, bottom, or bottom corners, or click the **`□`** maximize/restore button (or double-click the title bar) to expand wide line-item tables comfortably.
+- **Travel & Km Logbook — Tollgate & Parking Receipt Uploads:**
+  - Attach one or more receipt photos or PDFs (`image/*`, `.pdf`) directly inside the **Log / Edit Trip** modal or via the trip list's **`📷`** / **`Receipts`** button (works on both unposted and posted trips).
+  - View receipts in an in-app thumbnail gallery with full-size lightbox preview, download, and delete.
+  - Receipts are stored inside the encrypted company database (included automatically in local & Google Drive backups) and are automatically copied onto the generated **Expense** when you click **Post Travel Claim**.
+  - Added a **`Receipts`** count column to the Travel Logbook CSV export.
+- **South African (`en-ZA`) Spellcheck & Right-Click Spelling Suggestions (Windows Desktop):**
+  - Configured the Windows WebView2 runtime to use the **`en-ZA`** dictionary (`<html lang="en-ZA">`, `spellcheck="true"`), reducing false red underlines on South African/British spellings.
+  - Enabled a clean right-click context menu on editable text inputs/textareas so right-clicking a red-underlined word offers spelling corrections, **Add to dictionary**, and Cut/Copy/Paste without exposing browser navigation clutter.
+- **Dashboard Cards — Weekly Revenue & Daily Revenue:**
+  - Added **Weekly Revenue** (last 12 weeks, Mon–Sun) and **Daily Revenue** (last 14 days) bar-chart cards alongside Monthly Revenue, available via **Dashboard → Customize → `+ Add a card`**.
+
+---
+
 ## [zar-v2.32.4-r3] — 2026-12-18
 
 ### Added
