@@ -7,7 +7,7 @@ This log tracks every change made in the **South African (ZAR) Edition** (`za-lo
 
 ---
 
-## [Unreleased]
+## [zar-v2.33.0-r1] — 2026-12-20
 
 ### Added
 - **Draggable & Resizable Pop-Up Modals:**
@@ -25,7 +25,8 @@ This log tracks every change made in the **South African (ZAR) Edition** (`za-lo
   - Added **Weekly Revenue** (last 12 weeks, Mon–Sun) and **Daily Revenue** (last 14 days) bar-chart cards alongside Monthly Revenue, available via **Dashboard → Customize → `+ Add a card`**.
 
 ### Changed
-- **Upstream Sync (`v2.33.0`):** Merged upstream SlowBooks Pro **`v2.33.0`** cleanly into `za-localization` (including Alembic merge migration `8e83c3cbbbe8`), bringing in all upstream improvements (contacts, billable job costs, simplified sidebar, attachments on payments, backup-at-close, etc.) while preserving every South African (ZAR) customization.
+- **Upstream Sync (`v2.33.0`):** Merged upstream SlowBooks Pro **`v2.33.0`** cleanly into `za-localization` (including Alembic merge migration `8e83c3cbbbe8`), bringing in all upstream improvements (contacts, billable job costs, simplified sidebar with `Bulk Import / Export` under `System`, attachments on payments, optional backup-at-close, etc.) while preserving every South African (ZAR) customization.
+- **Updated Interactive Training Manual (`docs/SlowBooks_Training_Manual.html`):** Documented draggable/resizable pop-up modals, Travel Logbook tollgate & parking receipt uploads, South African (`en-ZA`) spellcheck & right-click suggestions, and Weekly/Daily Revenue dashboard cards.
 
 ---
 

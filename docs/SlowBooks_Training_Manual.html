@@ -698,7 +698,7 @@
               </tr>
               <tr>
                 <td><strong>Bulk-uploading products or customers from Excel</strong></td>
-                <td>Go to <em>Interop &rarr; Bulk Import / Export</em>, click <strong>Download Excel Template (.xlsx)</strong> so every column opens in its own cell, fill it in, and upload the <code>.xlsx</code> file directly (also supports tab-delimited <code>.tsv</code>, semicolon <code>;</code>, and comma <code>,</code> CSVs). Quantity arrows step in whole numbers (<code>1 &rarr; 2 &rarr; 3</code>), and you can still type decimals manually if needed.</td>
+                <td>Go to <em>System &rarr; Bulk Import / Export</em>, click <strong>Download Excel Template (.xlsx)</strong> so every column opens in its own cell, fill it in, and upload the <code>.xlsx</code> file directly (also supports tab-delimited <code>.tsv</code>, semicolon <code>;</code>, and comma <code>,</code> CSVs). Quantity arrows step in whole numbers (<code>1 &rarr; 2 &rarr; 3</code>), and you can still type decimals manually if needed.</td>
               </tr>
             </tbody>
           </table>
@@ -713,10 +713,11 @@
             <li><strong>Cash / Bank Balances:</strong> How much money you have right now.</li>
             <li><strong>Total Receivables &amp; Overdue Invoices:</strong> Who still owes you money (and who is late!).</li>
             <li><strong>Payables (Unpaid Bills):</strong> What you owe suppliers.</li>
-            <li><strong>Profit &amp; Loss snapshot:</strong> Income minus Expenses for the month and financial year (1 March – 28/29 February in South Africa).</li>
+            <li><strong>Profit &amp; Loss &amp; Revenue Charts:</strong> Income minus Expenses for the month and financial year (1 March – 28/29 February in South Africa), plus <strong>Monthly Revenue</strong> (last 12 months). Click <strong>Customize &rarr; + Add a card</strong> in the top right of the Dashboard to also add <strong>Weekly Revenue</strong> (last 12 weeks, Mon–Sun) and <strong>Daily Revenue</strong> (last 14 days) bar-chart cards.</li>
           </ul>
           <p><strong>Fast Rack (Top Toolbar):</strong> One-click shortcuts for Home, New Customer, Create Invoice, Receive Payment, Quick Entry, Bill Quick Entry, and Reports. You can customize which buttons sit there under <em>Settings &rarr; My Preferences &rarr; Fast Rack</em>.</p>
           <p><strong>Global Search:</strong> Type any customer name, invoice number, or rand amount in the top search bar to jump straight to it.</p>
+          <p><strong>Movable &amp; Resizable Pop-Up Windows:</strong> Drag any pop-up form (such as New Invoice, Quote, Bill, or Log Trip) by its title bar to see data behind it, drag its edges or bottom corners to resize it for wide line-item tables, or click <strong>&#9633;</strong> (or double-click the title bar) to maximize and restore.</p>
         </div>
       </details>
     </section>
@@ -849,7 +850,7 @@
             <li><strong>Type:</strong> Choose <strong>Product</strong> (physical goods/stock) or <strong>Service</strong> (consultations, delivery).</li>
             <li><strong>Rate (Selling Price):</strong> Auto-fills on Invoices and Quotes (and acts as your asking price if you apply a per-line <strong>Disc %</strong>).</li>
             <li><strong>Cost (Purchase Price):</strong> Auto-fills on Supplier Bills and Purchase Orders so you can see profit margins.</li>
-            <li><strong>Bulk Excel &amp; CSV Import (Products, Customers, Suppliers &amp; More):</strong> Go to <strong>Interop &rarr; Bulk Import / Export</strong>, pick what you want to import (e.g. <em>Items / Products</em> or <em>Customers</em>), and click <strong>Download Excel Template (.xlsx)</strong>. Every column opens cleanly in its own cell in Excel (avoiding South African Excel's comma/semicolon CSV quirk). Fill it in, save as <code>.xlsx</code>, and upload directly — SlowBooks also accepts tab-delimited <code>.tsv</code>/<code>.txt</code>, semicolon <code>;</code>, and comma <code>,</code> CSV files, and understands South African amounts like <code>R 48,00</code> or <code>48.00</code>.</li>
+            <li><strong>Bulk Excel &amp; CSV Import (Products, Customers, Suppliers &amp; More):</strong> Go to <strong>System &rarr; Bulk Import / Export</strong>, pick what you want to import (e.g. <em>Items / Products</em> or <em>Customers</em>), and click <strong>Download Excel Template (.xlsx)</strong>. Every column opens cleanly in its own cell in Excel (avoiding South African Excel's comma/semicolon CSV quirk). Fill it in, save as <code>.xlsx</code>, and upload directly — SlowBooks also accepts tab-delimited <code>.tsv</code>/<code>.txt</code>, semicolon <code>;</code>, and comma <code>,</code> CSV files, and understands South African amounts like <code>R 48,00</code> or <code>48.00</code>.</li>
           </ul>
         </div>
       </details>
@@ -922,7 +923,18 @@
               <tr><td>The business keeps the cash for now</td><td><strong>Director / Shareholder Loan</strong></td><td>Still reduces your company's taxable profit right now, and tracks what the company owes you to withdraw tax-free later.</td></tr>
             </tbody>
           </table>
-          <p style="margin-top:8px;">If your selected trips include <strong>Tolls / Parking</strong>, you can optionally split tolls onto their own <strong>Tolls &amp; Parking</strong> expense account on your Profit &amp; Loss so you can track yearly toll/parking spend separately.</p>
+          <p style="margin-top:8px;">If your selected trips include <strong>Tolls / Parking</strong>, you can optionally split tolls onto their own <strong>Tolls &amp; Parking</strong> expense account on your Profit &amp; Loss so you can track yearly toll/parking spend separately. Any tollgate or parking receipt photos/PDFs attached to those trips are automatically copied onto the created Expense too.</p>
+        </div>
+      </details>
+
+      <details class="topic searchable-item" id="topic-logbook-receipts">
+        <summary><span class="sum-left">Uploading Tollgate &amp; Parking Receipt Pictures</span><span class="sum-path">Travel &amp; Km Logbook &rarr; Receipts</span></summary>
+        <div class="topic-body">
+          <ul class="clean">
+            <li><strong>Attach while logging or afterwards:</strong> Upload one or more receipt photos or PDFs (<code>.jpg</code>, <code>.png</code>, <code>.webp</code>, <code>.pdf</code>) directly inside the <strong>Log / Edit Trip</strong> pop-up, or click the <strong>&#128247;</strong> / <strong>+ Receipt</strong> button on any trip row (works on both unposted and already-posted trips).</li>
+            <li><strong>Built-in gallery &amp; lightbox:</strong> Click any trip's receipt pill to view thumbnails, click a thumbnail to zoom full-size, download, or delete a receipt.</li>
+            <li><strong>Encrypted &amp; auto-backed up:</strong> Receipts are stored inside your encrypted SlowBooks company database (so they are included automatically in local and cloud backups) and are copied onto the Expense record when you click <strong>Post Travel Claim</strong>.</li>
+          </ul>
         </div>
       </details>
 
@@ -1082,7 +1094,7 @@
         <div class="topic-body">
           <ul class="clean">
             <li><strong>How to open SlowBooks:</strong> Double-click your forest-green <strong>SlowBooks ZAR</strong> icon on the Desktop. It starts directly with no black command window and automatically upgrades your database whenever new features are added.</li>
-            <li><strong>Automatic ZAR Update Notifications:</strong> SlowBooks ZAR checks the South African (ZAR) GitHub Releases page automatically. When a newer ZAR release is published (e.g. <code>zar-v2.32.4-r4</code>), a golden <strong>ZAR Update &mdash; Download installer &rarr;</strong> banner appears at the top of your sidebar.</li>
+            <li><strong>Automatic ZAR Update Notifications:</strong> SlowBooks ZAR checks the South African (ZAR) GitHub Releases page automatically. When a newer ZAR release is published (e.g. <code>zar-v2.33.0-r2</code>), a golden <strong>ZAR Update &mdash; Download installer &rarr;</strong> banner appears at the top of your sidebar.</li>
             <li><strong>How to install a ZAR update safely:</strong> Click the banner &rarr; click <strong>Download ZAR Installer (.exe)</strong> &rarr; close SlowBooks &rarr; run the new installer over your existing installation. Your encrypted company database and settings stay completely untouched and update automatically on next launch. <em>(If Windows Defender SmartScreen appears, click <strong>More info &rarr; Run anyway</strong>.)</em></li>
             <li><strong>Running from a Git checkout instead of the installer?</strong> Run <code>git pull origin za-localization</code> to pull the latest ZAR updates.</li>
           </ul>
@@ -1091,8 +1103,12 @@
       </details>
 
       <details class="topic searchable-item" id="topic-shortcuts">
-        <summary><span class="sum-left">Helpful Keyboard Shortcuts</span><span class="sum-path">Anywhere in SlowBooks</span></summary>
+        <summary><span class="sum-left">Desktop Tips: Movable Pop-Ups, SA Spellcheck &amp; Keyboard Shortcuts</span><span class="sum-path">Anywhere in SlowBooks</span></summary>
         <div class="topic-body">
+          <ul class="clean" style="margin-bottom:10px;">
+            <li><strong>South African (<code>en-ZA</code>) Spellcheck &amp; Right-Click Suggestions:</strong> On Windows desktop, SlowBooks uses South African English spelling (so words like <em>colour</em>, <em>cancelled</em>, and <em>cheque</em> are recognised). Right-click any red-underlined word in a description or notes field to pick a spelling correction, <strong>Add to dictionary</strong>, or Cut/Copy/Paste.</li>
+            <li><strong>Floating &amp; Resizable Pop-Up Modals:</strong> Drag any modal by its title bar to move it out of the way, drag the edges or bottom corners to resize it, or click <strong>&#9633;</strong> / double-click the header to maximize.</li>
+          </ul>
           <table class="ref">
             <thead><tr><th>Shortcut</th><th>Action</th></tr></thead>
             <tbody>
@@ -1216,7 +1232,7 @@ const QUIZ = [
     fb: 'Bingo! The SARS 5-Year Audit Export ZIP bundles your Trial Balance, General Ledger, VAT201, Invoices, Bills, Travel Logbook, and Audit Log in one click.'
   },
   {
-    q: '7. You see a golden banner in your sidebar saying "ZAR Update zar-v2.32.4-r4 — Download installer →". What should you do?',
+    q: '7. You see a golden banner in your sidebar saying "ZAR Update zar-v2.33.0-r2 — Download installer →". What should you do?',
     opts: ['Ignore it and install the US build instead', 'Click it to download the new SlowBooksPro-ZAR-Setup-x64.exe and run it over your existing install', 'Delete your database and start over', 'Turn off your computer'],
     ans: 1,
     fb: 'Yes! Running the new ZAR installer over your existing installation upgrades SlowBooks safely while keeping your encrypted company database intact.'
