@@ -22,8 +22,12 @@ Free, source-available desktop bookkeeping built for South Africa (`ZAR`): invoi
 - **Bulk Import / Export (Excel `.xlsx`, `.tsv`, `;` & `,` CSV):** Downloadable forest-green **`.xlsx` Excel templates** (Customers, Suppliers, Items/Products, Chart of Accounts, Invoices) so every column opens in its own cell on South African Excel, plus direct `.xlsx`, tab-delimited, semicolon, and SA comma-decimal (`R 48,00`) uploads.
 - **Quotes & Proforma Invoices:** Unified `QT-` / `PI-` workflow with one-click conversion (`Quote → Proforma → Invoice`), carrying discounts, VAT-inclusive settings, and PO numbers through.
 - **7 South African Bank CSV Presets:** Built-in statement import presets for **FNB**, **Standard Bank**, **Absa**, **Nedbank**, **Capitec**, **Investec**, and **TymeBank**.
-- **Branded Forest-Green A4 PDFs:** Invoices (with automatic green `PAID` badge), Sales Receipts, Quotes, Proforma Invoices, Credit Notes, Customer Statements, Purchase Orders, Supplier Bills, and Travel Logbooks with CIPC Reg No., VAT No., and 2-column **EFT Banking Details**.
-- **Automatic ZAR Release Notifications & Offline Training Manual:** Desktop installs automatically check this fork's GitHub Releases for newer `zar-v*` `.exe` installers, include a custom forest-green icon (`assets/slowbooks-zar.ico`), whole-number quantity spinners (`step="1"`), and an interactive searchable [Training Manual for Non-Accountants](docs/SlowBooks_Training_Manual.html).
+- **Branded Forest-Green A4 PDFs:** Invoices (with automatic green `PAID` badge), Standalone Payment Receipts, Delivery Notes / Packing Slips (no prices), Sales Receipts, Quotes, Proforma Invoices, Credit Notes, Customer Statements, Purchase Orders, Supplier Bills, Remittance Advice, Travel Logbooks, VAT201, IRP6, Payslips, EMP201, DWT/DLA, and Stock Take / Valuation PDFs with CIPC Reg No., VAT No., and 2-column **EFT Banking Details**.
+- **One-Click WhatsApp Sharing & Digital Payments:** Share Invoices, Quotes, Proformas, and Payment Receipts via `wa.me` (auto-formatting SA `082…` → `+2782…`), upload **SnapScan / Zapper** merchant QR codes, and add **PayFast / Yoco "Pay Now"** links directly to PDF banking boxes and WhatsApp messages.
+- **Inventory, Stock Take, BOM & Customer Pricing:** Printable **28 Feb Stock Take Sheet**, bulk Stock Take adjustment modal, **Stock Valuation & Gross Margin PDF** (SARS Sec 22), **Product Bundles / Recipe Costing (BOM)** with balanced production builds, and **Customer Price Tiers** (`Retail`/`Wholesale`/`Trade`/`VIP`) with auto-applied default discounts on new documents.
+- **Supplier Batch EFT Export:** Store supplier EFT banking details, generate **Remittance Advice PDFs**, and export **Batch EFT CSV** files formatted for **FNB**, **Standard Bank**, **Absa**, **Nedbank**, and **Capitec**.
+- **South African Payroll (`#/sa-payroll`), Wear-and-Tear & Micro/Company Tax:** Built-in SA payroll runs (**2026/2027 SARS PAYE**, rebates, Section 6A medical credits, 1%+1% UIF, optional 1% SDL, **Payslip PDFs**, **EMP201 PDF**, **EMP501 CSV**, and **SimplePay / Sage CSV journal import**); **SARS Fixed Asset Wear-and-Tear presets** (Sec 12E SBC & Sec 11(e)); **SARS & CIPC Compliance Calendar** dashboard widget; **Turnover Tax (≤ R1m)** inside the 4-way IRP6 entity comparison; and **Dividends Tax (20% DWT / DTR01) & Director's Loan Account** report (with Sec 7C warnings).
+- **Automatic ZAR Release Notifications & Offline Training Manual:** Desktop installs automatically check this fork's GitHub Releases for newer `zar-v*` `.exe` installers (upstream US auto-updates stay disabled), include a custom forest-green icon (`assets/slowbooks-zar.ico`), whole-number quantity spinners (`step="1"`), draggable/resizable modals, `en-ZA` spellcheck, Weekly/Daily Revenue dashboard cards, and an interactive searchable [Training Manual for Non-Accountants](docs/SlowBooks_Training_Manual.html).
 
 ---
 
@@ -40,7 +44,7 @@ When a new upstream SlowBooks Pro release is tagged, merge it into `za-localizat
 ```powershell
 git fetch upstream --tags
 git checkout za-localization
-git merge v2.32.4   # replace with the new release tag
+git merge v2.33.6   # replace with the new release tag
 git push origin za-localization
 ```
 

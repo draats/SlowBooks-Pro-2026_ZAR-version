@@ -53,6 +53,24 @@ jobs:
             mingw-w64-x86_64-fontconfig
             mingw-w64-ucrt-x86_64-ntldd
 
+      # MSYS2 is a rolling repo; pin GLib 2.90.2-2 (the last version the frozen
+      # app exits cleanly on without intermittent access violations on exit).
+      - name: Pin GLib (the last version the frozen app exits cleanly on)
+        shell: msys2 {0}
+        env:
+          GLIB_PKG: mingw-w64-x86_64-glib2-2.90.2-2-any.pkg.tar.zst
+          GLIB_SHA256: 6e963e426621a1faae739d22df8c869ac49e5ee8f47e45f4f5c1b33603d1d18e
+        run: |
+          set -e
+          curl -fsSL --retry 3 -o "/tmp/$GLIB_PKG" "https://repo.msys2.org/mingw/mingw64/$GLIB_PKG"
+          echo "$GLIB_SHA256  /tmp/$GLIB_PKG" | sha256sum -c -
+          pacman -U --noconfirm "/tmp/$GLIB_PKG"
+          installed=$(pacman -Q mingw-w64-x86_64-glib2)
+          echo "Installed: $installed"
+          if [ "$installed" != "mingw-w64-x86_64-glib2 2.90.2-2" ]; then
+            echo "ERROR: GLib is not the pinned version"; exit 1
+          fi
+
       - name: Stage WeasyPrint native DLLs
         shell: msys2 {0}
         run: |
@@ -145,7 +163,17 @@ jobs:
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc "/DAppVersion=$env:APP_VERSION" packaging\windows\SlowBooksPro.iss
+          # Upstream SlowBooksPro.iss enables SignedUninstaller=yes for Azure Trusted Signing;
+          # strip those two directives into a temporary copy for the unsigned ZAR community build.
+          $issText = Get-Content -Path packaging\windows\SlowBooksPro.iss -Raw
+          $issText = [regex]::Replace($issText, '(?m)^\s*SignedUninstaller(?:Dir)?=.*\r?\n?', '')
+          [IO.File]::WriteAllText("$PWD\packaging\windows\SlowBooksPro-ZAR.iss", $issText)
+          try {
+            & $iscc "/DAppVersion=$env:APP_VERSION" packaging\windows\SlowBooksPro-ZAR.iss
+            if ($LASTEXITCODE -ne 0) { Write-Error "ISCC failed (exit $LASTEXITCODE)"; exit 1 }
+          } finally {
+            Remove-Item packaging\windows\SlowBooksPro-ZAR.iss -ErrorAction SilentlyContinue
+          }
           Copy-Item packaging\windows\SlowBooksPro-Setup-x64.exe .\SlowBooksPro-ZAR-Setup-x64.exe
 
       - name: Stage Training Manual & SHA256 checksums
