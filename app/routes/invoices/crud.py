@@ -51,7 +51,6 @@ from app.routes.invoices.helpers import (
     fill_last_emailed,
     opening_status,
     refuse_due_before_date,
-    resolve_line_taxable,
     _due_date_from_terms,
     _compute_totals,
     _post_invoice_journal,

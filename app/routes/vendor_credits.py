@@ -40,7 +40,6 @@ from app.schemas.vendor_credits import (
 from app.services.accounting import (
     _q,
     all_lines,
-    compute_line_totals,
     create_journal_entry,
     get_ap_account_id,
     refuse_total_past_column,

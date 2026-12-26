@@ -9,7 +9,6 @@ Endpoints:
 
 from __future__ import annotations
 
-import csv
 import io
 from datetime import date
 from decimal import Decimal
@@ -30,6 +29,7 @@ from app.models.transactions import Transaction, TransactionLine
 from app.models.vendor_credits import VendorCredit, VendorCreditStatus
 from app.routes.reports._router import router
 from app.services.accounting import _q
+from app.services.csv_export import _SafeWriter
 from app.services.currency import to_home
 from app.services.request_utils import content_disposition
 from app.services.settings_service import get_all_settings
@@ -38,7 +38,6 @@ from app.services.vat_service import (
     INPUT_VAT_ACCOUNT_NUMBER,
     OUTPUT_VAT_ACCOUNT_NUMBER,
     VAT_CODE_EXEMPT,
-    VAT_CODE_OUT_OF_SCOPE,
     VAT_CODE_STANDARD,
     VAT_CODE_ZERO_RATED,
     compute_vat_line_totals,
@@ -563,7 +562,7 @@ def vat201_csv(
     data = _build_vat201(db, start_date, end_date, basis)
     f = data["fields"]
     buf = io.StringIO()
-    writer = csv.writer(buf)
+    writer = _SafeWriter(buf)
     writer.writerow(["SARS VAT201 Return Summary"])
     writer.writerow(["VAT Registration No.", data["company_vat_number"]])
     writer.writerow(["Period", f"{data['start_date']} to {data['end_date']}"])

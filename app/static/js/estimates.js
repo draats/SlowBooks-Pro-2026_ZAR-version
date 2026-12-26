@@ -349,7 +349,7 @@ const EstimatesPage = {
         const sendTo = await ContactsPanel.sendTo(est.customer_id, 'estimate');
         const email = sendTo.to;
         openModal(`Email ${label}`, `
-            <form onsubmit="EstimatesPage.sendEmail(event, ${id}, '${escapeHtml(label)}')" data-sends-email>
+            <form data-doc-label="${escapeHtml(label)}" onsubmit="EstimatesPage.sendEmail(event, ${id}, this.dataset.docLabel)" data-sends-email>
                 <div class="form-grid">
                     <div class="form-group full-width"><label>Recipient Email *</label>
                         <input name="recipient" type="email" required value="${escapeHtml(email)}"></div>
@@ -908,7 +908,7 @@ const EstimatesPage = {
         catch (err) { toast(err.message, 'error'); return; }
         const label = EstimatesPage.docLabel(est.doc_type);
         openModal(`Void ${label} #${est.estimate_number}`, `
-            <form id="estimate-void-form" onsubmit="EstimatesPage.confirmVoid(event, ${est.id}, '${escapeHtml(label)}')">
+            <form id="estimate-void-form" data-doc-label="${escapeHtml(label)}" onsubmit="EstimatesPage.confirmVoid(event, ${est.id}, this.dataset.docLabel)">
                 <p style="margin-top:0;">Void ${escapeHtml(label.toLowerCase())} #${escapeHtml(est.estimate_number)} for ${escapeHtml(est.customer_name || '')} (${SalesLines.money(est.total, est.currency)})? It stays in the list with its number, marked void. It can't be edited, converted or emailed afterwards, and a void can't be undone.</p>
                 <div class="form-group">
                     <label for="estimate-void-reason">Reason (optional)</label>

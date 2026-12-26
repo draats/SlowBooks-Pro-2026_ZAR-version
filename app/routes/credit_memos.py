@@ -34,11 +34,10 @@ from app.services.accounting import (
     get_ar_account_id,
     get_default_income_account_id,
     get_sales_tax_account_id,
-    compute_line_totals,
     refuse_total_past_column,
     _q,
 )
-from app.routes.invoices.helpers import confirm_zero_total, resolve_line_taxable
+from app.routes.invoices.helpers import confirm_zero_total
 from app.services.closing_date import check_closing_date
 from app.services.jobs_service import refuse_other_customers_jobs
 from app.services.sub_customers import refuse_unless_pays_for

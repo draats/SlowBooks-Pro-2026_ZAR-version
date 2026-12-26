@@ -282,9 +282,9 @@ _XLSX_TEMPLATES: dict[str, dict] = {
         "numeric_cols": set(),
         "rows": [
             [
-                "Bloom Botanicals",
-                "Bloom Botanicals (Pty) Ltd",
-                "orders@bloombotanicals.co.za",
+                "Karoo Botanicals",
+                "Karoo Botanicals (Pty) Ltd",
+                "orders@karoobotanicals.co.za",
                 "012 555 0142",
                 "14 Jacaranda Street",
                 "Pretoria",
@@ -357,7 +357,7 @@ _XLSX_TEMPLATES: dict[str, dict] = {
                 "INV-2026-001",
                 "2026-03-15",
                 "2026-03-15",
-                "Bloom Botanicals",
+                "Karoo Botanicals",
                 "EO-LAV-10",
                 "Lavender Essential Oil - 10ml",
                 2,

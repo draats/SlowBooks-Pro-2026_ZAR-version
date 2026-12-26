@@ -82,7 +82,6 @@ from app.services.currency import resolve_rate
 from app.services.settings_service import (
     default_sales_tax_rate,
     get_all_settings as get_settings,
-    set_setting,
 )
 from app.services.request_utils import content_disposition
 from app.services.accounting import (

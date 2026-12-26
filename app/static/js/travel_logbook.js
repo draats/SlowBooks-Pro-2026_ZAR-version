@@ -808,9 +808,9 @@ const TravelLogbookPage = {
             const safeId = escapeHtml(f.id);
             return `
                 <div style="display:flex; flex-direction:column; align-items:center; width:108px; padding:6px; border:1px solid var(--border-color, #475569); border-radius:6px; background:rgba(255,255,255,0.03); position:relative;">
-                    <button type="button" title="Remove receipt" onclick="TravelLogbookPage.removePendingReceipt('${safeId}')" style="position:absolute; top:2px; right:2px; width:18px; height:18px; border:none; border-radius:50%; background:rgba(220,38,38,0.85); color:#fff; font-size:11px; line-height:1; cursor:pointer;">&times;</button>
+                    <button type="button" title="Remove receipt" data-pending-id="${safeId}" onclick="TravelLogbookPage.removePendingReceipt(this.dataset.pendingId)" style="position:absolute; top:2px; right:2px; width:18px; height:18px; border:none; border-radius:50%; background:rgba(220,38,38,0.85); color:#fff; font-size:11px; line-height:1; cursor:pointer;">&times;</button>
                     ${isImg && previewUrl
-                        ? `<img src="${escapeHtml(previewUrl)}" alt="${safeName}" onclick="TravelLogbookPage.openReceiptLightbox('${escapeHtml(previewUrl)}', '${safeName}')" style="width:92px; height:68px; object-fit:cover; border-radius:4px; cursor:zoom-in; margin-bottom:4px;">`
+                        ? `<img src="${escapeHtml(previewUrl)}" alt="${safeName}" data-receipt-url="${escapeHtml(previewUrl)}" data-receipt-name="${safeName}" onclick="TravelLogbookPage.openReceiptLightboxFromEl(this)" style="width:92px; height:68px; object-fit:cover; border-radius:4px; cursor:zoom-in; margin-bottom:4px;">`
                         : `<div style="width:92px; height:68px; display:flex; align-items:center; justify-content:center; border-radius:4px; background:rgba(45,106,79,0.16); font-size:20px; margin-bottom:4px;">&#128196;</div>`}
                     <div title="${safeName}" style="width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10.5px; text-align:center;">${safeName}</div>
                     ${f.file_size != null ? `<div style="font-size:10px; color:var(--text-muted,#9ca3af);">${formatFileSize(f.file_size)}</div>` : ''}
@@ -831,7 +831,7 @@ const TravelLogbookPage = {
                 <div style="display:flex; flex-direction:column; align-items:center; width:126px; padding:6px; border:1px solid var(--border-color, #475569); border-radius:6px; background:rgba(255,255,255,0.03); position:relative;">
                     <button type="button" data-destructive title="Delete receipt" onclick="TravelLogbookPage.deleteTripReceipt(${a.id}, ${tripId}, '${safeContainer}')" style="position:absolute; top:3px; right:3px; width:19px; height:19px; border:none; border-radius:50%; background:rgba(220,38,38,0.85); color:#fff; font-size:12px; line-height:1; cursor:pointer;">&times;</button>
                     ${isImg && !a.missing
-                        ? `<img src="${url}" alt="${safeName}" onclick="TravelLogbookPage.openReceiptLightbox('${url}', '${safeName}')" style="width:110px; height:82px; object-fit:cover; border-radius:4px; cursor:zoom-in; margin-bottom:5px;">`
+                        ? `<img src="${url}" alt="${safeName}" data-receipt-url="${escapeHtml(url)}" data-receipt-name="${safeName}" onclick="TravelLogbookPage.openReceiptLightboxFromEl(this)" style="width:110px; height:82px; object-fit:cover; border-radius:4px; cursor:zoom-in; margin-bottom:5px;">`
                         : `<div style="width:110px; height:82px; display:flex; align-items:center; justify-content:center; border-radius:4px; background:rgba(45,106,79,0.16); font-size:24px; margin-bottom:5px;">&#128196;</div>`}
                     <div title="${safeName}" style="width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; text-align:center;">${safeName}</div>
                     <div style="display:flex; gap:6px; align-items:center; margin-top:3px; font-size:10.5px;">
@@ -944,6 +944,11 @@ const TravelLogbookPage = {
                 <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
             </div>
         `);
+    },
+
+    openReceiptLightboxFromEl(el) {
+        if (!el) return;
+        this.openReceiptLightbox(el.dataset.receiptUrl || '', el.dataset.receiptName || 'Receipt');
     },
 
     openReceiptLightbox(url, filename) {

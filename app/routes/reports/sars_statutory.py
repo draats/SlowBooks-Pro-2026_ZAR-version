@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import re
 import zipfile
@@ -22,14 +21,15 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.models.accounts import Account, AccountType
 from app.models.audit import AuditLog
-from app.models.bills import Bill, BillStatus
-from app.models.credit_memos import CreditMemo, CreditMemoStatus
-from app.models.invoices import Invoice, InvoiceStatus
+from app.models.bills import Bill
+from app.models.credit_memos import CreditMemo
+from app.models.invoices import Invoice
 from app.models.transactions import Transaction, TransactionLine
-from app.models.vendor_credits import VendorCredit, VendorCreditStatus
+from app.models.vendor_credits import VendorCredit
 from app.routes.reports._router import router
-from app.routes.reports.vat201 import _build_vat201, vat201_csv
+from app.routes.reports.vat201 import vat201_csv
 from app.services.accounting import _q
+from app.services.csv_export import _SafeWriter
 from app.services.fiscal_year import fiscal_year_bounds, start_month
 from app.services.request_utils import content_disposition
 from app.services.settings_service import get_all_settings
@@ -268,7 +268,7 @@ def _trial_balance_csv(db: Session, start_date: date, end_date: date) -> str:
         .all()
     )
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = _SafeWriter(buf)
     w.writerow(["Account Number", "Account Name", "Type", "Total Debits (ZAR)", "Total Credits (ZAR)", "Net Balance (ZAR)"])
     tot_dr, tot_cr = Decimal("0"), Decimal("0")
     for num, name, atype, dr, cr in rows:
@@ -291,7 +291,7 @@ def _general_ledger_csv(db: Session, start_date: date, end_date: date) -> str:
         .all()
     )
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = _SafeWriter(buf)
     w.writerow(["Date", "Txn ID", "Source", "Reference", "Account Number", "Account Name", "Description", "VAT Code", "Debit (ZAR)", "Credit (ZAR)"])
     for tl, txn, acct in lines:
         w.writerow([
@@ -325,7 +325,7 @@ def _sales_csv(db: Session, start_date: date, end_date: date) -> str:
         .all()
     )
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = _SafeWriter(buf)
     w.writerow(["Type", "Date", "Number", "Status", "Customer", "Customer VAT No.", "Currency", "Subtotal Excl.", "VAT / Tax", "Total Incl.", "Balance Due"])
     for inv in invoices:
         w.writerow([
@@ -374,7 +374,7 @@ def _purchases_csv(db: Session, start_date: date, end_date: date) -> str:
         .all()
     )
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = _SafeWriter(buf)
     w.writerow(["Type", "Date", "Number", "Status", "Supplier", "Supplier VAT No.", "Currency", "Subtotal Excl.", "Input VAT / Tax", "Total Incl.", "Balance Due"])
     for b in bills:
         w.writerow([
@@ -417,7 +417,7 @@ def _audit_log_csv(db: Session, start_date: date, end_date: date) -> str:
         .all()
     )
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = _SafeWriter(buf)
     w.writerow(["Timestamp (UTC)", "User", "Action", "Table", "Record ID"])
     for r in rows:
         w.writerow([

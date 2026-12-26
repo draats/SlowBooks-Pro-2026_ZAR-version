@@ -11,7 +11,6 @@ Provides:
 
 from __future__ import annotations
 
-import csv
 from datetime import date, datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import io
@@ -41,6 +40,7 @@ from app.schemas.travel_logbook import (
 from app.services import file_store, pending_attachments
 from app.services.accounting import create_journal_entry
 from app.services.closing_date import check_closing_date
+from app.services.csv_export import _SafeWriter
 from app.services.pdf_service import _render, render_pdf
 from app.services.purchase_posting import refuse_control_account
 from app.services.settings_service import get_all_settings
@@ -922,7 +922,7 @@ def build_travel_logbook_csv(
     receipt_counts = _trip_receipt_counts(db, [t.id for t in trips])
 
     buf = io.StringIO()
-    w = csv.writer(buf)
+    w = _SafeWriter(buf)
     w.writerow([
         "Date",
         "Vehicle",
