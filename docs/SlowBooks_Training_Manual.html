@@ -752,6 +752,7 @@
         <summary><span class="sum-left">Customers &amp; Sub-Customers</span><span class="sum-path">Customers &amp; Sales &rarr; Customers</span></summary>
         <div class="topic-body">
           <p>Store each buyer's name, email, phone, billing/shipping address (Province &amp; Postal Code), payment terms (e.g. Due on Receipt, Net 14, Net 30), CIPC registration number, and <strong>VAT Reg. No.</strong> (10 digits starting with 4 — required on Tax Invoices over R5,000 if you are VAT-registered).</p>
+          <p><strong>Price Tiers &amp; Default Discounts:</strong> You can assign a <strong>Price Tier</strong> (<em>Retail</em>, <em>Wholesale</em>, <em>Trade</em>, or <em>VIP</em>) and a <strong>Default Discount %</strong> on any customer record. SlowBooks automatically applies that discount to <strong>new</strong> Invoices, Quotes, and Proformas you create for them (without changing any older saved documents).</p>
           <div class="callout"><strong>Tip:</strong> Click any customer to see their full history, open balance, recent invoices, payments, and print a <strong>Customer Statement</strong> PDF in forest green.</div>
         </div>
       </details>
@@ -780,8 +781,9 @@
             <li>Select the <strong>Customer</strong>, check the Date and Due Date, and pick items from your product list. Use the quantity up/down arrows for quick whole numbers (<code>1, 2, 3…</code>).</li>
             <li><strong>Per-Line Product Discounts (Optional):</strong> Type a percentage in the <strong>Disc %</strong> column on any line (e.g. <code>10</code> for 10% off). SlowBooks automatically deducts it from your asking price, tracks your original asking price and total <strong>Internal Discount Given</strong> on your screen, and lets you tick <strong>Show product discounts on customer PDF</strong> if you want the customer to see the discount column &amp; total savings — or leave it unticked so the customer simply sees clean net prices.</li>
             <li>If you are <strong>not VAT-registered</strong>, SlowBooks prints <strong>INVOICE</strong> with no VAT. If you <strong>are VAT-registered</strong>, it prints <strong>TAX INVOICE</strong>, supports both <strong>VAT-Exclusive</strong> and <strong>VAT-Inclusive</strong> line pricing, calculates 15% VAT automatically, and warns you if a sale over R5,000 is missing the customer's VAT number.</li>
-            <li>Click <strong>Save</strong>, then click <strong>PDF</strong> or <strong>Email</strong> to send it.</li>
+            <li>Click <strong>Save</strong>, then click <strong>PDF</strong> or <strong>Email</strong> to send it, <strong>Delivery Note</strong> for a price-free packing slip, or <strong>WhatsApp</strong> to share a pre-filled summary with your EFT banking details straight to the customer's phone (SA numbers like <code>082…</code> auto-format to <code>+2782…</code>).</li>
           </ol>
+          <p><strong>Delivery Notes / Packing Slips (No Prices):</strong> From any Invoice, Quote, or Proforma Invoice, click <strong>Delivery Note (PDF)</strong> to print a forest-green A4 packing slip listing items and quantities <em>without</em> prices or totals, complete with delivery address, optional courier/waybill reference, and a <em>Received in Good Order — Name / Signature / Date</em> sign-off block.</p>
           <p><strong>Need to capture many invoices fast?</strong> Use <strong>Quick Entry</strong> in the sidebar (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves and opens the next blank invoice immediately).</p>
         </div>
       </details>
@@ -803,7 +805,7 @@
             <li>Choose <strong>Deposit To</strong>: pick your bank account directly (or <em>Undeposited Funds</em> if you're grouping cash payments into one bank deposit slip later).</li>
             <li>Tick the invoice(s) this payment covers and click <strong>Save</strong>. The invoice status changes to <strong>Paid</strong> (or <em>Partial</em> if they paid part of it).</li>
           </ol>
-          <div class="callout"><strong>Need Proof of Payment?</strong> Once an invoice is marked <strong>Paid</strong>, open it and download the <strong>PDF</strong> — SlowBooks automatically stamps a green <strong>PAID</strong> badge and <code>Balance Due: R 0.00</code> on the invoice so you can send it straight to your customer.</div>
+          <div class="callout"><strong>Need Proof of Payment?</strong> Open any recorded payment under <strong>Customers &amp; Sales &rarr; Payments</strong> and click <strong>Receipt PDF</strong> for a standalone forest-green A4 <strong>Payment Receipt</strong> (showing receipt number, amount received, method/reference, settled invoices, and remaining balance) — or click <strong>WhatsApp</strong> to send it immediately. Paid invoices also automatically show a green <strong>PAID</strong> badge and <code>Balance Due: R 0.00</code>.</div>
           <p><strong>Batch Payments:</strong> Got 10 EFTs in one day? Use <em>Batch Payments</em> to tick and record multiple customer payments on one screen.</p>
         </div>
       </details>
@@ -851,6 +853,8 @@
             <li><strong>Rate (Selling Price):</strong> Auto-fills on Invoices and Quotes (and acts as your asking price if you apply a per-line <strong>Disc %</strong>).</li>
             <li><strong>Cost (Purchase Price):</strong> Auto-fills on Supplier Bills and Purchase Orders so you can see profit margins.</li>
             <li><strong>Bulk Excel &amp; CSV Import (Products, Customers, Suppliers &amp; More):</strong> Go to <strong>System &rarr; Bulk Import / Export</strong>, pick what you want to import (e.g. <em>Items / Products</em> or <em>Customers</em>), and click <strong>Download Excel Template (.xlsx)</strong>. Every column opens cleanly in its own cell in Excel (avoiding South African Excel's comma/semicolon CSV quirk). Fill it in, save as <code>.xlsx</code>, and upload directly — SlowBooks also accepts tab-delimited <code>.tsv</code>/<code>.txt</code>, semicolon <code>;</code>, and comma <code>,</code> CSV files, and understands South African amounts like <code>R 48,00</code> or <code>48.00</code>.</li>
+            <li><strong>28 Feb Stock Take &amp; Valuation PDFs:</strong> Use <strong>Stock Take</strong> on the Items page to print a blank or pre-filled count sheet (with <em>Counted By / Verified By</em> sign-off) and enter your counted quantities in one bulk screen — changed lines post straight to Inventory Adjustments. Download the forest-green A4 <strong>Stock Valuation &amp; Margin PDF</strong> for SARS Section 22 closing stock records.</li>
+            <li><strong>Product Bundles / Recipe Costing (BOM):</strong> Click <strong>Recipe / BOM</strong> on any product to list its raw material components (e.g. bottles, labels, ingredients, or hamper items). SlowBooks calculates the true unit cost automatically and lets you run a balanced production build that deducts raw materials and adds finished stock in one click.</li>
           </ul>
         </div>
       </details>
@@ -886,6 +890,7 @@
             <li><strong>Bill Quick Entry:</strong> Enter a stack of supplier invoices rapidly with <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.</li>
             <li><strong>Memorized Transactions:</strong> Save repeating bills (like monthly rent, fibre internet, or storage) so you can post them in one click each month.</li>
             <li><strong>CC Charges:</strong> Track business credit card purchases separately from your business bank account, then record a transfer when you pay off the credit card.</li>
+            <li><strong>Supplier Banking, Remittance Advice PDF &amp; Batch EFT Export:</strong> Save each supplier's bank details on their Supplier record. On recorded bill payments, click <strong>Remittance PDF</strong> for a forest-green A4 proof of payment, or use <strong>Batch EFT Export</strong> on the Bills page to export payment CSVs formatted for <strong>FNB</strong>, <strong>Standard Bank</strong>, <strong>Absa</strong>, <strong>Nedbank</strong>, and <strong>Capitec</strong> internet banking.</li>
           </ul>
         </div>
       </details>
@@ -1059,10 +1064,14 @@
         <div class="topic-body">
           <p>SlowBooks Pro 2026 (SA Edition) includes three built-in South African statutory tools under <strong>Reports</strong>:</p>
           <ol class="steps">
-            <li><strong>SARS VAT201 Return:</strong> (For VAT-registered businesses — stays hidden/optional if you are not VAT-registered.) Calculates Fields 1–4 (Output VAT), Fields 14–15 (Input VAT on capital &amp; non-capital goods), Field 19/20 (Net VAT Payable/Refundable), reconciles against your GL accounts <code>2200</code> &amp; <code>2215</code>, and exports a CSV ready for eFiling.</li>
-            <li><strong>IRP6 Provisional Tax Helper &amp; Entity Comparison:</strong> Runs on your South African tax year (1 March – 28/29 Feb). Estimates your 1st Period (August, 6-month) and 2nd Period (February, 12-month) taxable income using <strong>2026/2027 SARS</strong> tables for <strong>Small Business Corporation (SBC: 0% up to R99k, then 7% / 21% / 27%)</strong>, <strong>Standard Company (27%)</strong>, or <strong>Sole Proprietor</strong> (R17,820 primary rebate). Includes an interactive <strong>(Pty) Ltd vs Sole Proprietor Tax Comparison</strong> calculator pre-filled from your live projected profit.</li>
+            <li><strong>SARS VAT201 Return &amp; PDF:</strong> (For VAT-registered businesses — stays hidden/optional if you are not VAT-registered.) Calculates Fields 1–4 (Output VAT), Fields 14–15 (Input VAT on capital &amp; non-capital goods), Field 19/20 (Net VAT Payable/Refundable), reconciles against your GL accounts <code>2200</code> &amp; <code>2215</code>, and exports both a CSV and a print-ready forest-green A4 <strong>VAT201 PDF</strong> for eFiling or your accountant.</li>
+            <li><strong>IRP6 Provisional Tax Helper, PDF &amp; 4-Way Entity Comparison:</strong> Runs on your South African tax year (1 March – 28/29 Feb). Estimates your 1st Period (August, 6-month) and 2nd Period (February, 12-month) taxable income using <strong>2026/2027 SARS</strong> tables for <strong>Small Business Corporation (SBC: 0% up to R99k, then 7% / 21% / 27%)</strong>, <strong>Standard Company (27%)</strong>, <strong>Sole Proprietor</strong> (R17,820 primary rebate), or <strong>Turnover Tax (Micro Business &le; R1m)</strong>. Includes a print-ready A4 <strong>IRP6 PDF</strong> and a live 4-way tax comparison calculator.</li>
+            <li><strong>Dividends Tax (20% DWT / DTR01) &amp; Director's Loan Account:</strong> Found under <strong>Reports</strong> for <code>(Pty) Ltd</code> owners — calculates 20% Dividends Withholding Tax and the DTR01 filing date, tracks your Director's Loan Account balance, and flags debit balances that may trigger SARS <strong>Section 7C</strong> deemed-dividend rules.</li>
+            <li><strong>SARS Fixed Asset Wear-and-Tear Presets:</strong> Under <strong>Fixed Assets</strong>, load 8 pre-configured SA tax depreciation presets covering <strong>Section 12E SBC</strong> (100% manufacturing &amp; 50%/30%/20% non-manufacturing) and <strong>Section 11(e)</strong> straight-line (including immediate write-off for small items under R7,000), and view the <strong>SARS Tax Schedule</strong>.</li>
+            <li><strong>South African Payroll (<code>#/sa-payroll</code>):</strong> Run monthly SA payroll using <strong>2026/2027 SARS</strong> PAYE brackets/rebates/Section 6A medical credits, <strong>1% + 1% UIF</strong> (capped at R177.12/month), and optional <strong>1% SDL</strong> — producing forest-green A4 <strong>Payslip PDFs</strong>, monthly <strong>EMP201 PDFs</strong>, and bi-annual <strong>EMP501 CSVs</strong>. Already use <strong>SimplePay</strong> or <strong>Sage Payroll</strong>? Use the <strong>Import Journal CSV</strong> tab to post monthly payroll totals straight into your books.</li>
             <li><strong>SARS 5-Year Audit Export (ZIP):</strong> SARS requires you to keep records for 5 years. One click downloads a complete 8-file ZIP pack (README, Trial Balance, General Ledger, VAT201, Sales Invoices &amp; Credit Notes, Supplier Bills &amp; Credits, SARS Travel Logbook CSV, and Audit Log) to hand straight to your accountant or SARS auditor.</li>
           </ol>
+          <div class="callout"><strong>Dashboard Compliance Calendar:</strong> Add the <strong>SARS &amp; CIPC Compliance Calendar</strong> card via <em>Dashboard &rarr; Customize &rarr; + Add a card</em> to track upcoming IRP6, VAT201, CIPC Annual Return / Beneficial Ownership, and 28 Feb year-end dates at a glance.</div>
           <div class="callout warn"><strong>Not VAT-Registered?</strong> Leave <em>VAT Registered</em> set to <strong>No</strong> in Settings (the default). You can turn it on anytime if your turnover crosses the R1 million mandatory threshold or you register voluntarily.</div>
         </div>
       </details>
@@ -1080,7 +1089,7 @@
         <div class="topic-body">
           <ul class="clean">
             <li><strong>Company Info &amp; Logo:</strong> Your trading name, address, phone, email, CIPC number, and logo appear on every PDF.</li>
-            <li><strong>Banking Details on Invoices:</strong> Enter your Bank Name, Account Holder, Account Number, Branch Code, and Account Type — printed automatically on Invoices and Proforma Invoices.</li>
+            <li><strong>Banking Details, Payment QR Code &amp; "Pay Now" Link:</strong> Enter your Bank Name, Account Holder, Account Number, Branch Code, and Account Type — printed automatically on Invoices and Proforma Invoices. You can also upload a <strong>SnapScan / Zapper merchant QR code</strong> and save a <strong>PayFast / Yoco "Pay Now" link</strong> so customers can scan or click to pay immediately.</li>
             <li><strong>Region &amp; Financial Year:</strong> Set to <strong>South Africa (ZA)</strong> and start month <strong>March (Mar–Feb)</strong>. US-only screens (US Payroll, 1099s, US Sales Tax) and discontinued paper cheque options stay cleanly hidden — all payment references use <strong>EFT / Payment Ref</strong>.</li>
             <li><strong>VAT Settings:</strong> Toggle <em>VAT Registered</em> (No/Yes), enter your 10-digit SARS VAT number (starts with 4), pick Invoice or Payments basis, and choose your <strong>Default Line Pricing</strong> (<em>Exclusive of VAT</em> or <em>Inclusive of VAT</em> for retail shelf prices).</li>
             <li><strong>Closing Date:</strong> After your accountant finishes a financial year, set a <em>Closing Date</em> (e.g. 28 Feb) so nobody accidentally edits last year's closed books.</li>
@@ -1094,7 +1103,7 @@
         <div class="topic-body">
           <ul class="clean">
             <li><strong>How to open SlowBooks:</strong> Double-click your forest-green <strong>SlowBooks ZAR</strong> icon on the Desktop. It starts directly with no black command window and automatically upgrades your database whenever new features are added.</li>
-            <li><strong>Automatic ZAR Update Notifications:</strong> SlowBooks ZAR checks the South African (ZAR) GitHub Releases page automatically. When a newer ZAR release is published (e.g. <code>zar-v2.33.0-r2</code>), a golden <strong>ZAR Update &mdash; Download installer &rarr;</strong> banner appears at the top of your sidebar.</li>
+            <li><strong>Automatic ZAR Update Notifications:</strong> SlowBooks ZAR checks the South African (ZAR) GitHub Releases page automatically. When a newer ZAR release is published (e.g. <code>zar-v2.33.6-r2</code>), a golden <strong>ZAR Update &mdash; Download installer &rarr;</strong> banner appears at the top of your sidebar.</li>
             <li><strong>How to install a ZAR update safely:</strong> Click the banner &rarr; click <strong>Download ZAR Installer (.exe)</strong> &rarr; close SlowBooks &rarr; run the new installer over your existing installation. Your encrypted company database and settings stay completely untouched and update automatically on next launch. <em>(If Windows Defender SmartScreen appears, click <strong>More info &rarr; Run anyway</strong>.)</em></li>
             <li><strong>Running from a Git checkout instead of the installer?</strong> Run <code>git pull origin za-localization</code> to pull the latest ZAR updates.</li>
           </ul>
@@ -1232,7 +1241,7 @@ const QUIZ = [
     fb: 'Bingo! The SARS 5-Year Audit Export ZIP bundles your Trial Balance, General Ledger, VAT201, Invoices, Bills, Travel Logbook, and Audit Log in one click.'
   },
   {
-    q: '7. You see a golden banner in your sidebar saying "ZAR Update zar-v2.33.0-r2 — Download installer →". What should you do?',
+    q: '7. You see a golden banner in your sidebar saying "ZAR Update zar-v2.33.6-r2 — Download installer →". What should you do?',
     opts: ['Ignore it and install the US build instead', 'Click it to download the new SlowBooksPro-ZAR-Setup-x64.exe and run it over your existing install', 'Delete your database and start over', 'Turn off your computer'],
     ans: 1,
     fb: 'Yes! Running the new ZAR installer over your existing installation upgrades SlowBooks safely while keeping your encrypted company database intact.'

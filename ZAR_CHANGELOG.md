@@ -7,6 +7,34 @@ This log tracks every change made in the **South African (ZAR) Edition** (`za-lo
 
 ---
 
+## [zar-v2.33.6-r1] — 2026-12-26
+
+### Added — Tier 1 (Sales Documents, WhatsApp & SARS PDFs)
+- **Standalone Payment Receipt / Proof of Payment PDF:** One-click forest-green A4 **Receipt PDF** on recorded payments (`#/payments`), showing receipt number, date, customer, amount received, method/reference, settled invoices, and remaining balance.
+- **Delivery Notes / Packing Slips PDF (No Prices):** One-click forest-green A4 **Delivery Note** from **Invoices**, **Quotes**, and **Proforma Invoices**, listing items and quantities without prices/totals, delivery address, optional courier/waybill reference, and a *Received in Good Order — Name / Signature / Date* sign-off block.
+- **One-Click WhatsApp Sharing (`wa.me`):** **WhatsApp** share buttons on Invoices, Quotes, Proformas, and Payment Receipts (auto-formats SA `082…` → `+2782…`, pre-fills document summary, total, due date, EFT banking details, and payment link).
+- **SARS & CIPC Compliance Calendar (Dashboard Widget):** Recurring South African statutory date tracker for **IRP6 Provisional Tax**, **VAT201** (when VAT-registered), **CIPC Annual Return & Beneficial Ownership**, and **28 Feb Year-End** checks.
+- **Print-Ready Forest-Green A4 PDFs for SARS VAT201 & IRP6:** Branded A4 PDF exports for **SARS VAT201** and **IRP6 Provisional Tax** worksheets for archiving or sending to your accountant.
+
+### Added — Tier 2 (Payments, Inventory & Suppliers)
+- **SnapScan / Zapper Payment QR Code & PayFast / Yoco "Pay Now" Links:** Upload a merchant QR code and save an online payment link under **Settings**, printed directly in the banking box on **Invoice** and **Proforma** PDFs and appended to WhatsApp shares.
+- **28 Feb Stock Take Sheet, Bulk Stock Take Adjustment & Stock Valuation PDF:** Printable **Stock Take Count Sheet PDF** (with *Counted By / Verified By* sign-off), one-screen **Bulk Stock Take** modal posting changed counts directly to Inventory Adjustments, and forest-green A4 **Stock Valuation & Gross Margin PDF** (SARS Section 22 closing stock).
+- **Product Bundles / Recipe Costing (Bill of Materials):** **`Recipe / BOM`** button on Items to define raw material components per finished product, roll up unit cost automatically, and run one-click balanced production builds that deduct tracked components and add finished stock.
+- **Customer Price Tiers & Default Customer Discount %:** Assign `Retail`, `Wholesale`, `Trade`, or `VIP` price tiers and a default discount `%` on Customer records so **new** Invoices, Quotes, and Proformas auto-populate discounts cleanly without overwriting existing documents.
+- **Supplier Banking Details, Remittance Advice PDF & SA Bank Batch EFT CSV Export:** Store supplier EFT banking details, print one-click forest-green A4 **Remittance Advice PDFs** on bill payments, and export **Batch EFT CSV** files formatted for **FNB**, **Standard Bank**, **Absa**, **Nedbank**, and **Capitec**.
+
+### Added — Tier 3 (SA Payroll, Fixed Assets & Company / Micro Tax)
+- **South African Payroll (`#/sa-payroll`):** Built-in SA payroll runs with **2026/2027 SARS PAYE** brackets/rebates/Section 6A medical credits, **1% + 1% UIF** (capped at R177.12/mo), optional **1% SDL**, forest-green A4 **Payslip PDFs**, monthly **EMP201 PDF**, bi-annual **EMP501 CSV**, plus **SimplePay / Sage Payroll CSV Journal Import**.
+- **SARS Fixed Asset Wear-and-Tear Presets:** 8 pre-loaded SA tax depreciation presets covering **Section 12E SBC** (100% manufacturing & 50%/30%/20% non-manufacturing) and **Section 11(e)** straight-line + `< R7,000` small items, plus a **SARS Tax Depreciation Schedule**.
+- **Turnover Tax (Micro Business ≤ R1m) & Dividends Tax (20% DWT / DTR01) + Director's Loan Helper:** Expanded **IRP6** into a 4-way entity comparison adding **SARS Turnover Tax**, and added a **Dividends Tax (20% DWT / DTR01) & Director's Loan Account** report and PDF with SARS **Section 7C** debit-balance warnings.
+
+### Changed & Security
+- **Upstream Sync (`v2.33.1` → `v2.33.6`):** Merged upstream SlowBooks Pro **`v2.33.6`** cleanly into `za-localization` (Alembic merge migration `ba7aa1f63832`), bringing in `Attn:` document contacts, report fill-window mode, payment/bill/inventory fixes, and union payroll models while preserving every South African (ZAR) customization. Upstream US in-app auto-updating remains disabled on the ZAR fork so ZAR installs are never overwritten by the US binary.
+- **Security Hardening:** Replaced inline JS string interpolations with XSS-safe `data-*` event handlers, enforced CSV formula-injection guards (`_SafeWriter`), and passed full `ruff` and security/wiring `pytest` audits.
+- **Updated Interactive Training Manual (`docs/SlowBooks_Training_Manual.html`):** Documented all Tier 1–3 South African enhancements in plain English (100% generic for any SA small business).
+
+---
+
 ## [zar-v2.33.0-r1] — 2026-12-20
 
 ### Added
