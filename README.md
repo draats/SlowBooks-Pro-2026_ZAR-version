@@ -162,7 +162,7 @@ against any of eight providers (Anthropic Claude and xAI Grok first, then
 Groq, Cloudflare Workers AI, OpenAI, Google Gemini, a Cloudflare Worker you
 host yourself, or any OpenAI-compatible endpoint you name) — keys encrypted at rest with versioned, rotatable ciphertext.
 And the whole app is agent-operable: every install serves a
-self-documenting local REST API (963 operations) — built for Claude
+self-documenting local REST API (1060 operations) — built for Claude
 Code and Grok first, and any agentic CLI works; the
 [AI setup guide](https://www.slowbookspro.com/ai/) has the paste-prompt.
 Settings → Connections → **Connect to AI assistant** connects Claude or
@@ -343,6 +343,7 @@ Production checklist: **[docs/release-checklist.md](docs/release-checklist.md)**
 | [docs/setup-mercury.md](docs/setup-mercury.md) | Mercury read-only bank feed and signed balance webhooks |
 | [Stripe](docs/setup-stripe.md) · [PayPal](docs/setup-paypal.md) · [Square](docs/setup-square.md) | Payment integrations |
 | [docs/migrate-from-myob.md](docs/migrate-from-myob.md) | MYOB migration walkthrough |
+| [docs/community-tools.md](docs/community-tools.md) | Tools written and published by people who use SlowBooks Pro: the list, and how to get one listed |
 | [SECURITY.md](SECURITY.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) | Policy, contributing, history |
 
 ---
@@ -359,7 +360,8 @@ The Windows and Apple Silicon desktop builds freeze the same codebase
 with PyInstaller + pywebview. Both sign in CI on every release tag:
 Windows via Azure Trusted Signing, macOS with the project's Apple
 Developer ID — signed, notarized, and stapled on the runner (signing
-credentials live only in repo secrets, never in the repo).
+credentials live only in the `release` environment's secrets, never in
+the repo).
 
 Full layout in [docs/development.md](docs/development.md).
 

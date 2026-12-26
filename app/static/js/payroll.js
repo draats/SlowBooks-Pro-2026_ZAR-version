@@ -3,8 +3,6 @@
  * Feature 17: Process payroll with withholding calculations
  */
 const PayrollPage = {
-    showAll() { PayrollPage._showAll = true; App.navigate(location.hash); },
-
     // An S corporation (#488 / #557): the owner's pay is W-2 wages here,
     // before any distribution; the sentence is TaxPage's, shown once.
     _sCorpNote() {
@@ -14,16 +12,19 @@ const PayrollPage = {
     },
 
     async render() {
-        const { rows: runs, note: capNote } = await listRows(PayrollPage, '/payroll', 'PayrollPage.showAll()', 'pay runs', 200);
+        // every pay run, the first page at once (#1647)
+        const source = await listSource('/payroll');
+        const runs = source.rows;
         let html = `
             <div class="page-header">
                 <h2>Payroll</h2>
                 <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
                     <a href="/api/payroll/opening-ytd/template" download style="font-size:12px">Opening balance template</a>
+                    <a class="btn btn-secondary" href="#/payroll/register">Payroll Register</a>
                     <button class="btn btn-secondary" onclick="PayrollPage.showOpeningImport()">Import opening balances</button>
                     <button class="btn btn-primary" onclick="PayrollPage.showRunForm()">+ New Pay Run</button>
                 </div>
-            </div>${capNote}
+            </div>
             <div style="background:#fef3c7;border:1px solid #fbbf24;padding:6px 10px;margin-bottom:12px;font-size:10px;color:#92400e;">
                 <strong>Disclaimer:</strong> Tax calculations are approximate. Verify with a tax professional before filing.
             </div>${PayrollPage._sCorpNote()}`;
@@ -31,11 +32,20 @@ const PayrollPage = {
         if (runs.length === 0) {
             html += '<div class="empty-state"><p>No payroll runs yet</p></div>';
         } else {
-            html += `<div class="table-container"><table>
-                <thead><tr><th scope="col">Period</th><th scope="col">Pay Date</th><th scope="col">Status</th>
-                <th scope="col" class="amount">Gross</th><th scope="col" class="amount">Taxes</th><th scope="col" class="amount">Net</th><th scope="col">Actions</th></tr></thead><tbody>`;
-            for (const r of runs) {
-                html += `<tr>
+            html += listViewHtml({
+                id: 'payroll-list',
+                columns: [
+                    { label: 'Period', key: 'period_start' },
+                    { label: 'Pay Date', key: 'pay_date' },
+                    { label: 'Status', key: 'status' },
+                    { label: 'Gross', cls: 'amount', key: 'total_gross' },
+                    { label: 'Taxes', cls: 'amount', key: 'total_taxes' },
+                    { label: 'Net', cls: 'amount', key: 'total_net' },
+                    'Actions'],
+                sort: { id: 'payroll-list' },
+                items: runs,
+                source,
+                row: r => `<tr data-id="${Number(r.id)}">
                     <td>${formatDate(r.period_start)} - ${formatDate(r.period_end)}</td>
                     <td>${formatDate(r.pay_date)}</td>
                     <td>${statusBadge(r.status)}${r.status === 'draft' && r.stale_reason
@@ -45,15 +55,25 @@ const PayrollPage = {
                     <td class="amount">${formatCurrency(r.total_net)}</td>
                     <td class="actions">
                         <button class="btn btn-sm btn-secondary" onclick="PayrollPage.view(${r.id})">View</button>
-                        ${r.status === 'draft' ? `<button class="btn btn-sm btn-primary" onclick="PayrollPage.process(${r.id})">Process</button>
-                        <button class="btn btn-sm btn-danger" onclick="PayrollPage.discard(${r.id})" title="Delete this draft and its stubs, and undo what creating it changed">Discard draft</button>` : ''}
-                        ${r.status === 'processed' ? `<button class="btn btn-sm btn-secondary" data-destructive onclick="PayrollPage.void(${r.id})">Void</button>` : ''}
+                        ${rowAction('Process', `PayrollPage.process(${r.id})`, { cls: 'btn-primary', off: PayrollPage.rowOff(r, 'process') })}
+                        ${rowAction('Discard draft', `PayrollPage.discard(${r.id})`, { cls: 'btn-danger', attrs: 'title="Delete this draft and its stubs, and undo what creating it changed"', off: PayrollPage.rowOff(r, 'discard') })}
+                        ${rowAction('Void', `PayrollPage.void(${r.id})`, { attrs: 'data-destructive', off: PayrollPage.rowOff(r, 'void') })}
                     </td>
-                </tr>`;
-            }
-            html += '</tbody></table></div>';
+                </tr>`,
+            });
         }
         return html;
+    },
+
+    // Why a row's Process, Discard draft or Void ('process', 'discard',
+    // 'void') is unavailable ('' when it is not), said on the grayed button
+    // (#1647).
+    rowOff(r, action) {
+        const needs = action === 'void' ? 'processed' : 'draft';
+        if (r.status === needs) return '';
+        if (r.status === 'void') return action === 'void' ? 'This pay run is already void' : 'This pay run is void';
+        if (action === 'process') return 'This pay run is already processed';
+        return action === 'discard' ? 'A processed pay run is voided, not discarded' : 'A draft pay run is discarded, not voided';
     },
 
     // A run figured with another year's tables says so in the list: by a
@@ -76,6 +96,7 @@ const PayrollPage = {
                 <div class="form-group"><label>File ${hint(`What each employee was paid this year before the first SlowBooks Pro pay run: the
                     <a href="/api/payroll/opening-ytd/template" download>SlowBooks Pro template</a>
                     (one row per employee; a second state on a row with only the state columns).
+                    A row with an Employee number is matched by that number; one without, by the name.
                     No journal entry is made.`, 'File')}</label>
                     <input type="file" name="file" accept=".csv,.txt" required></div>
                 <div class="form-group"><label>Reason (only to correct an employee whose balance is locked by a processed pay run)</label>
@@ -159,6 +180,10 @@ const PayrollPage = {
             return;
         }
 
+        // the company's own pay items, when it has set any up (#1690)
+        const otherPay = typeof EarningsTypesPage !== 'undefined';
+        if (otherPay) await EarningsTypesPage.loadForRun(emps);
+
         let empRows = emps.map(e => `
             <tr data-emp-row="${e.id}">
                 <td><input type="checkbox" class="pr-check" data-emp="${e.id}" checked onchange="PayrollPage._clearPriorTables()" aria-label="Pay ${escapeHtml(e.first_name)} ${escapeHtml(e.last_name)}"></td>
@@ -188,6 +213,7 @@ const PayrollPage = {
                     <thead><tr><th scope="col" style="width:30px;"></th><th scope="col">Employee</th><th scope="col">Type</th><th scope="col" class="amount">Rate</th><th scope="col">Hours</th><th scope="col">Time Entries</th></tr></thead>
                     <tbody>${empRows}</tbody>
                 </table></div>
+                ${otherPay ? EarningsTypesPage.runFormHtml() : ''}
                 <div id="pr-prior-tables" hidden></div>
                 <div id="pr-error" role="alert" style="color:var(--danger);font-size:12px;margin-top:8px;"></div>
                 <div class="form-actions">
@@ -235,24 +261,39 @@ const PayrollPage = {
         return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
     },
 
-    _priorTablesWords(states) {
-        const byYear = {};
-        for (const s of states) (byYear[s.year] = byYear[s.year] || []).push(s.name);
-        return PayrollPage._listed(Object.keys(byYear).sort().map(y =>
-            `${PayrollPage._listed(byYear[y])} with ${byYear[y].length === 1 ? 'its' : 'their'} ${y} tables`));
+    _priorTablesWords(year, states) {
+        // a state that has published figures of the run's year comes last,
+        // with the words that say they are used (#1392), as in the refusal
+        const words = [];
+        for (const published of [false, true]) {
+            const byYear = {};
+            for (const s of states) {
+                if (!!s.published === published) (byYear[s.year] = byYear[s.year] || []).push(s.name);
+            }
+            for (const y of Object.keys(byYear).sort()) {
+                const its = byYear[y].length === 1 ? 'its' : 'their';
+                words.push(`${PayrollPage._listed(byYear[y])} with ${its} ${y} tables`
+                    + (published ? `, using ${its} published ${year} figures in place of the matching ${y} ones` : ''));
+            }
+        }
+        return words.join(', and ');
     },
 
     _showPriorTables(year, states) {
         const box = $('#pr-prior-tables');
         if (!box || !states || !states.length) return;
         const names = PayrollPage._listed(states.map(s => s.name));
-        const words = PayrollPage._priorTablesWords(states);
+        const words = PayrollPage._priorTablesWords(year, states);
+        // what such a run leaves out although the state has published it (#1392)
+        const leftOut = states.filter(s => s.not_figured)
+            .map(s => `<p style="margin:0 0 6px">${escapeHtml(s.not_figured)}</p>`).join('');
         box.className = 'card note--caution';
         box.setAttribute('role', 'note');
         box.style.cssText = 'padding:10px 12px;margin:8px 0;font-size:12px;';
         box.innerHTML = `
             <p style="margin:0 0 6px">SlowBooks Pro does not yet have ${escapeHtml(String(year))} payroll tables for ${escapeHtml(names)}.
             To run payroll now, figure ${escapeHtml(words)}; federal taxes stay ${escapeHtml(String(year))}'s. The choice is recorded on the run and in the audit log.</p>
+            ${leftOut}
             <label style="display:flex;align-items:center;gap:8px;">
                 <input type="checkbox" id="pr-prior-state-tables">
                 Figure ${escapeHtml(words)}
@@ -293,6 +334,17 @@ const PayrollPage = {
             stubs.push(stub);
         });
         if (stubs.length === 0) { toast('Select employees', 'error'); return; }
+        if (typeof EarningsTypesPage !== 'undefined') {
+            try {
+                const lines = EarningsTypesPage.runLines(stubs.map(s => s.employee_id));
+                for (const stub of stubs) if (lines[stub.employee_id]) stub.earnings = lines[stub.employee_id];
+            } catch (err) {
+                const box = $('#pr-error');
+                if (box) box.textContent = err.message;
+                toast(err.message, 'error');
+                return;
+            }
+        }
         const body = {
             period_start: form.period_start.value,
             period_end: form.period_end.value,
@@ -341,7 +393,7 @@ const PayrollPage = {
         const benefitCell = (s) => {
             const b = s.benefits || [];
             if (!b.length) return '—';
-            return b.map(x => `${escapeHtml(x.code)} ${formatCurrency(x.employee_amount)}${x.employer_amount ? ` <span style="color:var(--gray-400)">(+${formatCurrency(x.employer_amount)} ER)</span>` : ''}`).join('<br>');
+            return b.map(x => `${escapeHtml(String(x.code || '').startsWith('UNION-F') && x.name ? x.name : x.code)} ${formatCurrency(x.employee_amount)}${x.employer_amount ? ` <span style="color:var(--gray-400)">(+${formatCurrency(x.employer_amount)} ER)</span>` : ''}`).join('<br>');
         };
         // Every amount between Gross and Net has a column, so a row adds up:
         // "Other" is what is withheld besides income tax, SS and Medicare
@@ -366,7 +418,7 @@ const PayrollPage = {
                 <td class="amount">${formatCurrency(s.state_tax)}</td>
                 <td class="amount">${formatCurrency(s.ss_tax)}</td>
                 <td class="amount">${formatCurrency(s.medicare_tax)}</td>
-                <td class="amount" title="${escapeHtml(`State taxes besides income tax ${formatCurrency(s.state_other_employee || 0)} · Garnishments ${formatCurrency(s.garnishments || 0)}`)}">${formatCurrency((s.state_other_employee || 0) + (s.garnishments || 0))}</td>
+                <td class="amount" title="${escapeHtml(`State and local taxes besides state income tax ${formatCurrency(s.state_other_employee || 0)} · Garnishments ${formatCurrency(s.garnishments || 0)}`)}">${formatCurrency((s.state_other_employee || 0) + (s.garnishments || 0))}</td>
                 <td style="font-size:12px;">${benefitCell(s)}</td>
                 <td class="amount">${formatCurrency((s.pretax_deductions || 0) + (s.posttax_deductions || 0))}</td>
                 ${anyReimb ? `<td class="amount">${formatCurrency(s.reimbursements || 0)}</td>` : ''}
@@ -379,7 +431,7 @@ const PayrollPage = {
             <div class="table-container table-container--scroll"><table class="pay-run-table">
                 <thead><tr><th scope="col">Employee</th><th scope="col" class="amount">Hours</th><th scope="col" class="amount">Gross</th>
                 <th scope="col" class="amount">Fed</th><th scope="col" class="amount">State</th><th scope="col" class="amount">SS</th>
-                <th scope="col" class="amount">Med</th><th scope="col" class="amount">Other ${hint(`Other: state taxes withheld besides income tax (disability, family leave, transit) and garnishments. Gross − Fed − State − SS − Med − Other − Deductions${anyReimb ? ' + Reimb.' : ''} = Net.`, 'Other')}</th><th scope="col">Benefits (EE, +ER)</th><th scope="col" class="amount">Deductions</th>${anyReimb ? '<th scope="col" class="amount">+ Reimb.</th>' : ''}<th scope="col" class="amount">Net</th><th scope="col">Paid by</th><th scope="col">Stub</th></tr></thead>
+                <th scope="col" class="amount">Med</th><th scope="col" class="amount">Other ${hint(`Other: state and local taxes withheld besides state income tax (disability, family leave, transit, local taxes) and garnishments. Gross − Fed − State − SS − Med − Other − Deductions${anyReimb ? ' + Reimb.' : ''} = Net.`, 'Other')}</th><th scope="col">Benefits (EE, +ER)</th><th scope="col" class="amount">Deductions</th>${anyReimb ? '<th scope="col" class="amount">+ Reimb.</th>' : ''}<th scope="col" class="amount">Net</th><th scope="col">Paid by</th><th scope="col">Stub</th></tr></thead>
                 <tbody>${rows}</tbody>
             </table></div>
             <div class="invoice-totals">
@@ -393,7 +445,10 @@ const PayrollPage = {
             ${PayrollPage._directDepositNote(run)}
             ${run.warnings && run.warnings.length ? `<div class="card note--caution" role="note" style="padding:10px 12px;margin:8px 0">${run.warnings.map(w => `<p style="margin:0">${escapeHtml(w)}</p>`).join('')}</div>` : ''}
             ${(run.notes || []).length ? `<div class="card" role="note" style="padding:10px 12px;margin:8px 0">${run.notes.map(n => `<p style="margin:0">${escapeHtml(n)}</p>`).join('')}</div>` : ''}
-            ${stubNotes(run).length ? `<div class="card" role="note" style="padding:10px 12px;margin:8px 0">${stubNotes(run).map(([s, n]) => `<p style="margin:0">${escapeHtml(`${who(s)}: ${n}`)}</p>`).join('')}</div>` : ''}
+            ${typeof EarningsTypesPage !== 'undefined' ? EarningsTypesPage.runCardHtml(run, who) : ''}
+            ${typeof LocalTaxPage !== 'undefined' ? LocalTaxPage.runLinesHtml(run) : ''}
+            ${typeof UnionPage !== 'undefined' ? run.stubs.map(s => UnionPage.payBreakdownHtml(s, who(s))).join('') : ''}
+            ${stubNotes(run).length ? `<div class="card" role="note" style="padding:10px 12px;margin:8px 0">${stubNotes(run).map(([s, n]) => `<p style="margin:0">${escapeHtml(n.startsWith(`${who(s)}:`) ? n : `${who(s)}: ${n}`)}</p>`).join('')}</div>` : ''}
             <div class="form-actions">
                 ${run.status === 'processed' && run.stubs.some(s => s.direct_deposit) ? `<button class="btn btn-primary" onclick="PayrollPage.downloadDirectDeposit(${run.id})" title="The ACH file to upload to the bank">Direct deposit file</button>` : ''}
                 ${run.status === 'processed' ? `<button class="btn btn-secondary" data-destructive onclick="PayrollPage.void(${run.id})">Void</button>` : ''}

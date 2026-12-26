@@ -201,6 +201,16 @@ class InvoiceLineResponse(BaseModel):
     discount_percent: Decimal = Decimal("0")
     amount: Decimal
     class_name: Optional[str]
+    item_name: Optional[str] = Field(
+        None,
+        description="The line's item by name, whether or not the item is "
+        "active now (GET /invoices/{id} only; empty in lists).",
+    )
+    item_code: Optional[str] = Field(
+        None,
+        description="The line's item's short code, if it has one "
+        "(GET /invoices/{id} only).",
+    )
     job_id: Optional[int] = None
     class_id: Optional[int] = None
     cost_code_id: Optional[int] = None
@@ -241,6 +251,8 @@ class InvoiceCreate(StrictModel):
     # is a 422, not an OverflowError at the query (#665).
     payment_term_id: Optional[int] = Field(None, ge=1, le=9223372036854775807)
     po_number: Optional[str] = None
+    # The customer's contact this invoice is addressed to ("Attn:", #1231).
+    contact_id: Optional[int] = None
     bill_address1: Optional[str] = None
     bill_address2: Optional[str] = None
     bill_city: Optional[str] = None
@@ -303,6 +315,9 @@ class InvoiceUpdate(StrictModel):
     # text is the entry's own name can finally be tied to it. 1..2**63-1.
     payment_term_id: Optional[int] = Field(None, ge=1, le=9223372036854775807)
     po_number: Optional[str] = None
+    # The customer's contact this invoice is addressed to ("Attn:", #1231);
+    # null clears it.
+    contact_id: Optional[int] = None
     # The addresses (2.31.1 gate, W-72): sent, they correct the invoice's
     # Bill To street or its Ship To, the Ship To's country with it (round
     # 3), and nothing else of the Bill To (the name and country stay the
@@ -388,6 +403,19 @@ class LinkedPurchaseOrder(BaseModel):
     total: Decimal = Decimal("0")
 
 
+class AppliedMoney(BaseModel):
+    """A payment, credit memo, write-off or early-payment discount applied
+    to an invoice (#1653): enough for the view to link to the document."""
+
+    kind: str
+    id: int
+    number: Optional[str] = None
+    customer_id: Optional[int] = None
+    customer_name: Optional[str] = None
+    date: Optional[dt_date] = None
+    amount: Decimal = Decimal("0")
+
+
 class InvoiceResponse(BaseModel):
     id: int
     invoice_number: str
@@ -397,6 +425,9 @@ class InvoiceResponse(BaseModel):
     due_date: Optional[dt_date]
     terms: Optional[str]
     po_number: Optional[str]
+    contact_id: Optional[int] = None
+    # the contact's name as saved with the pick, which the Attn line prints
+    contact_name: Optional[str] = None
     bill_address1: Optional[str]
     bill_address2: Optional[str]
     bill_city: Optional[str]
@@ -443,6 +474,9 @@ class InvoiceResponse(BaseModel):
     # Filled by GET /invoices/{id} only: the purchase orders that fill this
     # invoice (#986), oldest first. Nothing posts on a link.
     linked_purchase_orders: list[LinkedPurchaseOrder] = []
+    # Filled by GET /invoices/{id} only: the payments and credit memos
+    # applied to this invoice (#1653), oldest first.
+    applied_money: list[AppliedMoney] = []
     # The newest send of this invoice that went out (#780), from the email
     # log: when, and to whom. Read-only and null until one has; a failed
     # send leaves them as they were. Filled by the list, the read, an edit,

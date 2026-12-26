@@ -11,7 +11,6 @@
     /* every page after the first names its document and page, in the top margin (#1035) */
     @page { @top-center { content: {{ (doc_title_short ~ ' ' ~ (cm.memo_number or ''))|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; overflow-wrap: anywhere; } }
     @page :first { @top-center { content: none; } }
-
     * { box-sizing: border-box; }
     body {
         font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -157,6 +156,7 @@
         min-width: 0;
     }
     .address-label {
+        position: relative;
         font-size: 7.5pt;
         font-weight: 700;
         text-transform: uppercase;
@@ -165,6 +165,20 @@
         margin-bottom: 5px;
         border-bottom: 1px solid #cfe0d7;
         padding-bottom: 3px;
+    }
+    /* The Attn contact (#1231) sits at the right end of the heading line. */
+    .address-label .attn {
+        position: absolute;
+        top: 0;
+        right: 0;
+        max-width: 62%;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        text-transform: none;
+        font-weight: 400;
+        letter-spacing: 0;
+        color: #2b3832;
     }
     .address-text {
         font-size: 9pt;
@@ -369,7 +383,7 @@
 
     <div class="addresses">
         <div class="address-block">
-            <div class="address-label">{% if terms.is_nonprofit %}Donor{% else %}Credit To{% endif %}</div>
+            <div class="address-label">{% if terms.is_nonprofit %}Donor{% else %}Credit To{% endif %}{% if cm.contact_name %}<span class="attn">Attn: {{ cm.contact_name }}</span>{% endif %}</div>
             <div class="address-text">
                 <strong>{{ customer.name if customer else '' }}</strong><br>
                 {% if customer %}

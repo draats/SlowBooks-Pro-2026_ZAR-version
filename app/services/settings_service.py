@@ -1291,6 +1291,7 @@ _ENTITY_LABELS = {
     "llc": "an LLC",
     "c_corp": "a C corporation",
     "s_corp": "an S corporation",
+    "nonprofit_corp": "a nonprofit corporation",
 }
 
 # entity_type -> (return_form, schedule_c); the non-LLC entities.
@@ -1301,6 +1302,7 @@ _ENTITY_RETURNS = {
     "llp": ("Form 1065", False),
     "c_corp": ("Form 1120", False),
     "s_corp": ("Form 1120-S", False),
+    "nonprofit_corp": ("Form 990", False),
 }
 
 # llc_tax_election -> (label, return_form, schedule_c).
@@ -1320,7 +1322,7 @@ def entity_info(settings) -> dict:
     `return_form` is "Schedule C" for a sole proprietor and a disregarded
     single-member LLC; "Form 1065" for the partnerships and an LLC taxed as
     one; "Form 1120-S" for an S corp (or LLC-as-S-corp); "Form 1120" for a C
-    corp (or LLC-as-C-corp); and "" when the entity type is unset, or an LLC
+    corp (or LLC-as-C-corp); "Form 990" for a nonprofit corporation; and "" when the entity type is unset, or an LLC
     whose election has not been chosen yet. An empty `return_form` is the
     signal to leave Schedule C exactly as before (#488).
 

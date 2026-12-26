@@ -29,11 +29,27 @@
 # Kansas (#1590), read 2026-12-18, once its 2027 unemployment wage base was
 # published: figured with the withholding tables still in force.
 #
+# Fourth batch (#1392), read 2026-12-21: Illinois, North Carolina and
+# Montana, once their revenue departments published 2027 withholding.
+# WAITING_2027 says, for every other state, what its 2027 table still lacks.
+#
+# Rhode Island's 2027 unemployment wage bases and TDI rate (#1392), read
+# 2026-12-23 in the Department of Labor and Training's release of
+# 2026-12-21 and its 2027 UI and TDI Quick Reference: recorded in
+# VERIFIED_2027, since the Division of Taxation's 2027 booklet is not out.
+#
+# Fifth batch (#1392), read 2026-12-24: Minnesota, once its 2027
+# unemployment wage base was published (its booklet's computer formula and
+# Paid Leave rate were recorded 2026-12-23); Vermont, whose GB-1210-2027 was
+# posted 2026-12-23; and Virginia, by its Withholding Table for Wages Paid
+# January 1, 2027, to December 31, 2027.
+#
 # VERIFIED_2027 holds 2027 figures already published for states whose 2027
 # tables are not complete yet (most often the unemployment wage base, which
 # the labor departments announce before the revenue departments publish
-# withholding tables). They figure nothing until the state's StateSpec is
-# complete and moves into STATES_2027.
+# withholding tables). When a person chooses to figure a 2027 run with such a
+# state's 2026 tables, they replace the matching 2026 figures; published_2027
+# lists what each one replaces, or why it replaces nothing.
 # ============================================================================
 
 from decimal import Decimal
@@ -142,7 +158,9 @@ _add(
         D(10000),
         flat_rate=D("0.0307"),
         employee_items=(
-            OtherItem("PA employee unemployment contribution", D("0.0007"), None),
+            OtherItem(
+                "PA employee unemployment contribution", D("0.0007"), None, kind="ui"
+            ),
         ),
         year="2027",
         source="Tax Reform Code of 1971, Act of Mar. 4, 1971, P.L. 6, No. 2, Section 302(a) and (b) (72 P.S. 7302; palegis.us, Unconsolidated Statutes, 1971 Act 2, as amended Dec. 14, 2023, No. 64): a tax 'upon each dollar of income received ... at the rate of three and seven hundredths per cent'; no year limit. PA Department of Revenue, Personal Income Tax Rates (https://www.pa.gov/agencies/revenue/resources/tax-rates/personal-income-tax-rates): 'Tax Year Rate 2004 - Present 3.07%'; Employer Withholding (https://www.pa.gov/agencies/revenue/resources/tax-types-and-information/employer-withholding): 'Entities are required to withhold PA personal income tax at a flat rate of 3.07 percent of compensation'. UC: PA Department of Labor & Industry, Calculating Contributions (https://www.pa.gov/agencies/dli/resources/for-employers-and-educators/how-to-file/uc-tax/calculating-contributions--penalties-and-interest): taxable wage base 'Year Taxable Wage Base 2018 and thereafter $10,000'; 'The employee contribution rate has been set at 0.07 percent for the calendar year 2027.'",
@@ -321,7 +339,9 @@ _add(
         "none",
         D(56900),
         employee_items=(
-            OtherItem("AK employee unemployment insurance", D("0.005"), D(56900)),
+            OtherItem(
+                "AK employee unemployment insurance", D("0.005"), D(56900), kind="ui"
+            ),
         ),
         year="2027",
         source="Alaska DOL&WD Employment Security Tax, 2027 Unemployment Insurance Tax Rates (https://labor.alaska.gov/estax/2027-experience-rates.html): 'The 2027 Taxable Wage Base is $56,900.00'; 'The 2027 Employee Rate is 0.50%'.",
@@ -574,7 +594,12 @@ _add(
         ),
         exemption=D(1000),
         employee_items=(
-            OtherItem("NJ unemployment + workforce (employee)", D("0.00425"), D(46400)),
+            OtherItem(
+                "NJ unemployment + workforce (employee)",
+                D("0.00425"),
+                D(46400),
+                kind="ui",
+            ),
             OtherItem("NJ disability insurance (employee)", D("0.0024"), D(177100)),
             OtherItem("NJ family leave insurance", D("0.0024"), D(177100)),
         ),
@@ -656,14 +681,123 @@ _add(
     )
 )
 
+# --- Fourth batch (#1392), read 2026-12-21 ------------------------------------
+# Illinois, North Carolina and Montana: each revenue department's 2027
+# withholding publication, with the 2027 unemployment wage base that was a
+# VERIFIED_2027 row (read again on 2026-12-21 on the same page).
+_add(
+    StateSpec(
+        "IL",
+        "Illinois",
+        "flat",
+        D(14592),
+        flat_rate=D("0.0495"),
+        exemption=D(3025),
+        year="2027",
+        source="Illinois Department of Revenue, 2027 Booklet IL-700-T, Illinois Withholding Tax Tables (R-12/26), 'Effective January 1, 2027', https://tax.illinois.gov/content/dam/soi/en/web/tax/forms/withholding/documents/currentyear/il-700-t.pdf: 'The income tax rate is 4.95 percent and the exemption allowance is $3,025.'; Automated payroll method: 'Tax withheld = .0495 x ( Wages - ((Line 1 allowances x $3,025) + (Line 2 allowances x $1,000)) / number of pay periods in a year)'; its example 'You withhold $31.94 from her pay.' SUI: 820 ILCS 405/235, as printed in IDES's Illinois Unemployment Insurance Law Handbook (09/2025, which says it is not the official text), https://ides.illinois.gov/content/dam/soi/en/web/ides/ides_forms_and_publications/ui-law-handbook/il-ui-act.pdf: 'With respect to the calendar year 2027, and each calendar year thereafter, the term \"wages\" shall include only the remuneration paid to an individual by an employer during that period with respect to employment which does not exceed $14,592.'",
+        notes="Allowances = IL-W-4 line 1 count x $3,025 (line 2 additional allowances are $1,000 each - add them as allowances at the reduced value or use extra withholding).",
+    )
+)
+_add(
+    StateSpec(
+        "NC",
+        "North Carolina",
+        "flat",
+        D(35600),
+        flat_rate=D("0.0359"),
+        std_deduction=_sd(12750, 12750, 19125),
+        exemption=D(2500),
+        year="2027",
+        source="NC-30, 2027 Income Tax Withholding Tables and Instructions for Employers (Web 12-26), https://www.ncdor.gov/income-tax-withholding-tables-and-instructions-employers/open: 'As a result of Session Law 2026-41, the individual income tax rate for tax year 2027 will be 3.49%.'; Annualized Method p.19, 'The withholding calculations are based on the individual income tax rate of 3.49% plus 0.1%. This results in a withholding tax rate of 3.59%.'; 'Single Person, Married Person, or Surviving Spouse' '4. N.C. standard deduction $12,750.00'; 'Head of Household' '4. N.C. standard deduction $19,125.00'; '5. Multiply the number of allowances by $2,500.00'; '8. Annualized tax. Multiply Line 7 by .0359'. SUI: NC DES, Tax Rate Information (https://www.des.nc.gov/employers/tax-rate-information): 'Taxable Wage Base for 2027 $35,600'.",
+        notes="The withholding rate is 0.1 point above the 3.49% income tax rate by design (NC-30). Married uses the single deduction, not double. NC-30 rounds the withholding to whole dollars; the engine does not.",
+    )
+)
+_add(
+    StateSpec(
+        "MT",
+        "Montana",
+        "brackets",
+        D(49600),
+        brackets=_br(
+            [(0, 4.7), (65000, 5.4)],
+            [(0, 4.7), (130000, 5.4)],
+            [(0, 4.7), (97500, 5.4)],
+        ),
+        std_deduction=_sd(16600, 33200, 24925),
+        year="2027",
+        source="Montana Department of Revenue, 2027 Montana Employer and Information Agent Guide with Montana Withholding Tax Tables (V5 November 2026; listed as '2027 Guide, For use beginning January 1, 2027' on https://revenue.mt.gov/publications/montana-employer-and-information-agent-guide), https://revenuefiles.mt.gov/files/Forms/Montana_Employer_and_Information_Agent_Guide_2027.pdf, Montana Withholding Tax Formula 'W = A + ( B x ( G - C ))', Annual Payroll Period: single, MFS or MFJ with both spouses working (MW-4 line 1a or line 2) '$0 $16,600 $0 plus 0.00%', '$16,600 $81,600 $0 plus 4.7% of the net taxable earnings over $16,600', '$81,600 $3,055 plus 5.40% of the net taxable earnings over $81,600'; married filing jointly (line 1b) '$0 $33,200', '$33,200 $163,200 $0 plus 4.7%', '$163,200 $6,110 plus 5.40%'; head of household (line 1c) '$0 $24,925', '$24,925 $122,425 $0 plus 4.7%', '$122,425 $4,583 plus 5.40%'. SUI: Montana Unemployment Insurance Division, Employers (https://uid.dli.mt.gov/employers/): 'The taxable wage base for 2027 is $49,600, which is 80% of the 2025 average annual wage of $61,987 rounded to the nearest $100.'",
+        notes="No allowances since the 2024 Form MW-4; the zero bracket is carried as std_deduction. Married = MW-4 box 1b (one earner); a married employee whose spouse also works marks 1a and uses the single column. The guide rounds the withholding up to whole dollars and prints head of household's $4,583 for 97,500 x 4.7% = $4,582.50; the engine does not round.",
+    )
+)
+
+# --- Fifth batch (#1392), read 2026-12-24 ---------------------------------------
+_add(
+    StateSpec(
+        "MN",
+        "Minnesota",
+        "brackets",
+        D(46000),
+        brackets=_br(
+            [(0, 5.35), (34390, 6.8), (112980, 7.85), (209740, 9.85)],
+            [(0, 5.35), (50280, 6.8), (199750, 7.85), (348890, 9.85)],
+        ),
+        std_deduction=_sd(4800, 15100, 4800),
+        exemption=D(5500),
+        employee_items=(OtherItem("MN Paid Leave (employee)", D("0.0044"), D(192300)),),
+        employer_items=(OtherItem("MN Paid Leave (employer)", D("0.0044"), D(192300)),),
+        year="2027",
+        source="2027 Minnesota Income Tax Withholding Instruction Booklet and Tax Tables, Computer Formula p.34 (the cover: 'Start using this booklet Jan. 1, 2027'), https://www.revenue.state.mn.us/sites/default/files/2026-12/wh-inst-27.pdf: Step 3 'Multiply the number of the employee's withholding allowances by $5,500'; Chart for Step 5, single: more than 4,800 but not more than 39,190, 5.35%; to 117,780, 6.80% (add 1,839.87); to 214,540, 7.85% (add 7,183.99); more than 214,540, 9.85% (add 14,779.65); married: more than 15,100 but not more than 65,380, 5.35%; to 214,850, 6.80% (add 2,689.98); to 363,990, 7.85% (add 12,853.94); more than 363,990, 9.85% (add 24,561.43). Paid Leave: DEED release (https://mn.gov/deed/newscenter/press-releases/?id=1045-762239): 'the premium rate for Minnesota Paid Leave will remain steady at 0.88% of covered wages in Minnesota for 2027' and 'By law, employers can continue to collect up to 0.44% from employees in 2027'; wages to the Social Security limit (Minn. Stat. 268B.14). "
+        + SS_BASE_2027_SOURCE
+        + " SUI: Minnesota Unemployment Insurance, Overview of 2027 UI tax rates (https://ui.mn.gov/employers/employer-account/news-updates/overview-tax-rates.jsp): 'The Taxable wage base for 2027 is $46,000.'",
+        notes="The zero bracket ($4,800 single / $15,100 married) is carried as std_deduction. Form W-4MN has single and married only: head of household uses the single chart. Small employers (30 or fewer employees, average wage at or below 150% of the state average) pay 0.66% in total - the employer share drops to 0.22%, the employee share stays 0.44%.",
+    )
+)
+_add(
+    StateSpec(
+        "VT",
+        "Vermont",
+        "brackets",
+        D(16100),
+        brackets=_br(
+            [(0, 0), (4050, 3.35), (56450, 6.6), (130950, 7.6), (268750, 8.75)],
+            [(0, 0), (12188, 3.35), (99638, 6.6), (223638, 7.6), (334438, 8.75)],
+        ),
+        exemption=D(5600),
+        employer_items=(
+            OtherItem("VT Child Care Contribution (employer)", D("0.0044"), None),
+        ),
+        year="2027",
+        source="Vermont GB-1210-2027, 2027 Income Tax Withholding Instructions, Tables, and Charts ('Effective January 1, 2027 – Expires December 31, 2027'), https://tax.vermont.gov/sites/tax/files/documents/GB-1210-2027.pdf, Annual Payrolls table p.9: 'one withholding allowance equals $5600.00'; single 0 to $4,050, 3.35% to $56,450, $1,755.40 + 6.60% to $130,950, $6,672.40 + 7.60% to $268,750, $17,145.20 + 8.75% above; married 0 to $12,188, 3.35% to $99,638, $2,929.58 + 6.60% to $223,638, $11,113.58 + 7.60% to $334,438, $19,534.38 + 8.75% above; Child Care Contribution p.4: 'Employers must pay a 0.44% payroll tax, the Child Care Contribution (CCC)'. SUI: Vermont Department of Labor press release, 'Vermont Department of Labor Announces Unemployment Insurance Taxable Wage Base for 2027', November 9, 2026 (labor.vermont.gov): 'Effective January 1, 2027, the Taxable Wage base will increase from its current level of $15,400 to $16,100'.",
+        notes="GB-1210 has single and married tables only; head of household uses single, and civil union partners use married. The annual table is the one used, for every pay period; the guide's own per-period tables round each period's amounts, so they can differ from it by a few cents. The Child Care Contribution is an employer tax on all wages subject to Vermont withholding (no cap); an employer may deduct up to a quarter of it (0.11%) from the employee — that optional employee share is not modelled.",
+    )
+)
+_add(
+    StateSpec(
+        "VA",
+        "Virginia",
+        "brackets",
+        D(8000),
+        brackets=_br(
+            [(0, 2), (3000, 3), (5000, 5), (17000, 5.75)],
+            [(0, 2), (3000, 3), (5000, 5), (17000, 5.75)],
+        ),
+        std_deduction=_sd(9200, 9200, 9200),
+        exemption=D(930),
+        year="2027",
+        source="Virginia Tax, Withholding Table for Wages Paid January 1, 2027, to December 31, 2027 (listed as 'Use for tax periods January 2027 and later' on tax.virginia.gov/forms), https://www.tax.virginia.gov/sites/default/files/taxforms/withholding/any/employer-withholding-tables-january-2027-and-later-any.pdf, Formula for Computing Tax to be Withheld, 'Effective for wages paid after January 1, 2027, but before January 1, 2028': '(G)P - [$9,200 + (E1 X $930) + (E2 X 800)] = T'; not over $3,000, 2% of T; to $5,000, $60 + 3%; to $17,000, $120 + 5%; over $17,000, $720 + 5.75%; 'The tables apply to the increases in the standard deduction for taxable year 2027 only ($9,200 for single filers and $18,400 for married filers filing jointly)'. SUI: Va. Code 60.2-229(B)(1) (https://law.lis.virginia.gov/vacode/title60.2/chapter2/section60.2-229/): wages for taxes exclude what 'is greater than $8,000 and is payable during any calendar year'.",
+        notes="The withholding formula deducts one $9,200 amount for every employee regardless of filing status (the $18,400 married figure is the income-tax-return deduction). E2 (age 65 and over / blind, $800 each) is not modelled — add those as allowances at $930 or use extra withholding. The formula is for 2027 only: Virginia Tax says new tables for 2028 and 2029 come in the fall of 2027. Its example rounds the year's tax to whole dollars before dividing by the pay periods; the engine does not round.",
+    )
+)
+
 # --- Published 2027 figures for states whose 2027 tables are not complete ----
 # {code: {figure: (value, source URL, the words that state it)}}. Read
-# 2026-12-08 (the AZ, GA, LA, MA, ND and VA rows and MD's wage base, MN's
-# employee share and allowance and VT's child care rate 2026-12-17) on the
+# 2026-12-08 (the AZ, GA, LA, MA and ND rows and MD's wage base
+# 2026-12-17) on the
 # state's own page, statute or agency release; where the
 # printed copy carries no address, the source is the agency, title and date
 # as printed. A figure
-# here figures nothing until its state's StateSpec is complete.
+# here must also be listed in published_2027.py: what it replaces in the 2026
+# table on a 2027 run, or why it is recorded only.
 VERIFIED_2027: dict[str, dict[str, tuple]] = {
     # Statute text, not an agency notice (the Department of Labor's page still
     # gives 2026 only). Clause (vi), the open-ended trust-fund-balance
@@ -677,57 +811,28 @@ VERIFIED_2027: dict[str, dict[str, tuple]] = {
             "19 Del. C. 3302(28)(A)(ix): After December 31, 2026, that part of the remuneration which, after remuneration equal to $16,500 ...",
         ),
     },
-    # IDES's printed copy of the Act (09/2025), which says it is not the
-    # official text; ilga.gov did not serve the official section on the day.
-    "IL": {
+    # The release (2026-12-21) and the Department's one-page 2027 UI and TDI
+    # Quick Reference ("Effective January 1, 2027") give the same figures.
+    "RI": {
         "suta_wage_base": (
-            D(14592),
-            "https://ides.illinois.gov/content/dam/soi/en/web/ides/ides_forms_and_publications/ui-law-handbook/il-ui-act.pdf",
-            "820 ILCS 405/235 (IDES copy, 09/2025): With respect to the calendar year 2027, and each calendar year thereafter, the term 'wages' shall include only the remuneration ... which does not exceed $14,592.",
+            D(32000),
+            "https://dlt.ri.gov/press-releases/2027-tax-rates-unemployment-insurance-and-temporary-disability-insurance",
+            "The 2027 UI Taxable Wage Base for most employers will be $32,000, an increase of $1,200 or 3.9 percent, from the 2026 taxable wage base of $30,800.",
         ),
-    },
-    # The Department's press release printed without its address.
-    "VT": {
-        "suta_wage_base": (
-            D(16100),
-            "Vermont Department of Labor press release, 'Vermont Department of Labor Announces Unemployment Insurance Taxable Wage Base for 2027', November 9, 2026 (labor.vermont.gov)",
-            "Effective January 1, 2027, the Taxable Wage base will increase from its current level of $15,400 to $16,100",
+        "suta_wage_base_highest_rate": (
+            D(33500),
+            "https://dlt.ri.gov/press-releases/2027-tax-rates-unemployment-insurance-and-temporary-disability-insurance",
+            "For employers at the highest tax rate, the UI taxable wage base is set $1,500 higher and will be $33,500 in 2027.",
         ),
-        "child_care_contribution_rate": (
-            D("0.0044"),
-            "https://legislature.vermont.gov/statutes/section/32/246/10553",
-            "32 V.S.A. 10553(b): The contribution rate shall be 0.44 percent of each employee's covered wages.",
+        "tdi_rate": (
+            D("0.012"),
+            "https://dlt.ri.gov/press-releases/2027-tax-rates-unemployment-insurance-and-temporary-disability-insurance",
+            "The TDI contribution rate will be set at 1.2 percent for calendar year 2027, up from 1.1 percent in 2026.",
         ),
-    },
-    "MT": {
-        "suta_wage_base": (
-            D(49600),
-            "https://uid.dli.mt.gov/employers/",
-            "The taxable wage base for 2027 is $49,600, which is 80% of the 2025 average annual wage of $61,987",
-        ),
-    },
-    "NC": {
-        "suta_wage_base": (
-            D(35600),
-            "https://www.des.nc.gov/employers/tax-rate-information",
-            "Taxable Wage Base for 2027 | $35,600 | Section 96-9.3 |",
-        ),
-    },
-    "OR": {
-        "suta_wage_base": (
-            D(58600),
-            "https://www.oregon.gov/employ/businesses/pages/current-tax-rate.aspx",
-            "The UI taxable wage base for 2027 is $58,600 per employee.",
-        ),
-        "paid_leave_rate": (
-            D("0.01"),
-            "https://www.oregon.gov/employ/businesses/pages/current-tax-rate.aspx",
-            "The 2027 Paid Leave contribution rate is 1% of subject wages up to $192,300",
-        ),
-        "paid_leave_wage_cap": (
-            D(192300),
-            "https://www.oregon.gov/employ/businesses/pages/current-tax-rate.aspx",
-            "The 2027 Paid Leave contribution rate is 1% of subject wages up to $192,300",
+        "tdi_wage_base": (
+            D(100000),
+            "https://dlt.ri.gov/press-releases/2027-tax-rates-unemployment-insurance-and-temporary-disability-insurance",
+            "The 2027 TDI Taxable Wage Base for Rhode Island employees will be $100,000, unchanged from 2026.",
         ),
     },
     "MD": {
@@ -735,6 +840,21 @@ VERIFIED_2027: dict[str, dict[str, tuple]] = {
             D("0.009"),
             "https://paidleave.maryland.gov/employers/make-contributions/",
             "MD Labor set the initial contribution rate at 0.9% of wages up to the Social Security wage cap.",
+        ),
+        # Read 2026-12-23 on the same page: "This rate will apply to wages
+        # paid from January 1, 2027 through December 31, 2027." and "Starting
+        # January 2027, you will collect employee contributions through
+        # payroll deductions". Employers with fewer than 15 total employees
+        # remit the employee share only.
+        "famli_employee_rate": (
+            D("0.0045"),
+            "https://paidleave.maryland.gov/employers/make-contributions/",
+            "The contribution amount is split equally between employers and employees (0.45% each).",
+        ),
+        "famli_employer_rate": (
+            D("0.0045"),
+            "https://paidleave.maryland.gov/employers/make-contributions/",
+            "The contribution amount is split equally between employers and employees (0.45% each).",
         ),
         "suta_wage_base": (
             D(8500),
@@ -749,28 +869,18 @@ VERIFIED_2027: dict[str, dict[str, tuple]] = {
             "For calendar year 2027, on such taxable income, the rate shall be three and three-quarters percent (3.75%)",
         ),
     },
-    "MN": {
-        "paid_leave_rate": (
-            D("0.0088"),
-            "https://mn.gov/deed/newscenter/press-releases/?id=1045-762239",
-            "the premium rate for Minnesota Paid Leave will remain steady at 0.88% of covered wages in Minnesota for 2027",
-        ),
-        "paid_leave_employee_rate": (
-            D("0.0044"),
-            "https://mn.gov/deed/newscenter/press-releases/?id=1045-762239",
-            "By law, employers can continue to collect up to 0.44% from employees in 2027, or employers can choose to cover more.",
-        ),
-        "withholding_allowance": (
-            D(5500),
-            "https://www.revenue.state.mn.us/sites/default/files/2026-12/wh-inst-27.pdf",
-            "2027 Minnesota Income Tax Withholding Instruction Booklet and Tax Tables, Computer Formula Step 3: Multiply the number of the employee's withholding allowances by $5,500.",
-        ),
-    },
     "HI": {
         "tdi_weekly_wage_base": (
             D("1564.18"),
             "https://labor.hawaii.gov/dcd/files/2026/12/2027-Maximum-Weekly-Wage-Base-Weekly-Benefit-Amount.pdf",
             "Temporary Disability Insurance Maximum Weekly Wage Base $1,564.18",
+        ),
+        # Read 2026-12-23: the table's "Calendar Year" column for 2027
+        # ($64,500 under 2026, as the 2026 table holds).
+        "suta_wage_base": (
+            D(67200),
+            "https://labor.hawaii.gov/ui/tax-rate-schedule-and-weekly-benefit-amount/",
+            "Tax Rate Schedule and Weekly Benefit Amount, Calendar Year 2027: Taxable Wage Base (per employee) $67,200",
         ),
     },
     "GA": {
@@ -806,11 +916,33 @@ VERIFIED_2027: dict[str, dict[str, tuple]] = {
             "2027 Taxable Wage Base is $47,800 (This amount is set annually and is 70% of a statewide average wage)",
         ),
     },
-    "VA": {
-        "suta_wage_base": (
-            D(8000),
-            "https://law.lis.virginia.gov/vacode/title60.2/chapter2/section60.2-229/",
-            "Va. Code 60.2-229(B)(1): Subsequent to December 31, 1990, for purposes of taxes only ... that is greater than $8,000 and is payable during any calendar year",
-        ),
-    },
+}
+
+# --- What each state without 2027 tables still waits for ----------------------
+# As read on 2026-12-21; on 2026-12-23 Oregon's 2027 formulas were found
+# published (it left this list), Hawaii's, Maryland's, Minnesota's and Rhode
+# Island's sentences were brought up to date, and Arkansas, Delaware, Georgia
+# and North Dakota were read again with nothing new. On 2026-12-24 Minnesota
+# (its unemployment wage base), Vermont (GB-1210-2027, posted 2026-12-23) and
+# Virginia (its 2027 tables package) were found published in full and left
+# this list; Arkansas, Delaware, Georgia, Louisiana, Maryland, North Dakota
+# and Tennessee were read again with nothing new. A state here refuses a 2027 pay date by default with
+# state_tables_refusal's sentence until its StateSpec is complete; the person
+# can tick to figure it with its 2026 tables and the figures recorded above
+# (published_2027.py). docs/state-withholding.md lists
+# these (scripts/gen_state_withholding_doc.py).
+WAITING_AS_OF = "2026-12-24"
+WAITING_2027: dict[str, str] = {
+    "AR": "The Department of Finance and Administration's withholding formula on its site is still 'Tax Year 2026' (effective 01/01/2026); no 2027 formula or 2027 unemployment wage base has been published.",
+    "DE": "The 2027 unemployment wage base ($16,500, 19 Del. C. 3302) is recorded. Delaware Paid Leave's 2027 contribution rate has not been published (the Department of Labor's page names only the actuarial study of the current rates).",
+    "GA": "The 2027 unemployment wage base ($9,500) is recorded. The Department of Revenue's newest Employer's Tax Guide is the 2026 edition (revised September 2026); the 2027 rate and guide have not been published.",
+    "HI": "The 2027 TDI weekly wage base ($1,564.18) and unemployment wage base ($67,200) are recorded. Hawaii's 2027 withholding tables are only proposed administrative rules so far (Booklet A is Rev. 2025).",
+    "LA": "Louisiana's 3% rate and the 2027 unemployment wage base ($7,000) are recorded. The withholding standard deduction is indexed each year and the 2027 tables (R-1306 or a 2027 bulletin) have not been published.",
+    "MA": "The 2027 unemployment wage base ($15,000, M.G.L. c. 151A s. 14) is recorded. The 2027 Circular M is published only as a draft marked subject to change, and the 2027 PFML rates could not be read (mass.gov refuses automated readers).",
+    "MD": "The 2027 unemployment wage base ($8,500) and FAMLI, new in 2027 (0.9% of wages up to the Social Security wage base, half from the employee and half from the employer), are recorded. The Comptroller has not published a 2027 Employer Withholding Guide.",
+    "MS": "The 2027 rate over $10,000 (3.75%, H.B. 1 of 2025) is recorded. The 2027 unemployment wage base has not been read on an agency page dated for 2027, and the Department of Revenue has not published 2027 withholding tables (Pub 89-700 is the 2026 edition).",
+    "ND": "The 2027 unemployment wage base ($47,800) is recorded. The Office of State Tax Commissioner has not published 2027 Withholding Rates & Instructions (its page links the 2026 booklet).",
+    "NM": "The 2027 FYI-104 could not be read on the Taxation and Revenue Department's site, and the 2027 unemployment wage base has not been read.",
+    "RI": "The 2027 unemployment wage base ($32,000; $33,500 for employers at the highest tax rate) and TDI (1.2% of the first $100,000) are recorded. The Division of Taxation has not published a 2027 Withholding Tax Booklet that could be read (tax.ri.gov refuses automated readers).",
+    "TN": "Tennessee taxes no wages, but its unemployment wage base varies with the trust fund, and the Department of Labor's table lists 2026 ($7,000) as its newest year.",
 }

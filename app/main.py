@@ -22,7 +22,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.httpsredirect import HTTPSRedirectMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+)
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
@@ -141,6 +147,10 @@ from app.routes import time_entries, pto, tax_forms
 
 # Tier 2: garnishments + the benefits engine
 from app.routes import deductions, benefits
+from app.routes import union_payroll as union_payroll_routes
+from app.routes import union_labor_rate as union_labor_rate_routes
+from app.routes import local_tax as local_tax_routes
+from app.routes import certified_payroll as certified_payroll_routes
 
 # Tier 3: HR admin + employee self-service portal
 from app.routes import onboarding, portal
@@ -1081,16 +1091,34 @@ def _json_safe(value):
 ECHO_LIMIT = 200
 
 
+# Body keys whose value a 422 never repeats: a full Social Security number
+# (#1654) sent beside a field that fails is answered as *** (a body-level
+# error echoes the whole body).
+_NEVER_ECHOED = frozenset({"ssn"})
+
+
 def _trim_echo(value):
     """The echoed input with every text in it cut to ECHO_LIMIT characters
     and an ellipsis (a body-level error echoes the whole body)."""
     if isinstance(value, str):
         return value if len(value) <= ECHO_LIMIT else value[:ECHO_LIMIT] + "…"
     if isinstance(value, dict):
-        return {k: _trim_echo(v) for k, v in value.items()}
+        return {
+            k: ("***" if k in _NEVER_ECHOED and v not in (None, "") else _trim_echo(v))
+            for k, v in value.items()
+        }
     if isinstance(value, list):
         return [_trim_echo(v) for v in value]
     return value
+
+
+def _echo_of(error: dict):
+    """What a 422 repeats of one error's input: trimmed, and *** for a
+    field that is never repeated (an unknown ``ssn`` field elsewhere)."""
+    loc = error.get("loc") or ()
+    if loc and loc[-1] in _NEVER_ECHOED and error["input"] not in (None, ""):
+        return "***"
+    return _trim_echo(error["input"])
 
 
 async def _request_validation_handler(request: Request, exc: RequestValidationError):
@@ -1100,11 +1128,7 @@ async def _request_validation_handler(request: Request, exc: RequestValidationEr
     wording = terms.text if terms.has_words else None
     errors = _json_safe(jsonable_encoder(exc.errors()))
     detail = [
-        (
-            {**e, "input": _trim_echo(e["input"])}
-            if isinstance(e, dict) and "input" in e
-            else e
-        )
+        ({**e, "input": _echo_of(e)} if isinstance(e, dict) and "input" in e else e)
         for e in with_messages(errors, wording)
     ]
     return JSONResponse(status_code=422, content={"detail": detail})
@@ -1362,6 +1386,9 @@ _ADMIN_WRITE_PREFIXES = (
     # Connect to AI assistant (#1087): linking to the relay makes a token, so it is
     # an administrator's like the tokens themselves; the status is a read.
     "/api/switchboard",
+    # Update now (#765): downloading and opening an installer is an
+    # administrator's (the route also refuses any API token).
+    "/api/system/app-update",
 )
 # HR and payroll are admin functions, reads included: pay stubs, W-2s and
 # 941s, NACHA files, benefit elections, garnishments and onboarding
@@ -1374,15 +1401,18 @@ _ADMIN_ONLY_PREFIXES = (
     "/api/benefits",
     "/api/deductions",
     "/api/onboarding",
+    # union locals, rate sheets and fund rates (#1654): payroll's
+    "/api/union",
 )
 # The parts of an employee record that are a credential or a bank account:
 # the self-service portal token (a full login as that employee —
 # GHSA-rh68-48w8-pj8r), direct-deposit accounts, I-9 and other documents,
-# E-Verify, year-to-date pay and its opening balance (#433). The record
+# E-Verify, year-to-date pay and its opening balance (#433), and the full
+# Social Security number (#1654; no token reaches it, grant or not). The record
 # itself stays listable by every role (time entries and job costing need
 # the names) but is redacted for non-admins in the employees router.
 _ADMIN_ONLY_EMPLOYEE_RE = _re.compile(
-    r"^/api/employees/[^/]+/(portal-token|portal-access|everify|bank-accounts|documents|ytd|opening-ytd)(/|$)"
+    r"^/api/employees/[^/]+/(portal-token|portal-access|everify|bank-accounts|documents|ytd|opening-ytd|ssn)(/|$)"
 )
 _READ_METHODS = ("GET", "HEAD", "OPTIONS")
 _PRINT_TOKENS_PATH = "/api/print-tokens"
@@ -1476,6 +1506,7 @@ _TOKEN_PAYROLL_PREFIXES = (
     "/api/document-audits",
     "/api/benefits",
     "/api/deductions",
+    "/api/union",
 )
 _TOKEN_PAYROLL_EMPLOYEE_RE = _re.compile(
     r"^/api/employees(/\d+(/(ytd|opening-ytd))?)?/?$"
@@ -1484,6 +1515,15 @@ _TOKEN_PAYROLL_EMPLOYEE_RE = _re.compile(
 # and takes the company's originating account from the request: a bank
 # credential, so it stays with a signed-in administrator, grant or not.
 _TOKEN_PAYROLL_NEVER_RE = _re.compile(r"^/api/payroll/[^/]+/nacha(/|$)")
+
+
+# What a token's "Can read tax forms" permission reaches (#1755): the tax
+# forms, and the local tax report with its CSV, the same kind of figures for a
+# local collector. GET only, so a later POST beside them is not granted by
+# accident. Not pay runs, pay stubs, employee records, the forms' audit
+# history or the rest of local tax; and full Social Security numbers stay
+# refused to every token by the routes themselves (#1654).
+_TOKEN_LOCAL_TAX_REPORT_RE = _re.compile(r"^/api/payroll/local-tax/report(/csv)?$")
 
 
 def _under(path: str, prefix: str) -> bool:
@@ -1498,6 +1538,12 @@ def _is_token_payroll_route(method: str, path: str) -> bool:
     if any(_under(path, p) for p in _TOKEN_PAYROLL_PREFIXES):
         return True
     return method != "DELETE" and bool(_TOKEN_PAYROLL_EMPLOYEE_RE.match(path))
+
+
+def _is_token_tax_form_route(method: str, path: str) -> bool:
+    return method == "GET" and (
+        _under(path, "/api/tax-forms") or bool(_TOKEN_LOCAL_TAX_REPORT_RE.match(path))
+    )
 
 
 def _is_token_backup_route(method: str, path: str) -> bool:
@@ -1745,6 +1791,8 @@ async def _require_session(request: Request, call_next):
         allow_imports = role == "bookkeeper" and bool(
             token_principal.get("allow_imports")
         )
+        # "Can read tax forms" (#1755) is a read, so it rides on any role.
+        allow_tax_forms = bool(token_principal.get("allow_tax_forms"))
         # get_db reads this to stamp audit attribution ("token:<label>")
         request.state.token_principal = {
             "username": "token:" + token_principal["label"],
@@ -1754,14 +1802,17 @@ async def _require_session(request: Request, call_next):
             "allow_backups": allow_backups,
             "allow_payroll": allow_payroll,
             "allow_imports": allow_imports,
+            "allow_tax_forms": allow_tax_forms,
         }
         # Permissions an administrator set on the token, on top of its role:
         # "Can make backups" (#434) makes, lists and downloads this
-        # company's backups; "Can run payroll" and "Can import" (#755).
+        # company's backups; "Can run payroll" and "Can import" (#755); "Can
+        # read tax forms" (#1755).
         token_grant = (
             (allow_backups and _is_token_backup_route(request.method, path))
             or (allow_payroll and _is_token_payroll_route(request.method, path))
             or (allow_imports and _under(path, "/api/migration"))
+            or (allow_tax_forms and _is_token_tax_form_route(request.method, path))
         )
 
     # A signed-in person's own preferences (#480: Enter moves between
@@ -2149,6 +2200,10 @@ app.include_router(pto.router)
 # Tier 2: Advanced deductions, garnishments, and tax forms UI
 app.include_router(deductions.router)
 app.include_router(benefits.router)
+app.include_router(union_payroll_routes.router)
+app.include_router(union_labor_rate_routes.router)
+app.include_router(local_tax_routes.router)
+app.include_router(certified_payroll_routes.router)  # #1654 piece 5
 app.include_router(tax_forms.router)
 
 # Tier 3: Employee onboarding workflows + self-service portal
@@ -2332,12 +2387,40 @@ async def robots_txt():
 async def health_check():
     """Liveness probe. Always on, no auth. Used by load balancers,
     k8s probes, and uptime monitors."""
-    return {"status": "ok", "version": app.version}
+    answer = {"status": "ok", "version": app.version}
+    # The name the desktop launcher gave this server, so it knows its own from
+    # another on the same port (#1712). Not a secret; absent everywhere else.
+    instance = os.environ.get("SLOWBOOKS_SERVER_INSTANCE")
+    if instance:
+        answer["instance"] = instance
+    return answer
 
 
 @app.get("/")
-async def serve_index():
-    return FileResponse(str(index_path))
+async def serve_index(request: Request):
+    from html import escape
+
+    from app.routes.auth import page_app_icon_urls
+
+    urls = page_app_icon_urls(request)
+    if not urls:
+        return FileResponse(str(index_path))
+    html = index_path.read_text(encoding="utf-8")
+    manifest = escape(urls["app_manifest_url"], quote=True)
+    touch = escape(urls["app_touch_icon_url"], quote=True)
+    html = html.replace(
+        '<link rel="manifest" href="/static/manifest.webmanifest" '
+        'crossorigin="use-credentials">',
+        f'<link rel="manifest" href="{manifest}" crossorigin="use-credentials">',
+        1,
+    )
+    html = html.replace(
+        '<link rel="apple-touch-icon" sizes="180x180" '
+        'href="/static/img/apple-touch-icon.png">',
+        f'<link rel="apple-touch-icon" sizes="180x180" href="{touch}">',
+        1,
+    )
+    return HTMLResponse(html)
 
 
 @app.get("/analytics")

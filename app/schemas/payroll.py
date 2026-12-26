@@ -1,12 +1,13 @@
 from datetime import date
 from decimal import Decimal
-from typing import Optional
-from pydantic import BaseModel, model_validator
+from typing import Literal, Optional
+from pydantic import BaseModel, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 from app.schemas.common import StrictModel, WholeCents
 
 from app.models.payroll import EmployeeRole, FilingStatus, PayFrequency, PayType
 from app.schemas.benefits import PayStubBenefitResponse
+from app.schemas.earnings_types import EarningsLineInput, PayStubEarningResponse
 
 
 # ---------------------------------------------------------------------------
@@ -15,12 +16,35 @@ from app.schemas.benefits import PayStubBenefitResponse
 class EmployeeCreate(StrictModel):
     first_name: str
     last_name: str
+    # The company's own number for the employee (2.33.1): letters, digits
+    # and dashes, up to 20 characters; unique among employees, any case;
+    # blank or null is none. Never a Social Security number: one shaped
+    # like it is refused. Checked by the route (a sentence, not a
+    # validation error).
+    employee_number: Optional[str] = Field(
+        default=None,
+        description=(
+            "The company's own employee number, as the company types it "
+            "(letters, digits and dashes, up to 20 characters; unique among "
+            "employees). Optional; blank clears it. Never a Social Security "
+            "number."
+        ),
+    )
     ssn_last_four: Optional[str] = None
+    # The full Social Security number, nine digits with or without dashes
+    # (#1654): saved encrypted and never answered back (responses carry
+    # has_full_ssn and the last four). "" or null clears it. Kept as text
+    # whatever is sent, so a refusal is the route's sentence, not a
+    # validation error that repeats the value.
+    ssn: Optional[SkipJsonSchema[object] | str] = None
     pay_type: PayType = PayType.HOURLY
     pay_rate: WholeCents("A pay rate", float) = 0
     cost_rate: Optional[WholeCents("A cost rate", float)] = None
     burden_pct: Optional[float] = None
     employee_group_id: Optional[int] = None
+    union_local_id: Optional[int] = None
+    union_classification_id: Optional[int] = None
+    union_member_number: Optional[str] = Field(default=None, max_length=40)
     # Typed against the model enums so a bad value is a 422 at the edge
     # instead of a LookupError at flush (an opaque 500).
     pay_frequency: PayFrequency = PayFrequency.BIWEEKLY
@@ -43,6 +67,15 @@ class EmployeeCreate(StrictModel):
     state_extra_withholding: WholeCents("State extra withholding", float) = 0
     state_rate_override: Optional[float] = None
     local_tax_rate: Optional[float] = None
+    # Local tax jurisdictions (#1691). With either one set, local tax is
+    # figured from them and local_tax_rate is not used.
+    resident_tax_jurisdiction_id: Optional[int] = None
+    work_tax_jurisdiction_id: Optional[int] = None
+    # exempt from the Local Services Tax: low_income, or withheld_elsewhere
+    lst_exempt: bool = False
+    lst_exempt_reason: Optional[Literal["low_income", "withheld_elsewhere"]] = None
+    # a more than 2% S corporation shareholder, family counted as one included
+    scorp_shareholder: bool = False
     email: Optional[str] = None
     role: EmployeeRole = EmployeeRole.EMPLOYEE
     manager_id: Optional[int] = None
@@ -53,12 +86,26 @@ class EmployeeCreate(StrictModel):
 class EmployeeUpdate(StrictModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
+    # see EmployeeCreate.employee_number
+    employee_number: Optional[str] = Field(
+        default=None,
+        description=(
+            "The company's own employee number (letters, digits and dashes, "
+            "up to 20 characters; unique among employees). Blank or null "
+            "clears it. Never a Social Security number."
+        ),
+    )
     ssn_last_four: Optional[str] = None
+    # see EmployeeCreate.ssn
+    ssn: Optional[SkipJsonSchema[object] | str] = None
     pay_type: Optional[PayType] = None
     pay_rate: Optional[WholeCents("A pay rate", float)] = None
     cost_rate: Optional[WholeCents("A cost rate", float)] = None
     burden_pct: Optional[float] = None
     employee_group_id: Optional[int] = None
+    union_local_id: Optional[int] = None
+    union_classification_id: Optional[int] = None
+    union_member_number: Optional[str] = Field(default=None, max_length=40)
     pay_frequency: Optional[PayFrequency] = None
     filing_status: Optional[FilingStatus] = None
     multiple_jobs: Optional[bool] = None
@@ -80,6 +127,14 @@ class EmployeeUpdate(StrictModel):
     )
     state_rate_override: Optional[float] = None
     local_tax_rate: Optional[float] = None
+    # Local tax jurisdictions (#1691). With either one set, local tax is
+    # figured from them and local_tax_rate is not used.
+    resident_tax_jurisdiction_id: Optional[int] = None
+    work_tax_jurisdiction_id: Optional[int] = None
+    # exempt from the Local Services Tax: low_income, or withheld_elsewhere
+    lst_exempt: Optional[bool] = None
+    lst_exempt_reason: Optional[Literal["low_income", "withheld_elsewhere"]] = None
+    scorp_shareholder: Optional[bool] = None
     email: Optional[str] = None
     role: Optional[EmployeeRole] = None
     manager_id: Optional[int] = None
@@ -92,12 +147,20 @@ class EmployeeResponse(BaseModel):
     id: int
     first_name: str
     last_name: str
+    # the company's own number for the employee, or null (2.33.1)
+    employee_number: Optional[str] = None
     ssn_last_four: Optional[str] = None
+    # whether a full Social Security number is on file; the number itself is
+    # read only through POST /api/employees/{id}/ssn (#1654)
+    has_full_ssn: bool = False
     pay_type: PayType
     pay_rate: float = 0
     cost_rate: Optional[float] = None
     burden_pct: Optional[float] = None
     employee_group_id: Optional[int] = None
+    union_local_id: Optional[int] = None
+    union_classification_id: Optional[int] = None
+    union_member_number: Optional[str] = Field(default=None, max_length=40)
     pay_frequency: str = "biweekly"
     filing_status: str
     multiple_jobs: bool = False
@@ -117,6 +180,14 @@ class EmployeeResponse(BaseModel):
     state_extra_withholding: float = 0
     state_rate_override: Optional[float] = None
     local_tax_rate: Optional[float] = None
+    # Local tax jurisdictions (#1691). With either one set, local tax is
+    # figured from them and local_tax_rate is not used.
+    resident_tax_jurisdiction_id: Optional[int] = None
+    work_tax_jurisdiction_id: Optional[int] = None
+    # exempt from the Local Services Tax: low_income, or withheld_elsewhere
+    lst_exempt: bool = False
+    lst_exempt_reason: Optional[str] = None
+    scorp_shareholder: bool = False
     email: Optional[str] = None
     role: EmployeeRole = EmployeeRole.EMPLOYEE
     manager_id: Optional[int] = None
@@ -146,6 +217,9 @@ class PayStubInput(StrictModel):
     use_time_entries: bool = (
         False  # pull approved time entries for the period instead of `hours`
     )
+    # lines of the company's earnings types (#1690), added to the gross the
+    # hours, the salary or gross_override make
+    earnings: list[EarningsLineInput] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
     def _check_non_negative(self):
@@ -185,6 +259,84 @@ class PayRunCreate(StrictModel):
     use_prior_state_tables: SkipJsonSchema[bool] = False
 
 
+class PayStubUnionWageResponse(BaseModel):
+    """Hours a union stub paid at one wage (#1654): where the wage came
+    from (the local whose area the work was in, its sheet), the
+    classification, the hours and the amount."""
+
+    local_name: str
+    sheet_label: str
+    classification_name: str
+    second_wage: bool = False
+    wage: float = 0
+    hours_regular: float = 0
+    hours_overtime: float = 0
+    hours_doubletime: float = 0
+    amount: float = 0
+    # what the line pays (the sheet's options): null = hours worked;
+    # "minimum" daily minimum hours, "premium" an extra per hour,
+    # "allowance" a daily allowance (its name, days and whether taxable)
+    line_kind: Optional[str] = None
+    extra_name: Optional[str] = None
+    taxable: Optional[bool] = None
+    days: Optional[int] = None
+    model_config = {"from_attributes": True}
+
+
+class PayStubUnionFundResponse(BaseModel):
+    """A fund charged on a union stub for one classification on one home
+    sheet (#1654)."""
+
+    fund_id: Optional[int] = None
+    fund_name: str
+    local_name: str
+    sheet_label: str
+    classification_name: str
+    paid_by: str
+    basis: str
+    hours_worked: float = 0
+    hours_reported: float = 0
+    base: float = 0
+    rate: float = 0
+    flat_amount: Optional[float] = None
+    employee_amount: float = 0
+    employer_amount: float = 0
+    # what the sheet figured for the member when less was withheld (not
+    # enough net pay); null when the full amount was withheld
+    employee_amount_figured: Optional[float] = None
+    charge_month: Optional[str] = None
+    model_config = {"from_attributes": True}
+
+
+class PayStubLocalTaxResponse(BaseModel):
+    """A local tax on a stub (#1691): `kind` eit (earned income tax) or lst
+    (Local Services Tax), the jurisdiction it is owed to, and how it was
+    figured, frozen with the stub."""
+
+    kind: str
+    jurisdiction_id: int
+    jurisdiction_name: str
+    state: str
+    work_name: Optional[str] = None
+    work_code: Optional[str] = None
+    resident_name: Optional[str] = None
+    resident_code: Optional[str] = None
+    wages: float = 0
+    # percent; whose rate it was: "resident" or "nonresident"
+    rate: float = 0
+    rate_basis: Optional[str] = None
+    resident_rate: Optional[float] = None
+    nonresident_rate: Optional[float] = None
+    amount: float = 0
+    # Local Services Tax: the year's amount, what an exempt stub left out,
+    # and how much of `amount` made up for shares left out before
+    annual_amount: Optional[float] = None
+    waived_amount: float = 0
+    catch_up_amount: float = 0
+    bill_id: Optional[int] = None
+    model_config = {"from_attributes": True}
+
+
 class PayStubResponse(BaseModel):
     id: int
     employee_id: int
@@ -215,6 +367,16 @@ class PayStubResponse(BaseModel):
     state_other_employer: float = 0
     employer_benefits: float = 0
     benefits: list[PayStubBenefitResponse] = []
+    # a union employee's stub (#1654): the hours by classification with the
+    # wage used, and each fund line; empty on every other stub
+    union_wages: list[PayStubUnionWageResponse] = []
+    union_funds: list[PayStubUnionFundResponse] = []
+    # lines of the company's earnings types (#1690), part of gross_pay but
+    # for the ones not paid in cash (`non_cash`, #1729)
+    earnings: list[PayStubEarningResponse] = []
+    # figured from local tax jurisdictions (#1691); part of
+    # state_other_employee. Empty on a stub with the flat local rate.
+    local_taxes: list[PayStubLocalTaxResponse] = []
     # how the stub was figured, when it needs saying: "work state missing",
     # the L&I hours of a salaried stub with none entered (#818, #826)
     notes: list[str] = []
@@ -239,9 +401,11 @@ class PayRunResponse(BaseModel):
     # The states figured with an earlier year's tables by a person's choice
     # when the run was made (#1590): "GA:2026,IL:2026"; None otherwise.
     prior_state_tables: Optional[str] = None
-    # That choice said as a sentence per year ("Georgia figured with 2026
-    # tables (chosen when the run was made)."), for the box shown when the
-    # run is made and the badge in the list; also the first of `notes`.
+    # That choice said in sentences ("Tennessee figured with 2026 tables
+    # (chosen when the run was made)."; a state whose published figures of
+    # the run's year were used has its own, naming them, #1392), for the box
+    # shown when the run is made and the badge in the list; also the first
+    # of `notes`.
     tables_choice: list[str] = []
     stubs: list[PayStubResponse] = []
     # Set on create only: time left unapproved in the period, not paid.
@@ -262,6 +426,9 @@ class YTDResponse(BaseModel):
     federal: float = 0
     state: float = 0
     state_other: float = 0
+    # withheld for local tax jurisdictions (#1691), not part of state_other
+    local_income_tax: float = 0
+    local_services_tax: float = 0
     ss: float = 0
     medicare: float = 0
     pretax_deductions: float = 0

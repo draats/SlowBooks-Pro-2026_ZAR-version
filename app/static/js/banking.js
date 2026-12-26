@@ -70,7 +70,7 @@ const BankingPage = {
                     <div class="bank-overview-account">
                         <div class="card-header">${escapeHtml(a.name)} <span id="${id}-kind" style="font-size:10px; color:var(--gray-400);">${accountLabel(a, '', '') ? accountLabel(a, '', '') + ' · ' : ''}${BankingPage._kindLabel(a.bank_kind)}</span></div>
                         <div id="${id}-feed" style="font-size:12px; color:var(--gray-400);">
-                            ${a.feed ? `${escapeHtml(a.feed.bank_name || a.feed.name)} ${a.feed.last_four ? '****' + a.feed.last_four : ''}` : 'No bank feed'}
+                            ${a.feed ? BankingPage._bankDetails(a) : 'No bank feed'}
                         </div>
                     </div>
                     <div class="bank-overview-fact">
@@ -91,6 +91,16 @@ const BankingPage = {
         }
         html += BankingPage._feedCards(feed, mercury, feeds, rows);
         return html;
+    },
+
+    // An account's bank details on its row: the name typed for its statement,
+    // the bank and the last four digits. The bank's name used to take the
+    // place of the name typed, which was then shown nowhere (#1708). A name
+    // that only repeats the account's or the bank's is left out.
+    _bankDetails(a) {
+        const { name, bank_name: bank, last_four: last } = a.feed;
+        const typed = name && !(bank && (name === bank || name === a.name)) ? name : '';
+        return [typed, bank].filter(Boolean).map(escapeHtml).join(' · ') + (last ? ` ****${escapeHtml(last)}` : '');
     },
 
     // ------------------------------------------------------------------
@@ -1051,14 +1061,16 @@ const BankingPage = {
         // Mercury feeds bank accounts only
         const bankOnly = !!feedRow && feedRow.source === 'mercury';
         const free = bankAccts.filter(a => !taken.has(a.id) && (!bankOnly || a.bank_kind === 'bank'));
+        BankingPage._accountFormChoices = free;
         const opts = free.map(a => `<option value="${a.id}">${accountLabel(a)} (${BankingPage._kindLabel(a.bank_kind)})</option>`).join('');
         openModal('New Bank Account', `
             <form onsubmit="BankingPage.saveAccount(event)" data-amount-form>
                 <div class="form-grid">
                     <div class="form-group full-width"><label>Ledger account *</label>
-                        <select name="account_id" onchange="BankingPage._toggleNewAcct(this); BankingPage._showLedgerBalance(this.form)">
+                        <select name="account_id" aria-describedby="acct-choice-note" onchange="BankingPage._toggleNewAcct(this); BankingPage._showLedgerBalance(this.form)">
                             ${opts}<option value="__new__">+ Create a new chart account…</option>
-                        </select></div>
+                        </select>
+                        <div id="acct-choice-note" style="font-size:11px; margin-top:4px;" role="status"></div></div>
                     <div id="new-acct-fields" class="form-group full-width" style="display:${free.length ? 'none' : 'block'};">
                         <div class="form-grid">
                             <div class="form-group"><label>Account name</label><input name="new_name"></div>
@@ -1087,12 +1099,31 @@ const BankingPage = {
         const sel = document.querySelector('select[name=account_id]');
         if (!free.length) { if (sel) sel.value = '__new__'; }
         else if (sel && accountId != null && free.some(a => a.id === accountId)) sel.value = String(accountId);
-        if (sel) BankingPage._showLedgerBalance(sel.form);
+        if (sel) {
+            BankingPage._sayAccountChoice(sel);
+            BankingPage._showLedgerBalance(sel.form);
+        }
     },
 
     _toggleNewAcct(sel) {
         const box = $('#new-acct-fields');
         if (box) box.style.display = sel.value === '__new__' ? 'block' : 'none';
+        BankingPage._sayAccountChoice(sel);
+    },
+
+    // What Save will do with the account chosen, said under the list: the
+    // form opens on an account already in the chart, and someone expecting
+    // a new one saw nothing appear (#1708).
+    _sayAccountChoice(sel) {
+        const note = $('#acct-choice-note');
+        if (!note) return;
+        const acct = BankingPage._formAccount(sel.value);
+        note.textContent = acct
+            ? `These bank details will be added to your existing account: ${acct.name}. No new account is created.`
+            : 'A new account will be created with these bank details.';
+    },
+    _formAccount(value) {
+        return (BankingPage._accountFormChoices || []).find(a => String(a.id) === String(value)) || null;
     },
 
     // What the books already say about the chosen account on the As-of
@@ -1125,6 +1156,8 @@ const BankingPage = {
         const form = e.target;
         try {
             let accountId = form.account_id.value;
+            const existing = BankingPage._formAccount(accountId);
+            let done = existing ? `Bank details added to your existing account: ${existing.name}.` : 'Bank details added.';
             if (accountId === '__new__') {
                 const kind = form.new_kind.value;
                 const created = await API.post('/accounts', {
@@ -1134,6 +1167,7 @@ const BankingPage = {
                     bank_kind: kind,
                 });
                 accountId = created.id;
+                done = `New account created: ${form.new_name.value}. Its bank details are saved.`;
             }
             const body = {
                 name: form.name.value,
@@ -1161,9 +1195,9 @@ const BankingPage = {
             if (feedRow) {
                 // the page under the dialog still holds the other rows' choices
                 await BankingPage._mapFeedRow(feedRow.source, feedRow.row, parseInt(accountId, 10));
-                toast(`Bank account created. ${feedRow.rowName} imports into it.`);
+                toast(`${done} ${feedRow.rowName} imports into it.`);
             } else {
-                toast('Bank account created');
+                toast(done);
             }
             closeModal();
             const importFor = BankingPage._accountFormImportFor;
@@ -1405,7 +1439,8 @@ const BankingPage = {
         }
         return {
             ...dates,
-            class_id: /^\d+$/.test(q.class_id || '') ? q.class_id : '',
+            // no class filter while Classes is turned off (#1648)
+            class_id: ClassPick.shown() && /^\d+$/.test(q.class_id || '') ? q.class_id : '',
         };
     },
 
@@ -1742,7 +1777,6 @@ const BankingPage = {
         if (review.length) html += BankingPage._reviewPanel(review, feed.bank_account_id, id, kind);
         if (excluded && excluded.count > 0) html += BankingPage._excludedPanel(excluded, id);
 
-        const classOpts = classes.map(c => `<option value="${c.id}"${String(c.id) === f.class_id ? ' selected' : ''}>${escapeHtml(c.name)}${c.is_archived ? ' (archived)' : ''}</option>`).join('');
         const filtered = !!(f.start_date || f.end_date || f.class_id);
         // voided entries and their reversals left out of the rows drawn
         // (#694). The running balance is the service's, from every line,
@@ -1777,8 +1811,8 @@ const BankingPage = {
                 <input type="date" id="reg-start" value="${escapeHtml(f.start_date)}" ${dateBox}>
                 <label for="reg-end" style="font-size:11px;">To</label>
                 <input type="date" id="reg-end" value="${escapeHtml(f.end_date)}" ${dateBox}>
-                <label for="reg-class" style="font-size:11px;">${T('Class')}</label>
-                <select id="reg-class" data-no-search onchange="BankingPage.regFilterChanged(${id})"><option value="">All ${T('classes').toLowerCase()}</option>${classOpts}</select>
+                ${ClassPick.filter({ id: 'reg-class', labelAttrs: ' style="font-size:11px;"', attrs: ` data-no-search onchange="BankingPage.regFilterChanged(${id})"`,
+                    list: classes, selected: f.class_id, mark: true, lead: `<option value="">All ${T('classes').toLowerCase()}</option>` })}
                 <label for="reg-hide-voided" style="font-size:11px; display:inline-flex; align-items:center; gap:4px;"><input type="checkbox" id="reg-hide-voided"${hideVoided ? ' checked' : ''} onchange="BankingPage.regHideVoided(this, ${id})">Hide voided</label>
                 <label for="reg-sort" style="font-size:11px;">Sort</label>
                 <select id="reg-sort" data-no-search onchange="BankingPage.regSortChanged(this, ${id})"><option value="oldest"${newestFirst ? '' : ' selected'}>Oldest first</option><option value="newest"${newestFirst ? ' selected' : ''}>Newest first</option></select>
@@ -1979,11 +2013,11 @@ const BankingPage = {
         return `<button class="btn btn-sm btn-secondary" onclick="window.open('/api/checks/print?transaction_id=${e.transaction_id}','_blank')">Print Check</button> `;
     },
 
-    _reviewPanel(review, feedId, accountId, kind) {
-        // the lines by id, for "Rule…" (the payee and the category chosen)
-        BankingPage._reviewLines = Object.fromEntries(review.map(t => [t.id, t]));
-        const rows = review.map(t => `
-            <tr data-review-line="${t.id}">
+    // One To review row. data-id is the shared list's own mark for a row
+    // (ListView keeps the keyboard on it through a redraw).
+    _reviewRow(t, accountId) {
+        return `
+            <tr data-review-line="${t.id}" data-id="${t.id}">
                 <td><input type="checkbox" class="review-tick" data-review-tick="${t.id}" data-write aria-label="Tick the line of ${formatDate(t.date)}, ${escapeHtml(t.payee || t.description || 'no payee')}, ${formatCurrency(t.amount)}" onchange="BankingPage.tickChanged()"></td>
                 <td>${formatDate(t.date)}</td>
                 <td>${escapeHtml(t.payee || '')}<div style="font-size:10px; color:var(--gray-400);">${escapeHtml(t.description || '')}</div></td>
@@ -1998,11 +2032,35 @@ const BankingPage = {
                     <button class="btn btn-sm btn-secondary" onclick="BankingPage.ruleFromLine(${t.id}, ${accountId})" title="A bank rule from this payee and the category chosen">Rule…</button>
                 </div>
                 </td>
-            </tr>`).join('');
+            </tr>`;
+    },
+
+    _reviewPanel(review, feedId, accountId, kind) {
+        // the lines by id, for "Rule…" (the payee and the category chosen)
+        BankingPage._reviewLines = Object.fromEntries(review.map(t => [t.id, t]));
         setTimeout(() => BankingPage._fillCategorySelects(kind), 0);
         // one column for the row's picks (NEW-197: three columns pushed
         // Match / Exclude / Rule… past the right edge at 1280)
-        const dimHeads = `<th scope="col">${[BankingPage._lineClassShown() ? T('Class') : '', (BankingPage._jobs || []).length ? T('Job') : '', (BankingPage._jobs || []).length && BankingPage._costsOn() ? (BankingPage._typesOn() ? 'Cost code and type' : 'Cost code') : '', 'Name', 'Memo'].filter(Boolean).join(' / ')}</th>`;
+        const dimHead = [BankingPage._lineClassShown() ? T('Class') : '', (BankingPage._jobs || []).length ? T('Job') : '', (BankingPage._jobs || []).length && BankingPage._costsOn() ? (BankingPage._typesOn() ? 'Cost code and type' : 'Cost code') : '', 'Name', 'Memo'].filter(Boolean).join(' / ');
+        // The list every list is (#1686, as #1647 made the others): only the
+        // page in view is in the document, under the one pager. A year of
+        // statement lines imported at once used to be drawn whole, every
+        // line with its pickers, and the window stopped answering.
+        // another account's list is another list: it opens on its first
+        // page, where this account's comes back on the page it was left on
+        if (BankingPage._reviewListOf !== accountId) delete _listSortState[BankingPage.REVIEW_LIST];
+        BankingPage._reviewListOf = accountId;
+        const list = listViewHtml({
+            id: BankingPage.REVIEW_LIST,
+            name: 'To review',
+            columns: [
+                `<input type="checkbox" id="review-tick-all" data-write aria-label="Tick every line shown" onchange="BankingPage.tickAll(this)">`,
+                'Date', 'Bank says', { label: 'Amount', cls: 'amount' }, 'Category', dimHead, 'Actions',
+            ],
+            items: review,
+            row: t => BankingPage._reviewRow(t, accountId),
+            drawn: () => BankingPage._reviewPageDrawn(),
+        });
         return `<div class="card" id="reg-review" data-review-panel tabindex="-1" role="region" aria-label="To review" style="margin-bottom:16px; border-left:4px solid var(--qb-gold);">
             <div class="card-header">To review — ${review.length} statement line${review.length === 1 ? '' : 's'} not in the books ${hint(`What you pick on a line is kept on it until it is added. <strong>Add</strong> posts the line with its category and the ${BankingPage._lineClassShown() ? `${T('class').toLowerCase()}, ` : ''}${(BankingPage._jobs || []).length ? `${T('job').toLowerCase()}, ` : ''}vendor or ${T('customer').toLowerCase()} and the memo chosen beside it; <strong>Add all categorised</strong> posts every line that has one, each with its own.
                 Tick lines to set a category, ${BankingPage._lineClassShown() ? `${T('class').toLowerCase()}, ` : ''}${(BankingPage._jobs || []).length ? `${T('job').toLowerCase()}, ` : ''}or name on all of them from the bar above the list; <strong>Add selected</strong> sets what the bar holds on them and adds them.
@@ -2012,14 +2070,27 @@ const BankingPage = {
                     <button type="button" class="btn btn-sm btn-secondary" data-write onclick="BankingPage.applyRules(${feedId}, ${accountId})" title="Run the bank rules on this account's lines waiting here; a category you picked stays">Apply rules</button>
                     <button type="button" class="btn btn-sm btn-secondary" data-write onclick="BankingPage.addSelected(${feedId}, ${accountId})" title="Add the ticked lines, with what the bar above the list sets on them">Add selected</button>
                     <button class="btn btn-sm btn-secondary" onclick="BankingPage.addAll(${feedId}, ${accountId})">Add all categorised</button>
-                    <button type="button" class="btn btn-sm btn-secondary" data-write onclick="BankingPage.excludeAll(${feedId}, ${accountId})" aria-label="Exclude all shown: ${review.length} statement line${review.length === 1 ? '' : 's'}" title="Set aside every line in this list; Show excluded, under the list, has each one with Restore">Exclude all shown</button>
+                    <button type="button" class="btn btn-sm btn-secondary" data-write id="review-exclude-all" onclick="BankingPage.excludeAll(${feedId}, ${accountId})" aria-label="${BankingPage._excludeAllSays()}" title="Set aside every line shown on this page of the list; Show excluded, under the list, has each one with Restore">Exclude all shown</button>
                 </span>
             </div>
             ${BankingPage._bulkBar(accountId)}
-            <div class="table-container"><table>
-                <thead><tr><th scope="col"><input type="checkbox" id="review-tick-all" data-write aria-label="Tick every line shown" onchange="BankingPage.tickAll(this)"></th><th scope="col">Date</th><th scope="col">Bank says</th><th scope="col" class="amount">Amount</th><th scope="col">Category</th>${dimHeads}<th scope="col"></th></tr></thead>
-                <tbody>${rows}</tbody></table></div>${BankingPage._vendorDatalist('review-vendors')}
+            ${list}${BankingPage._vendorDatalist('review-vendors')}
         </div>`;
+    },
+
+    // The To review list's id in the shared list code (ListView).
+    REVIEW_LIST: 'review-list',
+
+    // A page of To review drawn by its pager (another page, another Rows per
+    // page): its category pickers get the chart, and the ticks start clear,
+    // since a tick is on a line shown.
+    _reviewPageDrawn() {
+        BankingPage._fillReviewCats();
+        const all = document.getElementById('review-tick-all');
+        if (all) { all.checked = false; all.indeterminate = false; }
+        BankingPage.tickChanged();
+        const out = document.getElementById('review-exclude-all');
+        if (out) out.setAttribute('aria-label', BankingPage._excludeAllSays());
     },
 
     // Show excluded (W-116): the feed's excluded statement lines, under the
@@ -2038,14 +2109,14 @@ const BankingPage = {
                 <td>${escapeHtml(l.payee || '')}<div style="font-size:10px; color:var(--gray-400);">${escapeHtml(l.description || '')}</div></td>
                 <td class="amount">${formatCurrency(l.amount)}</td>
                 <td>${escapeHtml(why(l))}</td>
-                <td><button type="button" class="btn btn-sm btn-secondary" data-write onclick="BankingPage.restoreLine(${l.id}, ${accountId})" aria-label="Restore ${escapeHtml(l.payee || 'the line')}, ${formatDate(l.date)}, ${formatCurrency(l.amount)}, to To review">Restore</button></td>
+                <td class="actions"><button type="button" class="btn btn-sm btn-secondary" data-write onclick="BankingPage.restoreLine(${l.id}, ${accountId})" aria-label="Restore ${escapeHtml(l.payee || 'the line')}, ${formatDate(l.date)}, ${formatCurrency(l.amount)}, to To review">Restore</button></td>
             </tr>`).join('');
         return `<div class="excluded-lines" style="margin-bottom:16px;">
             <button type="button" class="btn btn-sm btn-secondary" id="excluded-toggle" data-readonly-ok aria-expanded="false" aria-controls="excluded-list" onclick="BankingPage.toggleExcluded(this)">Show excluded (${n})</button>
             <div id="excluded-list" class="card" hidden style="margin-top:6px;">
                 <div class="card-header">Excluded — ${n} statement line${n === 1 ? '' : 's'} set aside, not in To review ${hint('<strong>Restore</strong> returns a line to To review, where it can be added or matched. Nothing here is posted.', 'Excluded')}</div>
                 <div class="table-container"><table>
-                    <thead><tr><th scope="col">Date</th><th scope="col">Bank says</th><th scope="col" class="amount">Amount</th><th scope="col">Why</th><th scope="col"></th></tr></thead>
+                    <thead><tr><th scope="col">Date</th><th scope="col">Bank says</th><th scope="col" class="amount">Amount</th><th scope="col">Why</th><th scope="col" class="actions">Actions</th></tr></thead>
                     <tbody>${rows}</tbody></table></div>
             </div>
         </div>`;
@@ -2094,13 +2165,17 @@ const BankingPage = {
     // whose category is another bank or card account posts as a transfer,
     // and the heading says so where the hand goes; the kind label stays.
     _fillReviewCats() {
-        const usable = BankingPage._reviewAccounts || [];
+        // the chart not read yet (a page of the list turned before the
+        // first read came back): that read fills every picker in view
+        if (!BankingPage._reviewAccounts) return;
+        const usable = BankingPage._reviewAccounts;
+        // the chart's names and order are worked out once, not for each row
+        const named = BankingPage._categoryNames(usable);
+        const transfers = named.filter(({ a }) => a.bank_kind);
+        const categories = named.filter(({ a }) => !a.bank_kind);
         document.querySelectorAll('select.review-cat, select.review-bulk-cat').forEach(sel => {
             const current = sel.value || sel.dataset.current;
             const opt = ({ a, name }) => `<option value="${a.id}" ${String(a.id) === current ? 'selected' : ''}>${accountLabel(a, name)}${a.bank_kind ? ' (' + BankingPage._kindLabel(a.bank_kind).toLowerCase() + ')' : ''}</option>`;
-            const named = BankingPage._categoryNames(usable);
-            const transfers = named.filter(({ a }) => a.bank_kind);
-            const categories = named.filter(({ a }) => !a.bank_kind);
             sel.innerHTML = '<option value="">Pick a category…</option>'
                 + `<optgroup label="Categories">${categories.map(opt).join('')}</optgroup>`
                 + (transfers.length ? `<optgroup label="Transfer to another account">${transfers.map(opt).join('')}</optgroup>` : '');
@@ -2148,9 +2223,9 @@ const BankingPage = {
         const or = (pick, rule) => (pick !== null && pick !== undefined ? pick : rule);
         let html = '';
         if (BankingPage._lineClassShown()) {
-            const opts = BankingPage._classes_().filter(c => !c.is_archived)
-                .map(c => `<option value="${c.id}"${sel(c.id, or(t.pick_class_id, t.rule_class_id))}>${escapeHtml(c.name)}</option>`).join('');
-            html += `<select id="rv-class-${t.id}" class="review-class" data-write data-no-search aria-label="${T('Class')}, line ${t.id}" style="${small}" ${save}><option value="">—</option>${opts}</select>`;
+            html += ClassPick.picker({ id: `rv-class-${t.id}`, cls: 'review-class', aria: `${T('Class')}, line ${t.id}`,
+                attrs: ` data-write data-no-search style="${small}" ${save}`, list: BankingPage._classes_(), archived: 'none',
+                selected: or(t.pick_class_id, t.rule_class_id), lead: '<option value="">—</option>' });
         }
         const moneyIn = parseFloat(t.amount) > 0;
         const jobs = BankingPage._jobs || [];
@@ -2279,9 +2354,8 @@ const BankingPage = {
         const small = 'font-size:11px; padding:2px 4px; width:150px;';
         let html = `<select id="bulk-cat" class="review-bulk-cat" data-write aria-label="Category for the ticked lines" style="${small}"><option value="">Pick a category…</option></select>`;
         if (BankingPage._lineClassShown()) {
-            const opts = BankingPage._classes_().filter(c => !c.is_archived)
-                .map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-            html += `<select id="bulk-class" data-write data-no-search aria-label="${T('Class')} for the ticked lines" style="${small}"><option value="">${T('Class')}…</option>${opts}</select>`;
+            html += ClassPick.picker({ id: 'bulk-class', aria: `${T('Class')} for the ticked lines`, attrs: ` data-write data-no-search style="${small}"`,
+                list: BankingPage._classes_(), archived: 'none', lead: `<option value="">${T('Class')}…</option>` });
         }
         const jobs = BankingPage._jobs || [];
         if (jobs.length) {
@@ -2521,13 +2595,38 @@ const BankingPage = {
         const fresh = document.createElement('div');
         fresh.innerHTML = html;
         const panel = fresh.querySelector('[data-review-panel]');
-        const want = new Set(Object.keys(BankingPage._reviewLines || {}));
-        const shown = [...live.querySelectorAll('tr[data-review-line]')];
-        if (!panel || [...want].some(id => !shown.some(tr => tr.dataset.reviewLine === id))) {
+        // The list's page as the server has it now (the draw above gave the
+        // shared list the lines and kept its page): the rows this page
+        // holds. One already shown stays as it is; one this page gained (the
+        // next page's first line moves up as a line leaves; a line that
+        // arrived meanwhile) is put in its place; one it lost leaves.
+        const list = ListView.pageOf(BankingPage.REVIEW_LIST);
+        const body = live.querySelector(`#${BankingPage.REVIEW_LIST}-table tbody`);
+        if (!panel || !list || !body) {
             content.innerHTML = html;
         } else {
-            // a line added or matched elsewhere meanwhile leaves too
-            shown.filter(tr => !want.has(tr.dataset.reviewLine)).forEach(tr => tr.remove());
+            const want = list.shown.map(t => String(t.id));
+            const wanted = new Set(want);
+            [...body.querySelectorAll('tr[data-review-line]')]
+                .filter(tr => !wanted.has(tr.dataset.reviewLine)).forEach(tr => tr.remove());
+            const have = new Map([...body.querySelectorAll('tr[data-review-line]')].map(tr => [tr.dataset.reviewLine, tr]));
+            let gained = false;
+            let at = body.firstElementChild;
+            list.shown.forEach(t => {
+                const id = String(t.id);
+                let tr = have.get(id);
+                if (!tr) {
+                    const made = document.createElement('tbody');
+                    made.innerHTML = BankingPage._reviewRow(t, accountId);
+                    tr = made.firstElementChild;
+                    gained = true;
+                }
+                if (tr !== at) body.insertBefore(tr, at);
+                else at = at.nextElementSibling;
+            });
+            if (gained) BankingPage._fillReviewCats();
+            ListView.shown(BankingPage.REVIEW_LIST);
+            BankingPage.tickChanged();
             const head = live.querySelector('.card-header');
             if (head) head.replaceWith(panel.querySelector('.card-header'));
             const kids = [...fresh.childNodes];
@@ -2654,8 +2753,20 @@ const BankingPage = {
     // Exclude all shown (#705): every line the review list shows, after
     // a confirm that says how many. A month imported twice, or a year of
     // lines from before the books began, was one Exclude per line.
+    // The lines To review shows: the page of the list in view (#1686).
+    _shownIds() {
+        const view = ListView.pageOf(BankingPage.REVIEW_LIST);
+        return (view ? view.shown : []).map(t => Number(t.id)).filter(Number.isFinite);
+    },
+
+    // What Exclude all shown says to a screen reader: how many lines that is.
+    _excludeAllSays() {
+        const n = BankingPage._shownIds().length;
+        return `Exclude all shown: ${n} statement line${n === 1 ? '' : 's'}`;
+    },
+
     async excludeAll(feedId, accountId) {
-        const ids = Object.keys(BankingPage._reviewLines || {}).map(Number).filter(Number.isFinite);
+        const ids = BankingPage._shownIds();
         if (!ids.length) return;
         const n = ids.length;
         if (!confirm(`Exclude all ${n} statement line${n === 1 ? '' : 's'} shown? They leave To review and nothing is posted; Show excluded brings any back.`)) return;
@@ -2838,7 +2949,7 @@ const BankingPage = {
                 <td>${escapeHtml(c.payee || c.description || '')}</td>
                 <td>${escapeHtml(c.reference || '')}</td>
                 <td style="font-size:10px;">${escapeHtml(sourceWord(c.source_type, c.source_kind, c.doc_label))}</td>
-                <td><button class="btn btn-sm btn-primary" onclick="BankingPage.matchLine(${lineId}, ${c.line_id}, ${accountId})" aria-label="Match to ${escapeHtml(c.payee || c.description || 'this posting')}, ${formatDate(c.date)}">Match</button></td>
+                <td class="actions"><button class="btn btn-sm btn-primary" onclick="BankingPage.matchLine(${lineId}, ${c.line_id}, ${accountId})" aria-label="Match to ${escapeHtml(c.payee || c.description || 'this posting')}, ${formatDate(c.date)}">Match</button></td>
             </tr>`).join('');
             const range = BankingPage.MATCH_RANGES.find(([v]) => v === days)[1];
             const within = days === 'all' ? 'on any date' : `within ${range.toLowerCase()} of this line`;
@@ -2855,7 +2966,7 @@ const BankingPage = {
                 : moneyIn ? ` If it is a ${T('customer').toLowerCase()}'s payment, pick or check the ${T('customer').toLowerCase()} under <strong>Receive payment</strong> above.`
                 : ' If it pays open bills, pick or check the vendor under <strong>Pay bills</strong> above.';
             openModal('Match to a posting', bar + offer + (rows
-                ? `<div class="table-container"><table><thead><tr><th scope="col">Date</th><th scope="col">Payee / description</th><th scope="col">Ref #</th><th scope="col">Type</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>`
+                ? `<div class="table-container"><table><thead><tr><th scope="col">Date</th><th scope="col">Payee / description</th><th scope="col">Ref #</th><th scope="col">Type</th><th scope="col" class="actions">Actions</th></tr></thead><tbody>${rows}</tbody></table></div>`
                 : `<p>Nothing in the books has this amount ${within}.${payWay} Otherwise look further back, or use <strong>Add</strong> to post it.</p>`));
             if (!rows && offer) await BankingPage.openFeedPay(lineId, accountId, { focus: !refocus });
             if (refocus) { const sel = document.getElementById('match-range'); if (sel) sel.focus(); }
@@ -2868,7 +2979,8 @@ const BankingPage = {
     // line's whole amount, on its date, into or out of this account, and
     // matches it to the line; what is not applied stays a credit on the
     // customer or a prepayment to the vendor, as Receive Payments and Pay
-    // Bills leave it.
+    // Bills leave it. When a card processor kept a fee out of the deposit
+    // (#1689), the payment is the line plus the fee typed in the panel.
     _feedPayOffer(lineId, accountId) {
         const t = (BankingPage._reviewLines || {})[lineId];
         if (!t) return '';
@@ -2919,6 +3031,7 @@ const BankingPage = {
                 <div class="form-group" style="margin-bottom:6px;"><label for="feed-pay-party">${who}</label>
                     <select id="feed-pay-party" onchange="BankingPage.loadFeedPayDocs()"><option value="">Pick the ${who.toLowerCase()}…</option>${options}</select></div>
                 <div id="feed-pay-docs"></div>
+                ${moneyIn ? BankingPage._feedPayFeeHtml() : ''}
                 <p id="feed-pay-sum" aria-live="polite" style="font-size:12px; margin:6px 0;"></p>
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary" id="feed-pay-submit">${moneyIn ? 'Receive payment' : 'Pay bills'}</button>
@@ -2935,6 +3048,64 @@ const BankingPage = {
         const party = document.getElementById('feed-pay-party');
         if (party && focus) party.focus();
         await BankingPage.loadFeedPayDocs();
+    },
+
+    // Processing fee (#1689): what a card processor kept before the money
+    // reached the bank, and the expense it goes to; the blank account is
+    // the one the online providers' fees use.
+    _feedPayFeeHtml() {
+        const accounts = (BankingPage._accounts || []).filter(a => a.account_type === 'expense' && a.is_active !== false);
+        return `<div class="form-grid" style="margin-top:8px;">
+                <div class="form-group"><label for="feed-pay-fee">Processing fee taken out (optional)</label>
+                    <input id="feed-pay-fee" class="money" data-field="fee_amount" type="number" step="any" oninput="BankingPage.feedPayFeeChanged()"></div>
+                <div class="form-group"><label for="feed-pay-fee-account">Fee expense account</label>
+                    <select id="feed-pay-fee-account" data-field="fee_account_id"><option value="">Default (Merchant Account Fees)</option>${accounts.map(a =>
+                        `<option value="${a.id}">${escapeHtml((a.account_number ? a.account_number + ' · ' : '') + a.name)}</option>`).join('')}</select></div>
+            </div>`;
+    },
+
+    _feedPayFeeCents() {
+        const box = document.getElementById('feed-pay-fee');
+        return box ? Math.max(0, Math.round((parseFloat(box.value) || 0) * 100)) : 0;
+    },
+
+    // What there is to apply, in cents: the line, and the fee with it
+    _feedPayCovers(ctx) { return Math.round(ctx.amount * 100) + BankingPage._feedPayFeeCents(); },
+
+    // A fee typed after the invoices were filled: they are filled again
+    // with what the payment now comes to, unless an amount was typed
+    feedPayFeeChanged() {
+        const ctx = BankingPage._feedPayCtx;
+        if (!ctx) return;
+        if (!ctx.typed) {
+            const puts = BankingPage._feedPayFill(ctx);
+            for (const box of document.querySelectorAll('#feed-pay-docs input.feed-pay-amount')) {
+                const put = puts.get(String(box.dataset.doc)) || 0;
+                box.value = put ? (put / 100).toFixed(2) : '';
+            }
+        }
+        BankingPage._feedPaySum();
+    },
+
+    // An amount typed in the Apply column is the person's from then on
+    feedPayTyped() {
+        if (BankingPage._feedPayCtx) BankingPage._feedPayCtx.typed = true;
+        BankingPage._feedPaySum();
+    },
+
+    // How much of each open document the payment covers, by its id
+    _feedPayFill(ctx) {
+        let left = BankingPage._feedPayCovers(ctx);
+        const dueOf = d => Math.round((parseFloat(d.balance_due) || 0) * 100);
+        const exact = ctx.docs.filter(d => dueOf(d) === left);
+        const puts = new Map();
+        for (const d of ctx.docs) {
+            const due = dueOf(d);
+            const put = exact.length === 1 ? (d === exact[0] ? due : 0) : Math.max(0, Math.min(due, left));
+            left -= put;
+            puts.set(String(d.id), put);
+        }
+        return puts;
     },
 
     // The one to pay or receive from when the line does not say: the one
@@ -2992,25 +3163,23 @@ const BankingPage = {
         docs = docs.filter(d => d.status !== 'void' && (parseFloat(d.balance_due) || 0) > 0)
             .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id));
         ctx.docs = docs;
+        ctx.typed = false;
         const word = ctx.moneyIn ? T('Invoice') : 'Bill';
         if (!docs.length) {
             box.innerHTML = `<p style="font-size:12px;">${escapeHtml(party.options[party.selectedIndex].text)} has no open ${ctx.moneyIn ? T('invoices').toLowerCase() : 'bills'}.</p>`;
             BankingPage._feedPaySum();
             return;
         }
-        let left = Math.round(ctx.amount * 100);
-        const dueOf = d => Math.round((parseFloat(d.balance_due) || 0) * 100);
-        const exact = docs.filter(d => dueOf(d) === left);
+        const puts = BankingPage._feedPayFill(ctx);
         const rows = docs.map(d => {
-            const due = dueOf(d);
-            const put = exact.length === 1 ? (d === exact[0] ? due : 0) : Math.max(0, Math.min(due, left));
-            left -= put;
+            const due = Math.round((parseFloat(d.balance_due) || 0) * 100);
+            const put = puts.get(String(d.id));
             const num = ctx.moneyIn ? d.invoice_number : (d.bill_number || d.id);
             return `<tr>
                 <td>${escapeHtml(String(num || ''))}</td>
                 <td>${formatDate(d.date)}</td>
                 <td class="amount">${formatCurrency(d.balance_due)}</td>
-                <td><input type="number" class="feed-pay-amount money" data-doc="${d.id}" data-due="${(due / 100).toFixed(2)}" step="any" value="${put ? (put / 100).toFixed(2) : ''}" aria-label="Amount to apply to ${escapeHtml((ctx.moneyIn ? invoiceDocName(d) : word).toLowerCase())} ${escapeHtml(String(num || ''))}" oninput="BankingPage._feedPaySum()" style="width:110px;"></td>
+                <td><input type="number" class="feed-pay-amount money" data-doc="${d.id}" data-due="${(due / 100).toFixed(2)}" step="any" value="${put ? (put / 100).toFixed(2) : ''}" aria-label="Amount to apply to ${escapeHtml((ctx.moneyIn ? invoiceDocName(d) : word).toLowerCase())} ${escapeHtml(String(num || ''))}" oninput="BankingPage.feedPayTyped()" style="width:110px;"></td>
             </tr>`;
         }).join('');
         box.innerHTML = `<div class="table-container"><table><thead><tr><th scope="col">${escapeHtml(word)}</th><th scope="col">Date</th><th scope="col" class="amount">Still due</th><th scope="col">Apply</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -3029,10 +3198,17 @@ const BankingPage = {
         const ctx = BankingPage._feedPayCtx;
         const out = document.getElementById('feed-pay-sum');
         if (!ctx || !out) return;
-        const line = Math.round(ctx.amount * 100);
+        const fee = BankingPage._feedPayFeeCents();
+        const line = BankingPage._feedPayCovers(ctx);
         const applied = BankingPage._feedPayAmounts().reduce((n, a) => n + a.cents, 0);
         const money = (c) => formatCurrency(c / 100);
-        if (applied > line) {
+        if (fee) {
+            // the payment is the line plus the fee (#1689)
+            const whole = `this line's ${money(line - fee)} plus the ${money(fee)} fee`;
+            out.textContent = applied > line ? `Applied ${money(applied)}, more than ${whole}, ${money(line)}. Lower an amount.`
+                : applied === line ? `Applying ${money(line)}: ${whole}.`
+                : `Applying ${money(applied)} of ${money(line)}, ${whole}; the ${money(line - applied)} left over stays a credit on the ${T('customer').toLowerCase()}, to apply later.`;
+        } else if (applied > line) {
             out.textContent = `Applied ${money(applied)}, more than this line's ${money(line)}. Lower an amount.`;
         } else if (applied === line) {
             out.textContent = `Applying all of this line's ${money(line)}.`;
@@ -3051,9 +3227,10 @@ const BankingPage = {
         // an Apply figure finer than a cent, a minus, or more than its
         // document still owes, at its box (#1442)
         const form = e.target;
-        const boxes = [...document.querySelectorAll('#feed-pay-docs input.feed-pay-amount')];
+        // (the fee's box is checked with them, #1689; it has nothing due)
+        const boxes = [...document.querySelectorAll('#feed-pay-docs input.feed-pay-amount, #feed-pay-fee')];
         if (AmountProblem.rows(form, boxes)) return;
-        const over = boxes.find(i => Math.round((parseFloat(i.value) || 0) * 100) > Math.round((parseFloat(i.dataset.due) || 0) * 100));
+        const over = boxes.find(i => i.dataset.due !== undefined && Math.round((parseFloat(i.value) || 0) * 100) > Math.round((parseFloat(i.dataset.due) || 0) * 100));
         if (over) {
             const said = `${AmountProblem.label(over)}: ${formatCurrency(parseFloat(over.value))} is more than the ${formatCurrency(parseFloat(over.dataset.due))} still due.`;
             AmountProblem.say(form, over, said);
@@ -3069,6 +3246,12 @@ const BankingPage = {
             : { vendor_id: parseInt(party.value, 10), allocations: amounts.map(a => ({ bill_id: a.id, amount: (a.cents / 100).toFixed(2) })) };
         if (picks.class_id) body.class_id = picks.class_id;
         if (picks.memo) body.memo = picks.memo;
+        const fee = moneyIn ? BankingPage._feedPayFeeCents() : 0;
+        if (fee) {
+            body.fee_amount = (fee / 100).toFixed(2);
+            const feeAccount = document.getElementById('feed-pay-fee-account');
+            if (feeAccount && feeAccount.value) body.fee_account_id = parseInt(feeAccount.value, 10);
+        }
         try {
             await Promise.allSettled([...BankingPage._pendingCategories]);
             const done = await API.post(`/banking/transactions/${lineId}/${moneyIn ? 'receive-payment' : 'pay-bills'}`, body);
@@ -3144,11 +3327,11 @@ const BankingPage = {
     // Settings asks for a class to be picked every time.
     _quickClassHtml(key) {
         if (!BankingPage._lineClassShown()) return '';
-        const classes = BankingPage._classes_().filter(c => !c.is_archived);
         const blank = ClassWarn.enabled();
-        const opts = (blank ? `<option value="" selected>— choose a ${T('class').toLowerCase()} —</option>` : '<option value="">—</option>')
-            + classes.map(c => `<option value="${c.id}"${!blank && c.is_system_default ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
-        return `<select id="qe-class" aria-label="New entry ${T('class').toLowerCase()}" data-no-search ${key} style="display:block; margin-top:2px; font-size:11px; padding:2px 4px; max-width:150px;">${opts}</select>`;
+        return ClassPick.picker({ id: 'qe-class', aria: `New entry ${T('class').toLowerCase()}`,
+            attrs: ` data-no-search ${key} style="display:block; margin-top:2px; font-size:11px; padding:2px 4px; max-width:150px;"`,
+            list: BankingPage._classes_(), archived: 'none', pickDefault: !blank, kept: '',
+            lead: blank ? ClassPick.chooseOption() : '<option value="">—</option>' });
     },
 
     // In the entry row's place while a class is chosen (#663). The
@@ -3542,15 +3725,8 @@ const BankingPage = {
         BankingPage._setName(form.customer_id, entry.customer_id, entry.customer_name);
         form.category_account_id.value = entry.category_account_id || '';
         if (form.class_id) {
-            const sel = form.class_id;
             const want = entry.class_id ? String(entry.class_id) : '';
-            if (![...sel.options].some(o => o.value === want)) {
-                const opt = document.createElement('option');
-                opt.value = want;
-                opt.textContent = want ? `${entry.class_name || T('Class') + ' ' + want} (archived)` : '—';
-                sel.appendChild(opt);
-            }
-            sel.value = want;
+            ClassPick.keep(form.class_id, want, want ? `${entry.class_name || T('Class') + ' ' + want} (archived)` : '—');
         }
         // a job made inactive since keeps its place, or saving would clear it
         if (form.job_id && entry.job_id && ![...form.job_id.options].some(o => o.value === String(entry.job_id))) {
@@ -3704,16 +3880,8 @@ const BankingPage = {
     },
     // a class archived since stays a choice on its line, as in the journal form
     _setSplitClass(row, id) {
-        const sel = row.querySelector('.split-fund');
-        if (!sel) return;
         const want = id ? String(id) : '';
-        if (want && ![...sel.options].some(o => o.value === want)) {
-            const opt = document.createElement('option');
-            opt.value = want;
-            opt.textContent = `${T('Class')} ${want} (archived)`;
-            sel.appendChild(opt);
-        }
-        sel.value = want;
+        ClassPick.keep(row.querySelector('.split-fund'), want, want ? `${T('Class')} ${want} (archived)` : '');
     },
     // "+ New Customer" opens one small box under the form; Save adds the
     // customer, offers it in every name picker and picks it where it was asked.
@@ -4208,11 +4376,11 @@ const BankingPage = {
     async showTransfers() {
         const rows = await API.get('/transfers');
         const body = rows.length ? `<div class="table-container"><table>
-            <thead><tr><th scope="col">Date</th><th scope="col">From</th><th scope="col">To</th><th scope="col" class="amount">Amount</th><th scope="col">Memo</th>${rows.some(t => t.class_name) ? `<th scope="col">${T('Class')}</th>` : ''}<th scope="col"></th></tr></thead>
+            <thead><tr><th scope="col">Date</th><th scope="col">From</th><th scope="col">To</th><th scope="col" class="amount">Amount</th><th scope="col">Memo</th>${rows.some(t => t.class_name) ? ClassPick.head() : ''}<th scope="col" class="actions">Actions</th></tr></thead>
             <tbody>${rows.map(t => `<tr style="${t.status === 'void' ? 'color:var(--gray-400); text-decoration:line-through;' : ''}">
                 <td>${formatDate(t.date)}</td><td>${escapeHtml(t.from_account_name)}</td><td>${escapeHtml(t.to_account_name)}</td>
-                <td class="amount">${formatCurrency(t.amount)}</td><td>${escapeHtml(t.memo || '')}</td>${rows.some(x => x.class_name) ? `<td>${escapeHtml(t.class_name || '')}</td>` : ''}
-                <td>${t.status === 'void' ? '' : `<button data-destructive class="btn btn-sm btn-secondary" onclick="BankingPage.voidTransfer(${t.id})">Void</button>`}</td>
+                <td class="amount">${formatCurrency(t.amount)}</td><td>${escapeHtml(t.memo || '')}</td>${rows.some(x => x.class_name) ? ClassPick.text(t.class_name) : ''}
+                <td class="actions"><span class="actions-set">${rowAction('Void', `BankingPage.voidTransfer(${t.id})`, { attrs: 'data-destructive', off: t.status === 'void' ? 'This transfer is already void' : '' })}</span></td>
             </tr>`).join('')}</tbody></table></div>` : '<p>No transfers yet.</p>';
         openModal('Transfer History', body);
     },
@@ -4560,20 +4728,31 @@ const BankingPage = {
         }
     },
 
+    // A reconciliation's buttons (#1647): a finished one has its report, an
+    // unfinished one is continued; each row has all four in their places.
+    // Continue opens the reconciliation, which a read-only sign-in may look
+    // at as it always could, so that sign-in sees it unavailable too.
+    _reconRowActions(r) {
+        const done = r.status === 'completed';
+        const unfinished = done ? '' : 'This reconciliation is not finished: Continue it first';
+        return [
+            rowAction('Report', `BankingPage.showReconReport(${r.id})`, { attrs: done ? 'data-row-open' : '', off: unfinished, read: true }),
+            rowAction('Print', `window.open('/api/banking/reconciliations/${r.id}/print', '_blank')`, { off: unfinished, read: true }),
+            rowAction('Save PDF', `window.open('/api/banking/reconciliations/${r.id}/pdf', '_blank')`, { off: unfinished, read: true }),
+            rowAction('Continue', `closeModal(); BankingPage.showReconcileView(${r.id})`, { cls: done ? 'btn-secondary' : 'btn-primary', off: done ? 'This reconciliation is finished' : '', read: true }),
+        ].join(' ');
+    },
+
     async showReconciliations(accountId) {
         try {
             const rows = await API.get(`/banking/reconciliations?account_id=${accountId}`);
             const body = rows.length ? `<div class="table-container"><table>
-                <thead><tr><th scope="col">Statement date</th><th scope="col" class="amount">Ending balance</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
+                <thead><tr><th scope="col">Statement date</th><th scope="col" class="amount">Ending balance</th><th scope="col">Status</th><th scope="col" class="actions">Actions</th></tr></thead>
                 <tbody>${rows.map(r => `<tr>
                     <td>${formatDate(r.statement_date)}</td>
                     <td class="amount">${formatCurrency(r.statement_balance)}</td>
                     <td>${r.status === 'completed' ? `Completed ${r.completed_at ? formatDate(r.completed_at) : ''}` : 'In progress'}</td>
-                    <td style="white-space:nowrap;">${r.status === 'completed'
-                        ? `<button class="btn btn-sm btn-secondary" data-row-open onclick="BankingPage.showReconReport(${r.id})">Report</button>
-                           <button class="btn btn-sm btn-secondary" onclick="window.open('/api/banking/reconciliations/${r.id}/print', '_blank')">Print</button>
-                           <button class="btn btn-sm btn-secondary" onclick="window.open('/api/banking/reconciliations/${r.id}/pdf', '_blank')">Save PDF</button>`
-                        : `<button class="btn btn-sm btn-primary" onclick="closeModal(); BankingPage.showReconcileView(${r.id})">Continue</button>`}</td>
+                    <td class="actions">${BankingPage._reconRowActions(r)}</td>
                 </tr>`).join('')}</tbody></table></div>` : '<p>No reconciliations for this account yet.</p>';
             openModal('Reconciliations', body + `<div class="form-actions"><button class="btn btn-secondary" onclick="closeModal()">Close</button></div>`);
         } catch (err) { toast(err.message, 'error'); }
@@ -4640,7 +4819,8 @@ const BankingPage = {
     // File import (OFX/QFX/QBO; CSV: Bank of America, Chase checking/credit,
     // PayPal, or any file whose header names a date, a description and an
     // amount — and, for one that doesn't, a step that asks which column is
-    // which) — needs a feed on the account; offers to create one.
+    // which) — needs the account's bank details; asks for them the first
+    // time, in the user's words (#1708).
     // ------------------------------------------------------------------
     _csvMapping: null,   // the mapping step's answer, sent with preview and import
     _csvLayout: null,    // the columns and sample rows the step shows
@@ -4649,7 +4829,10 @@ const BankingPage = {
         const feeds = await API.get('/banking/accounts');
         const feed = feeds.find(f => f.account_id === accountId);
         if (!feed) {
-            if (confirm('Importing needs a bank feed (statement identity) on this account. Create one now?')) BankingPage.showAccountForm(accountId, null, true);
+            const ctx = BankingPage._ctx;
+            const account = (ctx && ctx.accountId === accountId && ctx.accountName) || 'this account';
+            if (confirm(`Before the first file goes into ${account}, SlowBooks Pro asks for the account's bank details. `
+                + 'It keeps them, so you are asked only once. Enter them now?')) BankingPage.showAccountForm(accountId, null, true);
             return;
         }
         const feedId = feed.id;
