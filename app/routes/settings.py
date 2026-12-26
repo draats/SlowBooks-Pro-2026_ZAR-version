@@ -996,6 +996,17 @@ def update_settings(
     account_notes += _guard_pay_from_account(db, cleaned)
     _guard_customer_deposit_accounts(db, cleaned)
     _guard_job_cost_items(db, cleaned)
+    if "invoice_pay_link_url" in cleaned:
+        pay_url = (cleaned.get("invoice_pay_link_url") or "").strip()
+        if pay_url:
+            if len(pay_url) > 500 or not (
+                pay_url.startswith("https://") or pay_url.startswith("http://")
+            ):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Pay Online URL must start with https:// or http:// (max 500 characters). Nothing was saved.",
+                )
+        cleaned["invoice_pay_link_url"] = pay_url
     feature_notes = _guard_features(db, cleaned)
     # The "Taxed as" select is hidden for a non-LLC but the form still submits
     # its last value; drop a stale election so it never lingers (#488).

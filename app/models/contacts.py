@@ -52,6 +52,8 @@ class Customer(Base):
     ship_country = Column(String(100), default="US")
 
     terms = Column(String(50), default="Net 30")
+    price_tier = Column(String(30), nullable=True)
+    default_discount_pct = Column(Numeric(6, 2), nullable=True)
     credit_limit = Column(Numeric(15, 2), nullable=True)
     tax_id = Column(String(50), nullable=True)
     vat_number = Column(String(50), nullable=True)
@@ -138,6 +140,11 @@ class Vendor(Base):
     country = Column(String(100), default="US")
 
     terms = Column(String(50), default="Net 30")
+    bank_name = Column(String(100), nullable=True)
+    bank_account_holder = Column(String(200), nullable=True)
+    bank_account_number = Column(String(50), nullable=True)
+    bank_branch_code = Column(String(20), nullable=True)
+    bank_account_type = Column(String(30), nullable=True)
     tax_id = Column(String(50), nullable=True)
     vat_number = Column(String(50), nullable=True)
     company_reg_number = Column(String(50), nullable=True)

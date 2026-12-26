@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>SARS EMP201 Summary — {{ data.period }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: A4; margin: 0.5in 0.55in; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.8pt; color: #1a2420; line-height: 1.4; margin: 0; padding: 0; }
+    .brand-bar { height: 5px; background: #1b4332; border-radius: 3px; margin-bottom: 16px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1.5px solid #cfe0d7; }
+    .brand-col { display: flex; align-items: flex-start; gap: 12px; flex: 1; }
+    .company-logo { max-height: 54px; max-width: 160px; object-fit: contain; }
+    .company-name { font-size: 14pt; font-weight: 700; color: #1b4332; margin: 0 0 2px; }
+    .company-info { font-size: 7.9pt; color: #4f5d57; }
+    .doc-title { text-align: right; }
+    .doc-title h1 { font-size: 16pt; font-weight: 700; color: #1b4332; margin: 0; }
+    .doc-sub { font-size: 8.6pt; font-weight: 600; color: #2d6a4f; margin-top: 2px; }
+    table.emp-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    table.emp-table thead th { background: #1b4332; color: #fff; padding: 7px 8px; font-size: 7.3pt; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; }
+    table.emp-table thead th.r { text-align: right; }
+    table.emp-table tbody td { padding: 6px 8px; border-bottom: 1px solid #e3ece7; font-size: 8.2pt; }
+    table.emp-table tbody td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.emp-table tbody tr.due td { background: #e3f4ea; font-weight: 700; color: #1b4332; border-top: 2px solid #1b4332; border-bottom: 2px solid #1b4332; font-size: 9.2pt; }
+    .note-box { background: #f8fbf9; border: 1px solid #cfe0d7; border-left: 4px solid #2d6a4f; border-radius: 4px; padding: 9px 12px; font-size: 7.9pt; color: #4f5d57; break-inside: avoid; }
+</style>
+</head>
+<body>
+    {% set cur = (company.home_currency or 'ZAR') %}
+    <div class="brand-bar"></div>
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="Logo">{% endif %}
+            <div>
+                <div class="company-name">{{ company.display_name or company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_reg_number %}Reg No: {{ company.company_reg_number }}{% endif %}
+                    {% if company.company_tax_id %} &middot; PAYE/Tax Ref: {{ company.company_tax_id }}{% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>SARS EMP201</h1>
+            <div class="doc-sub">Monthly Employer Declaration &middot; {{ data.period }}</div>
+            <div style="font-size:8pt; color:#4f5d57; margin-top:4px;"><strong>Due on eFiling:</strong> {{ data.due_date | fdate if data.due_date else '—' }}</div>
+        </div>
+    </div>
+
+    <table class="emp-table">
+        <thead><tr><th>SARS Declaration Component</th><th class="r">Amount (ZAR)</th></tr></thead>
+        <tbody>
+            <tr><td>Total Gross Remuneration (reference)</td><td class="r">{{ data.total_gross | currency(cur) }}</td></tr>
+            <tr><td>PAYE (Employees' Tax)</td><td class="r">{{ data.paye | currency(cur) }}</td></tr>
+            <tr><td>UIF — Employee Share (1%)</td><td class="r">{{ data.uif_employee | currency(cur) }}</td></tr>
+            <tr><td>UIF — Employer Share (1%)</td><td class="r">{{ data.uif_employer | currency(cur) }}</td></tr>
+            <tr><td>Total UIF Payable (2%)</td><td class="r"><strong>{{ data.total_uif | currency(cur) }}</strong></td></tr>
+            <tr><td>SDL — Skills Development Levy (1%)</td><td class="r">{{ data.sdl | currency(cur) }}</td></tr>
+            <tr class="due"><td>Total Payable to SARS (EMP201)</td><td class="r">{{ data.total_payable | currency(cur) }}</td></tr>
+        </tbody>
+    </table>
+
+    <table class="emp-table">
+        <thead><tr><th>Employee</th><th>Tax No</th><th class="r">Gross</th><th class="r">PAYE</th><th class="r">UIF (Emp)</th><th class="r">UIF (Er)</th><th class="r">SDL</th></tr></thead>
+        <tbody>
+            {% for e in data.employees %}
+            <tr>
+                <td><strong>{{ e.employee_name }}</strong></td>
+                <td>{{ e.tax_number or '—' }}</td>
+                <td class="r">{{ (e.gross_salary + e.other_allowances) | currency(cur) }}</td>
+                <td class="r">{{ e.paye | currency(cur) }}</td>
+                <td class="r">{{ e.uif_employee | currency(cur) }}</td>
+                <td class="r">{{ e.uif_employer | currency(cur) }}</td>
+                <td class="r">{{ e.sdl | currency(cur) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" style="text-align:center; padding:14px; color:#5c6b64;">No SA payroll lines recorded for {{ data.period }}.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="note-box">
+        <strong>Statutory Filing Reminder:</strong> Submit your EMP201 return and pay SARS on or before the 7th of the following month (or the preceding business day if the 7th falls on a weekend or public holiday).
+    </div>
+</body>
+</html>

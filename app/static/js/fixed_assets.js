@@ -10,6 +10,8 @@ const FixedAssetsPage = {
             headerHtml: `<div class="btn-group">
                     <button class="btn btn-primary" onclick="FixedAssetsPage.showAssetForm()">+ Register Asset</button>
                     <button class="btn btn-secondary" onclick="FixedAssetsPage.showTypeForm()">+ Asset Type</button>
+                    <button class="btn btn-secondary" onclick="FixedAssetsPage.showSaPresets()" title="Load SARS Section 12E SBC & Section 11(e) wear-and-tear presets">SARS Presets</button>
+                    <button class="btn btn-secondary" onclick="FixedAssetsPage.showSarsSchedule()" title="View SARS Year 1–3 wear-and-tear tax allowances">SARS Tax Schedule</button>
                     <button class="btn btn-secondary" onclick="FixedAssetsPage.showDepreciationForm()">Run Depreciation</button>
                     <button class="btn btn-secondary" onclick="ReportsPage.fixedAssetReconciliation()">Register vs. Ledger</button>
                     <button class="btn btn-secondary" onclick="FixedAssetsPage.showImportForm()">Import CSV</button>
@@ -339,5 +341,60 @@ const FixedAssetsPage = {
             closeModal();
             App.navigate('#/fixed-assets');
         } catch (err) { toast(err.message, 'error'); }
+    },
+
+    async showSaPresets() {
+        const presets = await API.get('/fixed-assets/sa-presets');
+        const rows = presets.map(p => `<tr>
+            <td><strong>${escapeHtml(p.name)}</strong></td>
+            <td>${escapeHtml(p.section)}</td>
+            <td>${escapeHtml(p.schedule)}</td>
+        </tr>`).join('');
+        openModal('SARS Wear-and-Tear Presets (Sec 12E & Sec 11(e))', `
+            <p style="font-size:12px; color:var(--text-muted); margin-top:0;">One-click loads South African Income Tax wear-and-tear categories into your Asset Types (already-loaded names are skipped).</p>
+            <div class="table-container" style="margin-bottom:12px;"><table>
+                <thead><tr><th>Preset Name</th><th>Section</th><th>Allowance Schedule</th></tr></thead>
+                <tbody>${rows}</tbody>
+            </table></div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="FixedAssetsPage.seedSaPresets()">Load All SARS Presets</button>
+            </div>`, { wide: true });
+    },
+
+    async seedSaPresets() {
+        try {
+            const res = await API.post('/fixed-assets/sa-presets/seed', {});
+            toast(`Loaded ${res.created_count} SARS preset${res.created_count === 1 ? '' : 's'}${res.skipped.length ? ` (${res.skipped.length} already existed)` : ''}.`);
+            closeModal();
+            App.navigate('#/fixed-assets');
+        } catch (err) {
+            toast(err.message || 'Could not load SARS presets', 'error');
+        }
+    },
+
+    async showSarsSchedule() {
+        const data = await API.get('/fixed-assets/sars-schedule');
+        const s = data.summary || {};
+        const rows = (data.assets || []).map(a => `<tr>
+            <td><strong>${escapeHtml(a.asset_number)}</strong></td>
+            <td>${escapeHtml(a.name)}</td>
+            <td>${escapeHtml(a.sars_rule)}</td>
+            <td class="amount">${formatCurrency(a.purchase_price)}</td>
+            <td class="amount">${formatCurrency(a.year_1)}</td>
+            <td class="amount">${formatCurrency(a.year_2)}</td>
+            <td class="amount">${formatCurrency(a.year_3)}</td>
+            <td class="amount"><strong>${formatCurrency(a.total_3yr_allowance)}</strong></td>
+        </tr>`).join('');
+        openModal('SARS Wear-and-Tear Tax Schedule (Years 1–3)', `
+            <div class="table-container"><table>
+                <thead><tr><th>Asset #</th><th>Name</th><th>SARS Rule</th><th class="amount">Cost</th><th class="amount">Year 1</th><th class="amount">Year 2</th><th class="amount">Year 3</th><th class="amount">3-Yr Total</th></tr></thead>
+                <tbody>${rows || '<tr><td colspan="8" style="text-align:center; padding:16px;">No registered fixed assets found.</td></tr>'}</tbody>
+                ${rows ? `<tfoot><tr style="font-weight:700;"><td colspan="3">Totals</td><td class="amount">${formatCurrency(s.total_cost)}</td><td class="amount">${formatCurrency(s.total_year_1)}</td><td class="amount">${formatCurrency(s.total_year_2)}</td><td class="amount">${formatCurrency(s.total_year_3)}</td><td class="amount">${formatCurrency(s.total_3yr_allowance)}</td></tr></tfoot>` : ''}
+            </table></div>
+            <p style="font-size:11px; color:var(--text-muted); margin-top:8px;">Planning aid only — verify Section 12E SBC eligibility and Interpretation Note 47 write-off periods with your registered tax practitioner.</p>
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+            </div>`, { wide: true });
     },
 };

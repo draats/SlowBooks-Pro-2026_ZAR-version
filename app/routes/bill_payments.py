@@ -71,6 +71,218 @@ def list_bill_payments(
     return results
 
 
+_SA_BANK_FORMATS = {
+    "fnb": [
+        "Recipient Name",
+        "Bank Name",
+        "Branch Code",
+        "Account Number",
+        "Account Type",
+        "Amount",
+        "Own Reference",
+        "Recipient Reference",
+    ],
+    "standard_bank": [
+        "Beneficiary Name",
+        "Bank",
+        "Branch Code",
+        "Account Number",
+        "Account Type",
+        "Amount",
+        "My Statement Ref",
+        "Beneficiary Ref",
+    ],
+    "absa": [
+        "Payee Name",
+        "Bank Name",
+        "Universal Branch Code",
+        "Account Number",
+        "Account Type",
+        "Amount (ZAR)",
+        "Originator Reference",
+        "Beneficiary Reference",
+    ],
+    "nedbank": [
+        "Recipient Name",
+        "Bank Name",
+        "Branch Code",
+        "Account Number",
+        "Account Type",
+        "Amount",
+        "Statement Description",
+        "Beneficiary Reference",
+    ],
+    "capitec": [
+        "Beneficiary Name",
+        "Bank",
+        "Branch Code",
+        "Account Number",
+        "Account Type",
+        "Amount",
+        "My Reference",
+        "Their Reference",
+    ],
+}
+
+
+@router.get("/batch-eft/export")
+def export_batch_eft_csv(
+    bank_format: str = Query(default="fnb"),
+    ids: str = Query(default=""),
+    db: Session = Depends(get_db),
+):
+    """Export selected non-voided bill payments as an SA bank Batch EFT CSV."""
+    import io
+    from datetime import date as dt_date
+    from app.services.csv_export import _SafeWriter
+    from app.services.request_utils import content_disposition
+
+    fmt = (bank_format or "").strip().lower()
+    if fmt not in _SA_BANK_FORMATS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported bank format '{bank_format}'. Choose one of: {', '.join(sorted(_SA_BANK_FORMATS))}.",
+        )
+
+    id_list: list[int] = []
+    for part in (ids or "").split(","):
+        s = part.strip()
+        if s.isdigit():
+            id_list.append(int(s))
+    if not id_list:
+        raise HTTPException(
+            status_code=400, detail="Select at least one supplier payment to export."
+        )
+
+    payments = (
+        db.query(BillPayment)
+        .options(
+            joinedload(BillPayment.vendor),
+            selectinload(BillPayment.allocations).joinedload(BillPaymentAllocation.bill),
+        )
+        .filter(BillPayment.id.in_(id_list), BillPayment.is_voided.is_(False))
+        .order_by(BillPayment.date.asc(), BillPayment.id.asc())
+        .all()
+    )
+    if not payments:
+        raise HTTPException(
+            status_code=404, detail="No active bill payments found for the given IDs."
+        )
+
+    buf = io.StringIO()
+    writer = _SafeWriter(buf)
+    writer.writerow(_SA_BANK_FORMATS[fmt])
+    for p in payments:
+        v = p.vendor
+        holder = (v.bank_account_holder or v.company or v.name) if v else ""
+        bill_nums = ", ".join(
+            a.bill.bill_number for a in (p.allocations or []) if a.bill and a.bill.bill_number
+        )
+        own_ref = p.check_number or f"REM-{p.id:05d}"
+        recip_ref = (bill_nums or own_ref)[:30]
+        writer.writerow(
+            [
+                holder,
+                (v.bank_name or "") if v else "",
+                (v.bank_branch_code or "") if v else "",
+                (v.bank_account_number or "") if v else "",
+                (v.bank_account_type or "") if v else "",
+                f"{Decimal(str(p.amount or 0)):.2f}",
+                own_ref[:30],
+                recip_ref,
+            ]
+        )
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": content_disposition(
+                f"Batch_EFT_{fmt}_{dt_date.today().isoformat()}.csv"
+            )
+        },
+    )
+
+
+@router.get("/{bill_payment_id}/remittance/pdf")
+def bill_payment_remittance_pdf(
+    bill_payment_id: int,
+    download: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    """Generate a forest-green A4 Supplier Remittance Advice PDF."""
+    from app.services.pdf_service import _company_logo_data_uri, _render, render_pdf
+    from app.services.request_utils import content_disposition
+    from app.services.settings_service import get_all_settings
+
+    p = (
+        db.query(BillPayment)
+        .options(
+            joinedload(BillPayment.vendor),
+            selectinload(BillPayment.allocations).joinedload(BillPaymentAllocation.bill),
+        )
+        .filter(BillPayment.id == bill_payment_id)
+        .first()
+    )
+    if not p:
+        raise HTTPException(status_code=404, detail="Bill payment not found")
+
+    discounts_by_bill = {}
+    discount_total = Decimal("0")
+    for d in _discounts(db, p):
+        amt = Decimal(str(d.amount or 0))
+        discounts_by_bill[d.bill_id] = discounts_by_bill.get(d.bill_id, Decimal("0")) + amt
+        discount_total += amt
+
+    alloc_rows = []
+    allocated_total = Decimal("0")
+    for a in p.allocations or []:
+        b = a.bill
+        amt = Decimal(str(a.amount or 0))
+        allocated_total += amt
+        alloc_rows.append(
+            {
+                "bill_number": b.bill_number if b else f"Bill #{a.bill_id}",
+                "bill_date": b.date if b else None,
+                "bill_total": float(Decimal(str(b.total or 0))) if b else float(amt),
+                "discount_amount": float(discounts_by_bill.get(a.bill_id, Decimal("0"))),
+                "amount_applied": float(amt),
+                "remaining_balance": float(Decimal(str(b.balance_due or 0))) if b else 0.0,
+            }
+        )
+
+    unapplied = max(Decimal("0"), Decimal(str(p.amount or 0)) - allocated_total)
+    rem_number = f"REM-{p.id:05d}"
+    company = get_all_settings(db)
+    html = _render(
+        "remittance_advice_pdf.html",
+        company,
+        remittance_number=rem_number,
+        payment=p,
+        vendor=p.vendor,
+        allocations=alloc_rows,
+        allocated_total=float(allocated_total),
+        discount_total=float(discount_total),
+        unapplied_amount=float(unapplied),
+        company_logo_data_uri=(
+            _company_logo_data_uri(company)
+            if company.get("invoice_show_logo", "true") != "false"
+            else ""
+        ),
+    )
+    pdf_bytes = render_pdf(html)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": content_disposition(
+                f"Remittance_{rem_number}.pdf",
+                disposition="attachment" if download else "inline",
+            )
+        },
+    )
+
+
 @router.get("/{bill_payment_id}", response_model=BillPaymentResponse)
 def get_bill_payment(bill_payment_id: int, db: Session = Depends(get_db)):
     """One bill payment and the bills it paid. The bank register links a

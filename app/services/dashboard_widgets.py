@@ -368,6 +368,163 @@ def _income_by_date(db: Session, start: date, end: date) -> dict[date, Decimal]:
     return by_day
 
 
+def _add_months_date(d: date, months: int) -> date:
+    """Shift a date forward by `months` keeping day clamped to month-end."""
+    from calendar import monthrange
+
+    total = d.month - 1 + months
+    y = d.year + total // 12
+    m = total % 12 + 1
+    last_day = monthrange(y, m)[1]
+    return date(y, m, min(d.day, last_day))
+
+
+def sa_compliance_calendar(db: Session) -> dict:
+    """Upcoming South African statutory deadlines: IRP6, VAT201, CIPC & year-end."""
+    from app.models.travel_logbook import TravelVehicle
+    from app.services.fiscal_year import fiscal_year_bounds
+    from app.services.settings_service import get_all_settings
+    from app.services.vat_service import vat_period_presets
+
+    today = date.today()
+    settings = get_all_settings(db)
+    fy_start, fy_end = fiscal_year_bounds(db, today)
+    vat_reg = settings.get("vat_registered") == "true"
+
+    def _entry(item_id: str, title: str, category: str, due: date, note: str, route: str) -> dict:
+        days_until = (due - today).days
+        if days_until < 0:
+            status = "overdue"
+        elif days_until <= 30:
+            status = "due_soon"
+        else:
+            status = "upcoming"
+        return {
+            "id": item_id,
+            "title": title,
+            "category": category,
+            "due_date": due.isoformat(),
+            "due_label": due.strftime("%d %b %Y"),
+            "days_until": days_until,
+            "status": status,
+            "note": note,
+            "route": route,
+        }
+
+    items: list[dict] = []
+
+    # 1st Provisional Tax (IRP6): 6 months into the FY (e.g. 31 Aug)
+    p1_due = _add_months_date(date(fy_start.year, fy_start.month, 1), 6) - timedelta(days=1)
+    if (p1_due - today).days < -30:
+        p1_due = _add_months_date(date(fy_start.year + 1, fy_start.month, 1), 6) - timedelta(days=1)
+    items.append(
+        _entry(
+            "irp6_1",
+            "1st Provisional Tax (IRP6)",
+            "SARS",
+            p1_due,
+            "First 6-month estimate on eFiling",
+            "#/reports/irp6",
+        )
+    )
+
+    # 2nd Provisional Tax (IRP6): financial year-end (e.g. 28/29 Feb)
+    items.append(
+        _entry(
+            "irp6_2",
+            "2nd Provisional Tax (IRP6)",
+            "SARS",
+            fy_end,
+            "Full-year estimate (avoid understatement penalty)",
+            "#/reports/irp6",
+        )
+    )
+
+    # 3rd / Top-Up IRP6 (voluntary): 7 months after FY end (e.g. 30 Sep)
+    prev_fy_end = date(fy_end.year - 1, fy_end.month, min(fy_end.day, 28))
+    if prev_fy_end.month == 2:
+        from calendar import monthrange
+
+        prev_fy_end = date(prev_fy_end.year, 2, monthrange(prev_fy_end.year, 2)[1])
+    topup_due = _add_months_date(date(prev_fy_end.year, prev_fy_end.month, 1), 8) - timedelta(days=1)
+    if (topup_due - today).days < -30:
+        topup_due = _add_months_date(date(fy_end.year, fy_end.month, 1), 8) - timedelta(days=1)
+    items.append(
+        _entry(
+            "irp6_3",
+            "Top-Up Provisional Tax (3rd IRP6)",
+            "SARS",
+            topup_due,
+            "Voluntary interest-free top-up for prior FY",
+            "#/reports/irp6",
+        )
+    )
+
+    # Year-End Odometer & Stock Count
+    vehicles = (
+        db.query(TravelVehicle)
+        .filter(TravelVehicle.is_active.is_(True), TravelVehicle.tax_year_end == fy_end)
+        .all()
+    )
+    if vehicles and all(v.closing_odometer is not None for v in vehicles):
+        ye_note = "Closing odometer recorded — remember stock count"
+    else:
+        ye_note = f"Record {fy_end.strftime('%d %b')} closing odometer & stock count"
+    items.append(
+        _entry(
+            "ye_odometer",
+            "Year-End Odometer & Stock Count",
+            "Year-End",
+            fy_end,
+            ye_note,
+            "#/travel-logbook",
+        )
+    )
+
+    # VAT201 Return (only when VAT-registered)
+    if vat_reg:
+        presets = vat_period_presets(settings.get("vat_period") or "bi-monthly-odd")
+        if presets:
+            pend = date.fromisoformat(presets[0]["end_date"])
+            vat_due = _add_months_date(date(pend.year, pend.month, 1), 1)
+            vat_due = date(vat_due.year, vat_due.month, 25)
+            items.append(
+                _entry(
+                    "vat201",
+                    f"VAT201 Return ({presets[0].get('label', 'Current Period')})",
+                    "SARS",
+                    vat_due,
+                    "eFiling deadline (last business day if paying electronically)",
+                    "#/reports/vat201",
+                )
+            )
+
+    # CIPC Annual Return & Beneficial Ownership reminder
+    reg_no = (settings.get("company_registration_number") or "").strip()
+    cipc_note = (
+        f"Reg {reg_no}: file within 30 business days of registration anniversary"
+        if reg_no
+        else "File Annual Return & Beneficial Ownership on registration anniversary"
+    )
+    items.append(
+        _entry(
+            "cipc_ar",
+            "CIPC Annual Return & Beneficial Ownership",
+            "CIPC",
+            fy_end,
+            cipc_note,
+            "#/settings",
+        )
+    )
+
+    items.sort(key=lambda x: (x["due_date"], x["id"]))
+    return {
+        "items": items[:6],
+        "vat_registered": vat_reg,
+        "fy_label": f"FY{fy_end.year}",
+    }
+
+
 def weekly_revenue(db: Session) -> dict:
     """Last 12 weeks (Monday–Sunday) of income from the ledger."""
     from app.services.terminology import terms_from_db
@@ -1125,6 +1282,12 @@ WIDGETS: dict[str, tuple[str, str, str, Callable[[Session], dict]]] = {
         "Whether every subledger agrees with its control account today",
         books_check,
     ),
+    "sa_compliance_calendar": (
+        "SARS & CIPC Compliance Calendar",
+        "half",
+        "Upcoming SA statutory deadlines: IRP6, VAT201, CIPC & year-end",
+        sa_compliance_calendar,
+    ),
 }
 
 # Cards only a construction company is offered.
@@ -1157,6 +1320,7 @@ DEFAULT_LAYOUT = [
     "recent_invoices",
     "recent_payments",
     "books_check",
+    "sa_compliance_calendar",
 ]
 
 
@@ -1174,6 +1338,7 @@ NONPROFIT_DEFAULT_LAYOUT = [
     "cash_position",
     "job_budget_vs_actual",
     "books_check",
+    "sa_compliance_calendar",
 ]
 
 
@@ -1196,6 +1361,7 @@ CONSTRUCTION_DEFAULT_LAYOUT = [
     "recent_invoices",
     "recent_payments",
     "books_check",
+    "sa_compliance_calendar",
 ]
 
 

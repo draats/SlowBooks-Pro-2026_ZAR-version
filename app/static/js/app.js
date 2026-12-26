@@ -113,6 +113,7 @@ const App = {
         '/expenses':      { page: 'expenses',        label: 'Enter Expenses',     render: () => ExpensesPage.render() },
         '/expenses/:id':      { page: 'expenses',   label: 'Expense',       document: true, render: (id) => App.withDocument(() => ExpensesPage.render(), () => ExpensesPage.showDetail(id)) },
         '/travel-logbook': { page: 'travel-logbook', label: 'Travel Logbook',     render: () => TravelLogbookPage.render() },
+        '/sa-payroll':     { page: 'sa-payroll',     label: 'SA Payroll',         render: () => SaPayrollPage.render() },
         // Phase 10: Quick Wins + Medium Effort Features
         '/budgets':       { page: 'budgets',         label: 'Budget vs Actual',   render: () => BudgetsPage.render() },
         '/bank-rules':    { page: 'bank-rules',      label: 'Bank Rules',         render: () => BankRulesPage.render() },
@@ -4013,6 +4014,152 @@ const App = {
 // (theme toggle, About, search, data-nav). Without this export every one of
 // those guards short-circuits and the static-shell buttons silently no-op.
 window.App = App;
+
+// One-click WhatsApp sharing helper (free wa.me deep link, no paid API).
+// Auto-formats South African numbers (082 555 1234 -> 27825551234).
+const WhatsAppShare = {
+    formatSAPhone(raw) {
+        if (!raw) return '';
+        const s = String(raw).trim();
+        const hadPlus = s.startsWith('+');
+        const digits = s.replace(/\D/g, '');
+        if (!digits) return '';
+        if (digits.length === 10 && digits.startsWith('0')) {
+            return '27' + digits.slice(1);
+        }
+        if (digits.startsWith('27') && digits.length === 11) {
+            return digits;
+        }
+        if (hadPlus || digits.length >= 10) {
+            return digits;
+        }
+        return digits;
+    },
+
+    _bankBlock(reference) {
+        const s = (typeof App !== 'undefined' && App.settings) || {};
+        const acc = (s.invoice_bank_account_number || '').trim();
+        const payLink = (s.invoice_pay_link_url || '').trim();
+        if (!acc && !payLink) return '';
+        const lines = [];
+        if (acc) {
+            lines.push('', 'EFT Banking Details:');
+            if (s.invoice_bank_name) lines.push(`Bank: ${s.invoice_bank_name}`);
+            const holder = s.invoice_bank_account_holder || s.display_name || s.company_name;
+            if (holder) lines.push(`Account Holder: ${holder}`);
+            lines.push(`Account No: ${acc}`);
+            if (s.invoice_bank_branch_code) lines.push(`Branch Code: ${s.invoice_bank_branch_code}`);
+            if (s.invoice_bank_account_type) lines.push(`Account Type: ${s.invoice_bank_account_type}`);
+            if (reference) lines.push(`Reference: ${reference}`);
+        }
+        if (payLink) {
+            const lbl = (s.invoice_pay_link_label || 'Pay Online').trim();
+            lines.push('', `${lbl}: ${payLink}`);
+        }
+        return lines.join('\n');
+    },
+
+    _companyName() {
+        const s = (typeof App !== 'undefined' && App.settings) || {};
+        return s.display_name || s.company_name || 'Us';
+    },
+
+    open(phone, message) {
+        const digits = this.formatSAPhone(phone);
+        const base = digits ? `https://wa.me/${digits}` : 'https://wa.me/';
+        const url = `${base}?text=${encodeURIComponent(message)}`;
+        window.open(url, '_blank', 'noopener');
+    },
+
+    async shareInvoiceById(id) {
+        try {
+            const inv = await API.get(`/invoices/${Number(id)}`);
+            let cust = null;
+            try { cust = await API.get(`/customers/${inv.customer_id}`); } catch (e) {}
+            const s = (typeof App !== 'undefined' && App.settings) || {};
+            const kind = s.vat_registered === 'true' ? 'Tax Invoice' : 'Invoice';
+            const company = this._companyName();
+            const phone = (cust && (cust.mobile || cust.phone)) || '';
+            const bal = parseFloat(inv.balance_due) || 0;
+            const lines = [
+                `Hi ${inv.customer_name || 'there'},`,
+                '',
+                `Please find your ${kind} *#${inv.invoice_number}* from *${company}*.`,
+                `Date: ${formatDate(inv.date)}`,
+            ];
+            if (inv.due_date) lines.push(`Due Date: ${formatDate(inv.due_date)}`);
+            lines.push(`Total: ${formatCurrency(inv.total)}`);
+            if (bal > 0) {
+                lines.push(`Balance Due: *${formatCurrency(bal)}*`);
+                const bank = this._bankBlock(inv.invoice_number);
+                if (bank) lines.push(bank);
+            } else {
+                lines.push('Status: PAID in full — thank you!');
+            }
+            lines.push('', 'Thank you for your business!', company);
+            this.open(phone, lines.join('\n'));
+        } catch (err) {
+            toast(err.message || 'Could not open WhatsApp', 'error');
+        }
+    },
+
+    async shareEstimateById(id) {
+        try {
+            const est = await API.get(`/estimates/${Number(id)}`);
+            let cust = null;
+            try { cust = await API.get(`/customers/${est.customer_id}`); } catch (e) {}
+            const dt = est.doc_type || 'estimate';
+            const label = dt === 'proforma' ? 'Proforma Invoice' : (dt === 'quote' ? 'Quote' : 'Estimate');
+            const company = this._companyName();
+            const phone = (cust && (cust.mobile || cust.phone)) || '';
+            const lines = [
+                `Hi ${est.customer_name || 'there'},`,
+                '',
+                `Please find your ${label} *#${est.estimate_number}* from *${company}*.`,
+                `Date: ${formatDate(est.date)}`,
+            ];
+            if (est.expiration_date) lines.push(`Valid Until: ${formatDate(est.expiration_date)}`);
+            lines.push(`Total: *${formatCurrency(est.total)}*`);
+            if (dt === 'proforma') {
+                const bank = this._bankBlock(est.estimate_number);
+                if (bank) lines.push(bank);
+            }
+            lines.push('', 'Please let us know if you have any questions.', company);
+            this.open(phone, lines.join('\n'));
+        } catch (err) {
+            toast(err.message || 'Could not open WhatsApp', 'error');
+        }
+    },
+
+    async sharePaymentById(id) {
+        try {
+            const p = await API.get(`/payments/${Number(id)}`);
+            let cust = null;
+            try { cust = await API.get(`/customers/${p.customer_id}`); } catch (e) {}
+            const rcpt = `RCPT-${String(p.id).padStart(5, '0')}`;
+            const company = this._companyName();
+            const phone = (cust && (cust.mobile || cust.phone)) || '';
+            const lines = [
+                `Hi ${p.customer_name || 'there'},`,
+                '',
+                `Thank you! We confirm receipt of your payment (*${rcpt}*).`,
+                `Date: ${formatDate(p.date)}`,
+                `Amount Received: *${formatCurrency(p.amount)}*`,
+                `Method: ${p.method || 'EFT'}`,
+            ];
+            if (p.reference || p.check_number) lines.push(`Reference: ${p.reference || p.check_number}`);
+            if ((p.allocations || []).length) {
+                const invList = p.allocations.map(a => `#${a.invoice_number || a.invoice_id}`).join(', ');
+                lines.push(`Applied To: ${invList}`);
+            }
+            lines.push('', `Thank you for your payment!\n${company}`);
+            this.open(phone, lines.join('\n'));
+        } catch (err) {
+            toast(err.message || 'Could not open WhatsApp', 'error');
+        }
+    },
+};
+window.WhatsAppShare = WhatsAppShare;
 
 document.addEventListener('DOMContentLoaded', () => App.init());
 

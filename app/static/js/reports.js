@@ -29,11 +29,13 @@ const ReportsPage = {
         'sales-tax':            { label: 'Sales Tax Report',   open: (p) => ReportsPage.salesTax(p) },
         'vat201':               { label: 'SARS VAT201 Return', open: (p) => ReportsPage.vat201(p) },
         'irp6':                 { label: 'Provisional Tax (IRP6)', open: (p) => ReportsPage.irp6(p) },
+        'dividends-dla':        { label: 'Dividends Tax (DWT) & DLA', open: (p) => ReportsPage.dividendsAndDla(p) },
         'sars-audit-export':    { label: 'SARS Audit Export (5-Year Pack)', open: (p) => ReportsPage.sarsAuditExport(p) },
         'general-ledger':       { label: 'General Ledger',     open: (p) => ReportsPage.generalLedger(p), keep: ['class_id'] },
         'income-by-customer':   { label: () => T('Income by Customer'), open: (p) => ReportsPage.incomeByCustomer(p) },
         'past-customers':       { label: () => Terms.text('Past customers'), open: (p) => ReportsPage.pastCustomers(p) },
         'sales-by-item':        { label: 'Sales by Item',      open: (p) => ReportsPage.salesByItem(p) },
+        'stock-valuation':      { label: 'Stock Valuation & Margin', open: (p) => ReportsPage.stockValuation(p) },
         'purchases-by-item':    { label: 'Purchases by Item',  open: (p) => ReportsPage.purchasesByItem(p) },
         'trial-balance':        { label: 'Trial Balance',      open: (p) => ReportsPage.trialBalance(p) },
         'books-check':          { label: 'Books Check',        open: (p) => ReportsPage.booksCheck(p), asOf: true },
@@ -437,12 +439,14 @@ const ReportsPage = {
             card('ap-aging', 'A/P Aging', 'Outstanding payables by age'),
             card('sales-tax', 'Sales Tax', 'Tax collected by invoice'),
             card('vat201', 'SARS VAT201 Return', 'South African VAT201 summary (Fields 1–4, 14–15, 19–20), ledger reconciliation & CSV export'),
-            card('irp6', 'Provisional Tax (IRP6)', 'Estimated taxable income & SARS tax (SBC, Company 27%, or Sole Proprietor) for 1st & 2nd IRP6 periods'),
+            card('irp6', 'Provisional Tax (IRP6)', 'Estimated taxable income & SARS tax (SBC, Company 27%, Sole Prop, or Turnover Tax ≤ R1m) for 1st & 2nd IRP6 periods'),
+            card('dividends-dla', 'Dividends Tax (DWT) & DLA', '20% Dividends Withholding Tax (DTR01) calculator & Director\'s Loan Account balance with Section 7C warning'),
             card('sars-audit-export', 'SARS Audit Export (5-Year Pack)', 'One ZIP: Trial Balance, General Ledger, VAT201, Sales/Purchases registers & Audit Log (Tax Admin Act)'),
             card('general-ledger', 'General Ledger', 'All journal entries by account'),
             card('income-by-customer', T('Income by Customer'), Terms.isNonprofit() ? 'Contribution totals per donor' : 'Sales totals per customer'),
             card('past-customers', Terms.text('Past customers'), Terms.text('Past customers: a mailing list by service address and last job date')),
             card('sales-by-item', 'Sales by Item', 'What sold, by item: quantity, amount, margin'),
+            card('stock-valuation', 'Stock Valuation & Margin', '28 Feb closing stock value (Qty x Avg Cost vs Retail), gross margin & printable Stock Take Sheet PDF'),
             card('estimate-closing-rate', 'Estimate Closing Rate', Terms.text('Estimates won, lost and still open, by count and dollars, per customer and job type, with the days to a decision')),
             card('purchases-by-item', 'Purchases by Item', 'What was bought, by item: quantity, amount, average cost'),
             card('customer-statement', T('Customer Statement'), Terms.text('Invoice/payment history PDF')),
@@ -507,8 +511,8 @@ const ReportsPage = {
         'cash-flow': 'statements', 'financial-statements': 'statements',
         'statement-of-activities': 'statements', 'statement-of-financial-position': 'statements',
         'fund-balances': 'statements', 'functional-expenses': 'statements',
-        'ar-aging': 'customers', 'sales-tax': 'payroll', 'vat201': 'payroll', 'irp6': 'payroll', 'sars-audit-export': 'payroll', 'income-by-customer': 'customers',
-        'past-customers': 'customers', 'sales-by-item': 'customers',
+        'ar-aging': 'customers', 'sales-tax': 'payroll', 'vat201': 'payroll', 'irp6': 'payroll', 'dividends-dla': 'payroll', 'sars-audit-export': 'payroll', 'income-by-customer': 'customers',
+        'past-customers': 'customers', 'sales-by-item': 'customers', 'stock-valuation': 'vendors',
         'estimate-closing-rate': 'customers', 'customer-statement': 'customers',
         'pledges': 'customers', 'giving-statements': 'customers',
         'ap-aging': 'vendors', 'purchases-by-item': 'vendors', '1099-summary': 'payroll',
@@ -2265,6 +2269,92 @@ const ReportsPage = {
         }, "As Of", true, { reportType: 'balance_sheet', view: 'balance-sheet', prefill, params: bsParams, toolbar: opts.toolbar + ReportsPage._compareToolbar(bsParams, 'Compare to same date last year'), wide: bsParams.compare === 'prior_year' });
     },
 
+    async dividendsAndDla(prefill) {
+        const gross = (prefill && prefill.gross_dividend) || '0';
+        const asOf = (prefill && prefill.as_of) || todayStr();
+        const renderInner = async (g, d) => {
+            const qs = new URLSearchParams({ gross_dividend: String(g || 0), as_of: d });
+            const data = await API.get(`/reports/dividends-and-dla?${qs.toString()}`);
+            const dwt = data.dwt || {};
+            const dla = data.dla || {};
+            const mrows = (dla.movements || []).map(m => `<tr>
+                <td>${formatDate(m.date)}</td>
+                <td>${escapeHtml(m.reference || '—')}</td>
+                <td>${escapeHtml(m.description || '')}</td>
+                <td class="amount">${m.debit > 0 ? formatCurrency(m.debit) : '—'}</td>
+                <td class="amount">${m.credit > 0 ? formatCurrency(m.credit) : '—'}</td>
+            </tr>`).join('');
+            return `
+                <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin-bottom:14px;">
+                    <label style="font-size:12px;">Gross Dividend Declared (R)<br><input id="dwt-gross" type="number" step="0.01" min="0" value="${Number(dwt.gross_dividend || 0)}" style="width:160px;"></label>
+                    <label style="font-size:12px;">As of Date<br><input id="dwt-as-of" type="date" value="${escapeHtml(data.as_of)}" style="width:auto;"></label>
+                    <button type="button" class="btn btn-sm btn-primary" onclick="ReportsPage._reloadDwtDla()">Calculate</button>
+                    <a class="btn btn-sm btn-secondary" href="/api/reports/dividends-and-dla/pdf?${qs.toString()}" target="_blank" rel="noopener">Download DTR01 / DLA PDF</a>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:8px; margin-bottom:14px;">
+                    <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">Gross Dividend</div><div style="font-size:17px; font-weight:700;">${formatCurrency(dwt.gross_dividend)}</div></div>
+                    <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">DWT (20% to SARS)</div><div style="font-size:17px; font-weight:700;">${formatCurrency(dwt.dwt_tax)}</div></div>
+                    <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">Net to Shareholder</div><div style="font-size:17px; font-weight:700;">${formatCurrency(dwt.net_dividend)}</div></div>
+                    <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">DTR01 Due Date</div><div style="font-size:15px; font-weight:700;">${formatDate(dwt.dtr01_due_date)}</div></div>
+                </div>
+                <h3 style="font-size:14px; margin:10px 0 6px;">Director's / Shareholder's Loan Account (DLA)</h3>
+                ${dla.account_name ? `
+                    <div class="card" style="padding:10px; margin-bottom:10px; border-left:4px solid ${dla.section_7c_warning ? '#b45309' : '#1b4332'};">
+                        <strong>${escapeHtml(dla.account_name)}:</strong> ${formatCurrency(dla.abs_balance)}
+                        (${dla.direction === 'director_owes_company' ? 'Director owes company' : (dla.direction === 'company_owes_director' ? 'Company owes director' : 'Balanced')})
+                        ${dla.section_7c_warning ? `<div style="margin-top:4px; font-size:12px; color:#92400e;">${escapeHtml(dla.section_7c_warning)}</div>` : ''}
+                    </div>
+                    <div class="table-container"><table>
+                        <thead><tr><th>Date</th><th>Ref</th><th>Description</th><th class="amount">Debit</th><th class="amount">Credit</th></tr></thead>
+                        <tbody>${mrows || '<tr><td colspan="5" style="text-align:center; padding:12px;">No movements yet.</td></tr>'}</tbody>
+                    </table></div>` : `<div class="card" style="padding:10px; font-size:12px; color:var(--text-muted);">No Director's / Shareholder's Loan account matched in the Chart of Accounts. Add one (e.g. <em>Director's Loan Account</em>) to track loan balances and Section 7C warnings.</div>`}`;
+        };
+        const html = await renderInner(gross, asOf);
+        openModal('Dividends Tax (DWT / DTR01) & Director\'s Loan', `<div id="dwt-dla-body">${html}</div>`, { wide: true });
+        ReportsPage._reloadDwtDla = async () => {
+            const g = document.getElementById('dwt-gross')?.value || '0';
+            const d = document.getElementById('dwt-as-of')?.value || todayStr();
+            const box = document.getElementById('dwt-dla-body');
+            if (box) box.innerHTML = await renderInner(g, d);
+        };
+    },
+
+    async stockValuation(prefill) {
+        const asOf = (prefill && prefill.as_of) || todayStr();
+        const data = await API.get(`/reports/stock-valuation?as_of=${encodeURIComponent(asOf)}`);
+        const s = data.summary || {};
+        const rows = (data.items || []).map(it => `<tr>
+            <td>${escapeHtml(it.code || '—')}</td>
+            <td><strong>${escapeHtml(it.name)}</strong></td>
+            <td class="amount">${Number(it.quantity_on_hand || 0).toLocaleString()}</td>
+            <td class="amount">${formatCurrency(it.avg_cost)}</td>
+            <td class="amount">${formatCurrency(it.rate)}</td>
+            <td class="amount">${formatCurrency(it.stock_value)}</td>
+            <td class="amount">${formatCurrency(it.retail_value)}</td>
+            <td class="amount">${formatCurrency(it.potential_margin)}</td>
+            <td class="amount">${it.margin_pct != null ? `${Number(it.margin_pct).toFixed(1)}%` : '—'}</td>
+        </tr>`).join('');
+        const body = `
+            <div class="toolbar" style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <label style="font-size:12px;">As of <input type="date" id="sv-as-of" value="${escapeHtml(data.as_of)}" style="width:auto;"></label>
+                <a class="btn btn-sm btn-primary" href="/api/reports/stock-valuation/pdf?as_of=${encodeURIComponent(data.as_of)}" target="_blank" rel="noopener">Valuation PDF</a>
+                <a class="btn btn-sm btn-secondary" href="/api/reports/stock-take-sheet/pdf?as_of=${encodeURIComponent(data.as_of)}&amp;include_system_qty=true" target="_blank" rel="noopener">Count Sheet PDF</a>
+                <a class="btn btn-sm btn-secondary" href="/api/reports/stock-take-sheet/pdf?as_of=${encodeURIComponent(data.as_of)}&amp;include_system_qty=false" target="_blank" rel="noopener">Blind Count PDF</a>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:8px; margin-bottom:12px;">
+                <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">Active SKUs</div><div style="font-size:18px; font-weight:700;">${s.sku_count || 0}</div></div>
+                <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">Total Units</div><div style="font-size:18px; font-weight:700;">${Number(s.total_units || 0).toLocaleString()}</div></div>
+                <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">Stock Value (Cost)</div><div style="font-size:18px; font-weight:700;">${formatCurrency(s.total_stock_value || 0)}</div></div>
+                <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">Retail Value</div><div style="font-size:18px; font-weight:700;">${formatCurrency(s.total_retail_value || 0)}</div></div>
+                <div class="card" style="padding:10px;"><div style="font-size:11px; color:var(--text-muted);">Potential Margin</div><div style="font-size:18px; font-weight:700;">${formatCurrency(s.potential_gross_margin || 0)}${s.gross_margin_pct != null ? ` <span style="font-size:12px; color:var(--text-muted);">(${Number(s.gross_margin_pct).toFixed(1)}%)</span>` : ''}</div></div>
+            </div>
+            <div class="table-container"><table>
+                <thead><tr><th>Code</th><th>Product</th><th class="amount">Qty</th><th class="amount">Avg Cost</th><th class="amount">Retail Price</th><th class="amount">Stock Value</th><th class="amount">Retail Value</th><th class="amount">Margin</th><th class="amount">Margin %</th></tr></thead>
+                <tbody>${rows || '<tr><td colspan="9" style="text-align:center; padding:16px;">No active inventory-tracked items found.</td></tr>'}</tbody>
+            </table></div>`;
+        openModal('Stock Valuation & Margin Report', body, { wide: true });
+    },
+
     async irp6(prefill) {
         const profile = (prefill && prefill.entity_profile) || 'sbc';
         const firstPaid = (prefill && prefill.first_payment_paid) || '0';
@@ -2284,12 +2374,14 @@ const ReportsPage = {
                             <option value="sbc" ${data.entity_profile === 'sbc' ? 'selected' : ''}>Small Business Corporation (SBC)</option>
                             <option value="company" ${data.entity_profile === 'company' ? 'selected' : ''}>Standard Company (27%)</option>
                             <option value="individual" ${data.entity_profile === 'individual' ? 'selected' : ''}>Sole Proprietor / Individual</option>
+                            <option value="turnover" ${data.entity_profile === 'turnover' ? 'selected' : ''}>Turnover Tax (Micro Business ≤ R1m)</option>
                         </select></div>
                     <div><label style="font-size:11px; display:block; font-weight:600;">Tax Year (ending)</label>
                         <input id="irp6-year" type="number" min="2020" max="2040" value="${data.tax_year}" style="width:90px;" onchange="ReportsPage._reloadIrp6()"></div>
                     <div><label style="font-size:11px; display:block; font-weight:600;">1st Payment Already Paid (R)</label>
                         <input id="irp6-p1-paid" type="number" step="0.01" min="0" value="${p2.first_payment_paid || 0}" style="width:130px;" onchange="ReportsPage._reloadIrp6()"></div>
                     <button type="button" class="btn btn-sm btn-primary" onclick="ReportsPage._reloadIrp6()">Recalculate</button>
+                    <a class="btn btn-sm btn-secondary" href="/api/reports/irp6/pdf?${qs.toString()}" target="_blank" rel="noopener">Download IRP6 PDF</a>
                 </div>
                 <p style="font-size:12px; color:var(--gray-500); margin-bottom:12px;">
                     Financial Year: <strong>${formatDate(data.fy_start)} &mdash; ${formatDate(data.fy_end)}</strong> (FY${data.tax_year}) &middot; ${escapeHtml(data.entity_profile_label)}
@@ -2314,6 +2406,17 @@ const ReportsPage = {
                     </tbody>
                 </table></div>
                 <p style="font-size:11px; color:var(--text-muted);">${escapeHtml(data.disclaimer || '')}</p>
+                ${(data.comparison || []).length ? `
+                <div class="table-container" style="margin-top:12px;"><table>
+                    <thead><tr><th>4-Way SA Regime Comparison</th><th>Tax Base</th><th class="amount">Projected Base</th><th class="amount">Est. Annual Tax</th><th>Eligibility</th></tr></thead>
+                    <tbody>${data.comparison.map(c => `<tr${c.profile === data.entity_profile ? ' style="background:#e3f4ea; font-weight:600;"' : ''}>
+                        <td>${escapeHtml(c.label)}</td>
+                        <td>${escapeHtml(c.base_label)}</td>
+                        <td class="amount">${formatCurrency(c.base)}</td>
+                        <td class="amount">${formatCurrency(c.estimated_tax)}</td>
+                        <td>${c.eligible ? '<span style="color:var(--text-success);">Eligible</span>' : '<span style="color:var(--text-danger);">Exceeds R1m</span>'}</td>
+                    </tr>`).join('')}</tbody>
+                </table></div>` : ''}
                 <hr style="margin:18px 0; border:0; border-top:1px solid var(--gray-200);">
                 <div id="irp6-compare-box">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
@@ -2544,6 +2647,7 @@ const ReportsPage = {
             return `
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                     <div>
+                        <a class="btn btn-sm btn-primary" href="/api/reports/vat201/pdf?${qs}" target="_blank" rel="noopener" style="margin-right:6px;">Download VAT201 PDF</a>
                         <a class="btn btn-sm btn-secondary" href="/api/reports/vat201/csv?${qs}" download>Export VAT201 CSV</a>
                         <select style="margin-left:8px; width:auto;" onchange="ReportsPage._rerunWith({basis: this.value})">
                             <option value="invoice" ${b === 'invoice' ? 'selected' : ''}>Invoice Basis (Accrual)</option>

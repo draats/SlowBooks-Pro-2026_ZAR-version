@@ -617,3 +617,32 @@ def vat201_csv(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": content_disposition(filename)},
     )
+
+
+@router.get("/vat201/pdf")
+def vat201_pdf(
+    start_date: Optional[date] = Query(default=None),
+    end_date: Optional[date] = Query(default=None),
+    basis: Optional[str] = Query(default=None),
+    download: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    """Render a print-ready forest-green A4 SARS VAT201 Return PDF."""
+    from app.services.pdf_service import _render, render_pdf
+
+    data = _build_vat201(db, start_date, end_date, basis)
+    settings = get_all_settings(db)
+    html = _render(
+        "vat201_pdf.html",
+        settings,
+        data=data,
+        generated_on=date.today(),
+    )
+    pdf_bytes = render_pdf(html)
+    filename = f"SARS_VAT201_{data['start_date']}_to_{data['end_date']}.pdf"
+    disposition = "attachment" if download else "inline"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": content_disposition(filename, disposition)},
+    )

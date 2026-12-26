@@ -39,6 +39,7 @@ const PaymentsPage = {
                     <td class="amount">${unapplied > 0 ? formatCurrency(unapplied) : ''}</td>
                     <td class="actions">
                         <button class="btn btn-sm btn-secondary" onclick="PaymentsPage.view(${p.id})">View</button>
+                        ${!p.is_voided ? `<button class="btn btn-sm btn-secondary" onclick="window.open('/api/payments/${p.id}/receipt/pdf','_blank')">Receipt PDF</button>` : ''}
                     </td>
                 </tr>`;
             }
@@ -109,6 +110,8 @@ const PaymentsPage = {
             ${typeof RecordAttachments === 'undefined' ? '' : RecordAttachments.html('payment', p.id)}
             ${typeof activityPanelHtml === 'undefined' ? '' : activityPanelHtml('payment', p.id)}
             <div class="form-actions">
+                <button class="btn btn-primary" onclick="window.open('/api/payments/${p.id}/receipt/pdf','_blank')">Receipt (PDF)</button>
+                ${!p.is_voided ? `<button class="btn btn-secondary" onclick="WhatsAppShare.sharePaymentById(${p.id})">WhatsApp</button>` : ''}
                 ${ack && ack.eligible ? `<button class="btn btn-secondary" onclick="window.open('/api/donors/gifts/payment/${p.id}/acknowledgment/pdf','_blank')">Acknowledgment (PDF)</button>
                 <button class="btn btn-secondary" onclick="Donors.emailAcknowledgment('payment', ${p.id})">Email Acknowledgment</button>` : ''}
                 ${!p.is_voided ? `<button data-destructive class="btn btn-danger" onclick="PaymentsPage.void(${p.id}, ${p.has_provider_fee ? 'true' : 'false'})">Void Payment</button>` : ''}

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>Physical Stock Take Sheet — {{ data.as_of | fdate }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: A4; margin: 0.45in 0.5in 0.55in 0.5in; }
+    @page { @top-center { content: {{ ('Stock Take Sheet · ' ~ data.as_of)|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 8.6pt;
+        color: #1a2420;
+        line-height: 1.4;
+        margin: 0;
+        padding: 0;
+    }
+
+    .brand-bar { height: 5px; background: #1b4332; border-radius: 3px; margin-bottom: 16px; }
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 18px;
+        padding-bottom: 12px;
+        margin-bottom: 14px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; }
+    .company-logo { display: block; max-height: 54px; max-width: 160px; width: auto; height: auto; object-fit: contain; }
+    .company-name { font-size: 14pt; font-weight: 700; color: #1b4332; margin: 0 0 2px 0; }
+    .company-info { font-size: 7.8pt; color: #4f5d57; }
+    .doc-title { text-align: right; flex: 0 0 auto; }
+    .doc-title h1 { font-size: 15pt; font-weight: 700; color: #1b4332; margin: 0; letter-spacing: 0.03em; }
+    .doc-sub { font-size: 8.5pt; font-weight: 600; color: #2d6a4f; margin-top: 2px; }
+
+    .meta-strip {
+        display: flex;
+        gap: 16px;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-left: 4px solid #1b4332;
+        border-radius: 4px;
+        padding: 8px 12px;
+        margin-bottom: 14px;
+        font-size: 8.2pt;
+    }
+    .meta-strip span strong { color: #1b4332; }
+
+    table.count-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+    table.count-table thead th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 7px 8px;
+        font-size: 7.4pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        text-align: left;
+    }
+    table.count-table thead th.r { text-align: right; }
+    table.count-table thead th.c { text-align: center; }
+    table.count-table tbody td {
+        padding: 10px 8px;
+        font-size: 8.5pt;
+        border: 1px solid #d5e2db;
+        vertical-align: middle;
+    }
+    table.count-table tbody tr:nth-child(even) { background: #f8fbf9; }
+    table.count-table tbody td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.count-table tbody td.write-in { background: #ffffff; height: 28px; }
+
+    .signoff {
+        margin-top: 20px;
+        padding: 14px 16px;
+        border: 1px solid #b7d3c5;
+        border-top: 3px solid #1b4332;
+        border-radius: 5px;
+        background: #f8fbf9;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .signoff-title {
+        font-size: 8pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #1b4332;
+        margin-bottom: 16px;
+    }
+    .sig-grid { width: 100%; border-collapse: collapse; }
+    .sig-grid td { width: 33.3%; padding-right: 16px; vertical-align: bottom; }
+    .sig-grid td:last-child { padding-right: 0; }
+    .sig-line {
+        border-top: 1px solid #4f5d57;
+        padding-top: 4px;
+        margin-top: 26px;
+        font-size: 7.5pt;
+        color: #4f5d57;
+        font-weight: 600;
+    }
+</style>
+</head>
+<body>
+    <div class="brand-bar"></div>
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="Logo">{% endif %}
+            <div>
+                <div class="company-name">{{ company.display_name or company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_reg_number %}Reg No: {{ company.company_reg_number }}{% endif %}
+                    {% if company.company_vat_number %} &middot; VAT No: {{ company.company_vat_number }}{% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>STOCK TAKE SHEET</h1>
+            <div class="doc-sub">{% if include_system_qty %}Physical Count Checklist{% else %}Blind Count Clipboard Sheet{% endif %}</div>
+        </div>
+    </div>
+
+    <div class="meta-strip">
+        <span><strong>Count Date:</strong> {{ data.as_of | fdate }}</span>
+        <span><strong>Total SKUs:</strong> {{ data.summary.sku_count }}</span>
+        <span><strong>Location / Store:</strong> ________________________</span>
+    </div>
+
+    <table class="count-table">
+        <thead>
+            <tr>
+                <th style="width:76px;">Code</th>
+                <th>Product</th>
+                {% if include_system_qty %}<th class="r" style="width:76px;">System Qty</th>{% endif %}
+                <th class="c" style="width:86px;">Physical Count</th>
+                {% if include_system_qty %}<th class="c" style="width:72px;">Variance</th>{% endif %}
+                <th style="width:140px;">Notes / Condition</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for it in data['items'] %}
+            <tr>
+                <td>{{ it.code or '—' }}</td>
+                <td><strong>{{ it.name }}</strong></td>
+                {% if include_system_qty %}<td class="r">{{ '%g'|format(it.quantity_on_hand) }}</td>{% endif %}
+                <td class="write-in"></td>
+                {% if include_system_qty %}<td class="write-in"></td>{% endif %}
+                <td class="write-in"></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ 6 if include_system_qty else 4 }}" style="text-align:center; padding:18px; color:#5c6b64;">No active inventory-tracked items found.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="signoff">
+        <div class="signoff-title">Physical Count Certification (28 Feb Year-End / Stock Take)</div>
+        <div style="font-size:7.8pt; color:#4f5d57; margin-bottom:8px;">I confirm that the physical quantities recorded above represent an accurate count of all saleable stock on hand as of {{ data.as_of | fdate }}.</div>
+        <table class="sig-grid">
+            <tr>
+                <td><div class="sig-line">Counted By (Name &amp; Signature)</div></td>
+                <td><div class="sig-line">Verified By (Name &amp; Signature)</div></td>
+                <td><div class="sig-line">Date &amp; Time Completed</div></td>
+            </tr>
+        </table>
+    </div>
+</body>
+</html>

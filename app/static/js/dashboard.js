@@ -271,6 +271,39 @@ const DashboardPage = {
                 <div style="font-size:8.5px;color:var(--gray-500);margin-top:2px;line-height:1.1">${escapeHtml(x.day_num)}<br><span style="font-size:7.5px;opacity:0.8">${escapeHtml(x.short_day)}</span></div></div>`).join('')}</div>${d.note ? `
                 <div class="dash-card__note" style="font-size:11px;color:var(--gray-500);margin-top:4px">${escapeHtml(d.note)}</div>` : ''}`;
         },
+        sa_compliance_calendar(d) {
+            const items = (d && d.items) || [];
+            if (!items.length) return '<div style="color:var(--gray-500);font-size:12px">No upcoming statutory deadlines.</div>';
+            const catColors = {
+                'SARS': 'background:#e3f4ea;color:#1b4332;border:1px solid #b7d3c5;',
+                'CIPC': 'background:#e0f2fe;color:#075985;border:1px solid #bae6fd;',
+                'Year-End': 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;',
+            };
+            return `<div style="display:flex;flex-direction:column;gap:6px;">
+                ${items.map(it => {
+                    const pillStyle = catColors[it.category] || 'background:var(--gray-100);color:var(--gray-700);';
+                    const du = Number(it.days_until);
+                    const badge = du < 0
+                        ? `<span style="color:#dc2626;font-weight:700;font-size:11px;">Overdue by ${Math.abs(du)}d</span>`
+                        : (du === 0
+                            ? `<span style="color:#b45309;font-weight:700;font-size:11px;">Due today</span>`
+                            : (du <= 30
+                                ? `<span style="color:#b45309;font-weight:600;font-size:11px;">In ${du}d</span>`
+                                : `<span style="color:var(--gray-500);font-size:11px;">In ${du}d</span>`));
+                    return `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:6px 8px;border:1px solid var(--gray-200);border-radius:5px;font-size:12px;">
+                        <div style="min-width:0;flex:1;">
+                            <span style="display:inline-block;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;margin-right:6px;${pillStyle}">${escapeHtml(it.category || '')}</span>
+                            <a href="${escapeHtml(it.route || '#/dashboard')}" style="font-weight:600;color:inherit;text-decoration:underline;">${escapeHtml(it.title || '')}</a>
+                            ${it.note ? `<div style="font-size:11px;color:var(--gray-500);margin-top:2px;">${escapeHtml(it.note)}</div>` : ''}
+                        </div>
+                        <div style="text-align:right;white-space:nowrap;flex:0 0 auto;">
+                            <div style="font-weight:600;font-size:11.5px;">${escapeHtml(it.due_label || it.due_date || '')}</div>
+                            ${badge}
+                        </div>
+                    </div>`;
+                }).join('')}
+            </div>`;
+        },
         recent_invoices(d) {
             if (!d.items.length) return '<div style="color:var(--gray-500);font-size:12px">No invoices yet.</div>';
             return `<table class="data-table" style="font-size:12px"><thead><tr><th scope="col">#</th><th scope="col">${T('Customer')}</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col" class="amount">Total</th></tr></thead>

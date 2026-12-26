@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>SARS Provisional Tax (IRP6) FY{{ data.tax_year }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.5in 0.6in 0.55in 0.6in; }
+    @page { @top-center { content: {{ ('SARS IRP6 Provisional Tax FY' ~ data.tax_year)|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 9pt;
+        color: #1a2420;
+        line-height: 1.42;
+        margin: 0;
+        padding: 0;
+    }
+
+    .brand-bar { height: 5px; background: #1b4332; border-radius: 3px; margin-bottom: 18px; }
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        padding-bottom: 14px;
+        margin-bottom: 18px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; }
+    .company-logo { display: block; max-height: 60px; max-width: 175px; width: auto; height: auto; object-fit: contain; }
+    .company-name { font-size: 15pt; font-weight: 700; color: #1b4332; margin: 0 0 3px 0; }
+    .company-info { font-size: 8pt; color: #4f5d57; line-height: 1.4; }
+    .company-reg { margin-top: 3px; font-size: 7.8pt; color: #2d6a4f; font-weight: 600; }
+
+    .doc-title { text-align: right; flex: 0 0 auto; }
+    .doc-title h1 { font-size: 16pt; font-weight: 700; color: #1b4332; margin: 0; letter-spacing: 0.04em; }
+    .doc-sub { font-size: 8.8pt; font-weight: 600; color: #2d6a4f; margin-top: 2px; }
+    .meta-table { margin: 6px 0 0 auto; border-collapse: collapse; }
+    .meta-table th { padding: 1.5px 8px 1.5px 0; font-size: 7.8pt; font-weight: 600; color: #5c6b64; text-align: right; white-space: nowrap; }
+    .meta-table td { padding: 1.5px 0; font-size: 8.2pt; font-weight: 600; color: #1a2420; text-align: right; white-space: nowrap; }
+
+    .profile-banner {
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-left: 4px solid #1b4332;
+        border-radius: 5px;
+        padding: 10px 14px;
+        margin-bottom: 18px;
+        font-size: 8.5pt;
+        color: #1a2420;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .profile-banner strong { color: #1b4332; }
+
+    table.irp6-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    table.irp6-table thead th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 8px 10px;
+        font-size: 7.6pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        text-align: left;
+    }
+    table.irp6-table thead th.r { text-align: right; }
+    table.irp6-table tbody td {
+        padding: 7px 10px;
+        font-size: 8.6pt;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    table.irp6-table tbody td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.irp6-table tbody tr:nth-child(even) { background: #f8fbf9; }
+    table.irp6-table tbody tr.subtotal td { background: #f2f7f4; font-weight: 700; color: #1b4332; }
+    table.irp6-table tbody tr.due-row td {
+        background: #e3f4ea;
+        font-weight: 700;
+        color: #1b4332;
+        font-size: 9.6pt;
+        border-top: 2px solid #1b4332;
+        border-bottom: 2px solid #1b4332;
+        padding: 9px 10px;
+    }
+
+    .disclaimer-box {
+        margin-top: 18px;
+        padding: 11px 14px;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        font-size: 8pt;
+        color: #4f5d57;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .disclaimer-box strong { color: #1b4332; }
+</style>
+</head>
+<body>
+    <div class="brand-bar"></div>
+
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="">{% endif %}
+            <div>
+                <div class="company-name">{{ company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
+                    {% if company.company_city or company.company_state or company.company_zip %}{{ company.company_city or '' }}{% if company.company_city and (company.company_state or company.company_zip) %}, {% endif %}{{ company.company_state or '' }} {{ company.company_zip or '' }}<br>{% endif %}
+                    {% if company.company_phone %}{{ company.company_phone }}{% if company.company_email %} &middot; {{ company.company_email }}{% endif %}{% elif company.company_email %}{{ company.company_email }}{% endif %}
+                </div>
+                {% if data.company_reg_number or data.company_tax_id or company.company_registration_number or company.company_tax_id %}
+                <div class="company-reg">
+                    {% set reg_no = data.company_reg_number or company.company_registration_number %}
+                    {% set tax_no = data.company_tax_id or company.company_tax_id %}
+                    {% if reg_no %}Reg No: {{ reg_no }}{% endif %}
+                    {% if reg_no and tax_no %} &middot; {% endif %}
+                    {% if tax_no %}Income Tax Ref: {{ tax_no }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>PROVISIONAL TAX (IRP6)</h1>
+            <div class="doc-sub">Estimate Worksheet &middot; FY{{ data.tax_year }}</div>
+            <table class="meta-table">
+                <tr><th>Financial Year:</th><td>{{ data.fy_start }} to {{ data.fy_end }}</td></tr>
+                <tr><th>As Of:</th><td>{{ data.as_of }}</td></tr>
+                <tr><th>Generated:</th><td>{{ generated_on | fdate }}</td></tr>
+            </table>
+        </div>
+    </div>
+
+    <div class="profile-banner">
+        <strong>Taxpayer Profile:</strong> {{ data.entity_profile_label }}
+        &nbsp;&middot;&nbsp;
+        <strong>Financial Year:</strong> {{ data.fy_start }} &ndash; {{ data.fy_end }}
+    </div>
+
+    {% set p1 = data.period_1 %}
+    {% set p2 = data.period_2 %}
+    <table class="irp6-table">
+        <thead>
+            <tr>
+                <th>Provisional Tax Schedule</th>
+                <th class="r" style="width:170px;">1st Period (6 Months)</th>
+                <th class="r" style="width:170px;">2nd Period (Full Year)</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td>Period Dates</td><td class="r">{{ p1.start_date }} to {{ p1.end_date }}</td><td class="r">{{ data.fy_start }} to {{ p2.end_date }}</td></tr>
+            <tr><td><strong>SARS Due Date</strong></td><td class="r"><strong>{{ p1.due_date }}</strong></td><td class="r"><strong>{{ p2.due_date }}</strong></td></tr>
+            <tr><td>Revenue / Income</td><td class="r">{{ p1.income | currency }}</td><td class="r">{{ p2.ytd_income | currency }}</td></tr>
+            <tr><td>Cost of Goods Sold</td><td class="r">{{ p1.cogs | currency }}</td><td class="r">{{ p2.ytd_cogs | currency }}</td></tr>
+            <tr><td>Operating Expenses</td><td class="r">{{ p1.expenses | currency }}</td><td class="r">{{ p2.ytd_expenses | currency }}</td></tr>
+            <tr class="subtotal"><td>Actual Net Profit (YTD)</td><td class="r">{{ p1.actual_net_profit | currency }}</td><td class="r">{{ p2.ytd_net_profit | currency }}</td></tr>
+            <tr><td>Estimated Annual Taxable Income</td><td class="r">{{ p1.annualized_taxable_income | currency }}</td><td class="r">{{ p2.projected_annual_taxable_income | currency }}</td></tr>
+            <tr><td>Estimated Full-Year Income Tax</td><td class="r">{{ p1.estimated_annual_tax | currency }}</td><td class="r">{{ p2.estimated_annual_tax | currency }}</td></tr>
+            <tr><td>Less: 1st Provisional Tax Already Paid</td><td class="r">&mdash;</td><td class="r">{{ p2.first_payment_paid | currency }}</td></tr>
+            <tr class="due-row">
+                <td>Estimated IRP6 Payment Due</td>
+                <td class="r">{{ p1.estimated_payment | currency }}</td>
+                <td class="r">{{ p2.estimated_payment | currency }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="disclaimer-box">
+        <strong>Important Notice:</strong> {{ data.disclaimer }}
+    </div>
+</body>
+</html>

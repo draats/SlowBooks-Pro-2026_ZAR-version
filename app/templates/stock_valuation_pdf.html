@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>Stock Valuation &amp; Margin Report — {{ data.as_of | fdate }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: A4; margin: 0.45in 0.5in 0.55in 0.5in; }
+    @page { @top-center { content: {{ ('Stock Valuation & Margin · As of ' ~ data.as_of)|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 8.6pt;
+        color: #1a2420;
+        line-height: 1.4;
+        margin: 0;
+        padding: 0;
+    }
+
+    .brand-bar { height: 5px; background: #1b4332; border-radius: 3px; margin-bottom: 16px; }
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 18px;
+        padding-bottom: 12px;
+        margin-bottom: 14px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; }
+    .company-logo { display: block; max-height: 54px; max-width: 160px; width: auto; height: auto; object-fit: contain; }
+    .company-name { font-size: 14pt; font-weight: 700; color: #1b4332; margin: 0 0 2px 0; }
+    .company-info { font-size: 7.8pt; color: #4f5d57; line-height: 1.35; }
+    .doc-title { text-align: right; flex: 0 0 auto; }
+    .doc-title h1 { font-size: 15pt; font-weight: 700; color: #1b4332; margin: 0; letter-spacing: 0.03em; }
+    .doc-sub { font-size: 8.5pt; font-weight: 600; color: #2d6a4f; margin-top: 2px; }
+
+    .kpi-grid {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 16px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .kpi {
+        flex: 1;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-top: 3px solid #1b4332;
+        border-radius: 5px;
+        padding: 8px 10px;
+    }
+    .kpi-label { font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #2d6a4f; }
+    .kpi-value { font-size: 12pt; font-weight: 700; color: #1b4332; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    table.val-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    table.val-table thead th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 7px 7px;
+        font-size: 7.2pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        text-align: left;
+    }
+    table.val-table thead th.r { text-align: right; }
+    table.val-table tbody td {
+        padding: 6px 7px;
+        font-size: 8.1pt;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    table.val-table tbody td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.val-table tbody tr:nth-child(even) { background: #f8fbf9; }
+    table.val-table tfoot td {
+        background: #e3f4ea;
+        font-weight: 700;
+        color: #1b4332;
+        padding: 8px 7px;
+        border-top: 2px solid #1b4332;
+        border-bottom: 2px solid #1b4332;
+        font-size: 8.4pt;
+    }
+    table.val-table tfoot td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    .note-box {
+        margin-top: 14px;
+        padding: 10px 12px;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-left: 4px solid #2d6a4f;
+        border-radius: 4px;
+        font-size: 7.8pt;
+        color: #4f5d57;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .note-box strong { color: #1b4332; }
+</style>
+</head>
+<body>
+    {% set cur = (company.home_currency or 'ZAR') %}
+    <div class="brand-bar"></div>
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="Logo">{% endif %}
+            <div>
+                <div class="company-name">{{ company.display_name or company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}{% if company.company_city %}, {{ company.company_city }}{% endif %}<br>{% endif %}
+                    {% if company.company_reg_number %}Reg No: {{ company.company_reg_number }}{% endif %}
+                    {% if company.company_vat_number %} &middot; VAT No: {{ company.company_vat_number }}{% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>STOCK VALUATION</h1>
+            <div class="doc-sub">&amp; Gross Margin Report</div>
+            <div style="font-size:8pt; color:#4f5d57; margin-top:4px;"><strong>As of:</strong> {{ data.as_of | fdate }}</div>
+        </div>
+    </div>
+
+    <div class="kpi-grid">
+        <div class="kpi">
+            <div class="kpi-label">Active SKUs</div>
+            <div class="kpi-value">{{ data.summary.sku_count }}</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Total Units</div>
+            <div class="kpi-value">{{ '%g'|format(data.summary.total_units) }}</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Stock Value (Cost)</div>
+            <div class="kpi-value">{{ data.summary.total_stock_value | currency(cur) }}</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Retail Value</div>
+            <div class="kpi-value">{{ data.summary.total_retail_value | currency(cur) }}</div>
+        </div>
+        <div class="kpi">
+            <div class="kpi-label">Potential Margin</div>
+            <div class="kpi-value">{{ data.summary.potential_gross_margin | currency(cur) }}{% if data.summary.gross_margin_pct is not none %} <span style="font-size:8.5pt; color:#2d6a4f;">({{ '%.1f'|format(data.summary.gross_margin_pct) }}%)</span>{% endif %}</div>
+        </div>
+    </div>
+
+    <table class="val-table">
+        <thead>
+            <tr>
+                <th style="width:72px;">Code</th>
+                <th>Product</th>
+                <th class="r" style="width:58px;">Qty</th>
+                <th class="r" style="width:76px;">Avg Cost</th>
+                <th class="r" style="width:76px;">Retail Price</th>
+                <th class="r" style="width:86px;">Stock Value</th>
+                <th class="r" style="width:86px;">Retail Value</th>
+                <th class="r" style="width:84px;">Margin</th>
+                <th class="r" style="width:52px;">Margin %</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for it in data['items'] %}
+            <tr>
+                <td>{{ it.code or '—' }}</td>
+                <td><strong>{{ it.name }}</strong></td>
+                <td class="r">{{ '%g'|format(it.quantity_on_hand) }}</td>
+                <td class="r">{{ it.avg_cost | currency(cur) }}</td>
+                <td class="r">{{ it.rate | currency(cur) }}</td>
+                <td class="r">{{ it.stock_value | currency(cur) }}</td>
+                <td class="r">{{ it.retail_value | currency(cur) }}</td>
+                <td class="r">{{ it.potential_margin | currency(cur) }}</td>
+                <td class="r">{% if it.margin_pct is not none %}{{ '%.1f'|format(it.margin_pct) }}%{% else %}&mdash;{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="9" style="text-align:center; padding:18px; color:#5c6b64;">No active inventory-tracked items found.</td></tr>
+            {% endfor %}
+        </tbody>
+        {% if data['items'] %}
+        <tfoot>
+            <tr>
+                <td colspan="2">Totals ({{ data.summary.sku_count }} items)</td>
+                <td class="r">{{ '%g'|format(data.summary.total_units) }}</td>
+                <td class="r"></td>
+                <td class="r"></td>
+                <td class="r">{{ data.summary.total_stock_value | currency(cur) }}</td>
+                <td class="r">{{ data.summary.total_retail_value | currency(cur) }}</td>
+                <td class="r">{{ data.summary.potential_gross_margin | currency(cur) }}</td>
+                <td class="r">{% if data.summary.gross_margin_pct is not none %}{{ '%.1f'|format(data.summary.gross_margin_pct) }}%{% else %}&mdash;{% endif %}</td>
+            </tr>
+        </tfoot>
+        {% endif %}
+    </table>
+
+    <div class="note-box">
+        <strong>SARS Section 22 Closing Stock Note:</strong> Retain this signed valuation alongside your physical stock count sheet for mandatory year-end (28/29 February) trading stock records under the Income Tax Act and Tax Administration Act (5-year retention period). Values use weighted-average unit cost (falling back to standard item cost where average cost is zero).
+    </div>
+</body>
+</html>

@@ -2,7 +2,7 @@ from datetime import date as dt_date, datetime
 from decimal import Decimal
 from typing import Annotated, Optional
 
-from pydantic import BaseModel, BeforeValidator, StringConstraints
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
 from app.schemas.common import NonBlankName, StrictModel, _blank_to_none
 from app.schemas.invoices import RateOut
 
@@ -183,3 +183,50 @@ class LowStockResponse(BaseModel):
     shortage: Decimal
 
     model_config = {"from_attributes": True}
+
+
+# -------- ZAR Tier 2: Bill of Materials / Recipe Costing --------
+
+
+class BomComponentIn(StrictModel):
+    component_item_id: int
+    quantity: Decimal = Field(gt=0)
+    notes: Optional[str] = Field(None, max_length=200)
+
+
+class BomUpdateRequest(StrictModel):
+    components: list[BomComponentIn] = Field(default_factory=list, max_length=200)
+    sync_item_cost: bool = True
+
+
+class BomComponentOut(BaseModel):
+    id: int
+    component_item_id: int
+    component_name: str
+    component_code: Optional[str] = None
+    quantity: Decimal
+    unit_cost: Decimal
+    line_cost: Decimal
+    track_inventory: bool
+    quantity_on_hand: Decimal
+    notes: Optional[str] = None
+
+
+class BomResponse(BaseModel):
+    item_id: int
+    item_name: str
+    item_code: Optional[str] = None
+    track_inventory: bool
+    rate: Decimal
+    current_cost: Decimal
+    bom_unit_cost: Decimal
+    gross_margin_amount: Decimal
+    gross_margin_pct: Optional[Decimal] = None
+    max_buildable_units: Optional[int] = None
+    components: list[BomComponentOut] = []
+
+
+class BomBuildRequest(StrictModel):
+    quantity: Decimal = Field(gt=0)
+    date: Optional[dt_date] = None
+    memo: Optional[str] = Field(None, max_length=500)

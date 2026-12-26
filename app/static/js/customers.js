@@ -221,6 +221,8 @@ const CustomersPage = {
                         &nbsp;·&nbsp; Terms: ${escapeHtml(customer.terms || 'Net 30')}
                         ${customer.is_taxable === false ? ' · <strong>Tax exempt</strong>' : ''}
                         ${customer.credit_limit ? ` · Credit limit: ${formatCurrency(customer.credit_limit)}` : ''}
+                        ${customer.price_tier ? ` · <span class="badge" style="font-size:10px; background:#e3f4ea; color:#1b4332;">${escapeHtml(customer.price_tier.charAt(0).toUpperCase() + customer.price_tier.slice(1))}</span>` : ''}
+                        ${Number(customer.default_discount_pct || 0) > 0 ? ` · Default disc: <strong>${Number(customer.default_discount_pct)}%</strong>` : ''}
                         ${customer.tax_id ? ` · Tax ID: <code>${escapeHtml(customer.tax_id)}</code>` : ''}
                     ${customer.vat_number ? ` · VAT No: <code>${escapeHtml(customer.vat_number)}</code>` : ''}
                     ${customer.company_reg_number ? ` · Reg No: <code>${escapeHtml(customer.company_reg_number)}</code>` : ''}
@@ -525,6 +527,15 @@ const CustomersPage = {
                         <input name="company_reg_number" placeholder="e.g. 2024/123456/07" value="${escapeHtml(c.company_reg_number || '')}"></div>
                     <div class="form-group"><label>Credit Limit</label>
                         <input name="credit_limit" class="money" type="number" step="any" placeholder="No limit" value="${c.credit_limit || ''}"></div>
+                    <div class="form-group"><label>Price Tier</label>
+                        <select name="price_tier" onchange="CustomersPage._priceTierChanged(this)">
+                            <option value="" ${!c.price_tier ? 'selected' : ''}>Standard / Retail</option>
+                            <option value="wholesale" ${c.price_tier === 'wholesale' ? 'selected' : ''}>Wholesale</option>
+                            <option value="trade" ${c.price_tier === 'trade' ? 'selected' : ''}>Trade</option>
+                            <option value="vip" ${c.price_tier === 'vip' ? 'selected' : ''}>VIP</option>
+                        </select></div>
+                    <div class="form-group"><label>Default Discount (%)</label>
+                        <input name="default_discount_pct" id="cust-default-disc" type="number" step="0.01" min="0" max="100" placeholder="0" value="${c.default_discount_pct != null && Number(c.default_discount_pct) > 0 ? Number(c.default_discount_pct) : ''}"></div>
                     <div class="form-group"><label>Sales Tax</label>
                         <label style="font-weight:normal;"><input type="checkbox" name="tax_exempt" ${c.is_taxable === false ? 'checked' : ''}>
                             Tax exempt: no sales tax on anything sold to them (a reseller, a church, a school)</label></div>
@@ -563,6 +574,20 @@ const CustomersPage = {
         if (!value) box.checked = false;
     },
 
+    _priceTierChanged(sel) {
+        const discEl = document.getElementById('cust-default-disc');
+        if (!discEl) return;
+        if (discEl.value && Number(discEl.value) > 0) return;
+        const s = (typeof App !== 'undefined' && App.settings) || {};
+        const tierMap = {
+            wholesale: s.price_tier_wholesale_pct || '20',
+            trade: s.price_tier_trade_pct || '15',
+            vip: s.price_tier_vip_pct || '10',
+        };
+        const suggested = tierMap[sel.value];
+        if (suggested != null && suggested !== '') discEl.value = suggested;
+    },
+
     async save(e, id, force, withSubs) {
         e.preventDefault();
         // Save & New (#1316): a new customer only; kept across the
@@ -573,6 +598,14 @@ const CustomersPage = {
         if (data.credit_limit) data.credit_limit = parseFloat(data.credit_limit);
         else if (id) data.credit_limit = null;  // cleared: no limit
         else delete data.credit_limit;
+        if (!data.price_tier) { if (id) data.price_tier = null; else delete data.price_tier; }
+        if (data.default_discount_pct !== '' && data.default_discount_pct != null) {
+            data.default_discount_pct = parseFloat(data.default_discount_pct);
+        } else if (id) {
+            data.default_discount_pct = null;
+        } else {
+            delete data.default_discount_pct;
+        }
         // Sub-customer (#638): the parent, or none; a disabled picker (the
         // customer has sub-customers) sends nothing, so nothing changes.
         delete data.bill_with_parent;

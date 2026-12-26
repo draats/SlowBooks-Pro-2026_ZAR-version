@@ -549,7 +549,9 @@ const InvoicesPage = {
             ${typeof activityPanelHtml === 'undefined' ? '' : activityPanelHtml('invoice', inv.id)}
             <div class="form-actions">
                 <button class="btn btn-secondary" data-invoice-logo-action onclick="window.open('/api/invoices/${inv.id}/pdf','_blank')">Save PDF</button>
+                <button class="btn btn-secondary" onclick="window.open('/api/invoices/${inv.id}/delivery-note/pdf','_blank')">Delivery Note</button>
                 <button class="btn btn-secondary" data-invoice-logo-action onclick="window.open('/api/invoices/${inv.id}/print-preview','_blank')">Print</button>
+                ${inv.status !== 'void' ? `<button class="btn btn-secondary" onclick="WhatsAppShare.shareInvoiceById(${inv.id})">WhatsApp</button>` : ''}
                 <button class="btn btn-secondary" onclick="InvoicesPage.duplicate(${inv.id})">Duplicate</button>
                 <button class="btn btn-secondary" data-invoice-logo-action onclick="InvoicesPage.emailInvoice(${inv.id})">Email ${InvoicesPage.viewNoun(inv)}</button>
                 ${inv.no_online_payment ? '' : `<button class="btn btn-secondary" onclick="InvoicesPage.copyPaymentLink(${inv.id})">Copy Payment Link</button>`}
@@ -1010,6 +1012,8 @@ const InvoicesPage = {
         InvoicesPage.lineCount = inv.lines.length;
         InvoicesPage._items = items;
         InvoicesPage._customers = customers;
+        InvoicesPage._isNew = !id;
+        InvoicesPage._defaultDiscPct = 0;
 
         const custOpts = customers.map(c => `<option value="${c.id}" ${inv.customer_id==c.id?'selected':''}>${escapeHtml(customerLabel(c))}</option>`).join('');
 
@@ -1022,6 +1026,7 @@ const InvoicesPage = {
                 <div class="form-grid">
                     <div class="form-group"><label>${T('Customer')} *</label>
                         <select name="customer_id" id="inv-customer-select" required onchange="InvoicesPage.customerSelected(this.value)"><option value="">Select...</option><option value="__new__">+ ${T('New Customer')}</option>${custOpts}</select>
+                        <div id="inv-cust-tier-note" style="font-size:11px; color:#2d6a4f; margin-top:3px;" hidden></div>
                         <div id="inv-new-customer-form" style="display:none; margin-top:8px; padding:8px; border:1px solid var(--gray-300); border-radius:4px; background:var(--primary-light);">
                             <div style="font-weight:700; font-size:11px; margin-bottom:6px;">Quick Add ${T('Customer')}</div>
                             <input id="inv-new-cust-name" placeholder="Name *" aria-label="${T('Customer')} name" aria-required="true" style="width:100%; margin-bottom:4px;">
@@ -1139,6 +1144,30 @@ const InvoicesPage = {
         const ncf = $('#inv-new-customer-form');
         if (ncf) ncf.style.display = 'none';
         const customer = InvoicesPage._customers.find(c => c.id == customerId);
+        const tierNote = $('#inv-cust-tier-note');
+        const defDisc = customer && Number(customer.default_discount_pct || 0) > 0 ? Number(customer.default_discount_pct) : 0;
+        InvoicesPage._defaultDiscPct = InvoicesPage._isNew ? defDisc : 0;
+        if (tierNote) {
+            const parts = [];
+            if (customer && customer.price_tier) parts.push(customer.price_tier.charAt(0).toUpperCase() + customer.price_tier.slice(1));
+            if (defDisc > 0) parts.push(`${defDisc}% default discount`);
+            if (parts.length) {
+                tierNote.textContent = parts.join(' · ');
+                tierNote.hidden = false;
+            } else {
+                tierNote.textContent = '';
+                tierNote.hidden = true;
+            }
+        }
+        if (InvoicesPage._isNew && defDisc > 0) {
+            $$('#inv-lines tr').forEach(row => {
+                const discInput = row.querySelector('.line-disc');
+                if (discInput && !discInput.value) {
+                    discInput.value = defDisc;
+                    SalesLines.applyDiscount(row);
+                }
+            });
+        }
         const termsField = $('#invoice-terms');
         if (customer && termsField && customer.terms) {
             PaymentTerms.choose(termsField, customer.terms);
@@ -1240,7 +1269,9 @@ const InvoicesPage = {
     addLine() {
         const tbody = $('#inv-lines');
         const idx = InvoicesPage.lineCount++;
-        tbody.insertAdjacentHTML('beforeend', InvoicesPage.lineRowHtml(idx, {}, InvoicesPage._items));
+        const init = (InvoicesPage._isNew && InvoicesPage._defaultDiscPct > 0)
+            ? { discount_percent: InvoicesPage._defaultDiscPct } : {};
+        tbody.insertAdjacentHTML('beforeend', InvoicesPage.lineRowHtml(idx, init, InvoicesPage._items));
         InvoicesPage.recalc();
     },
 
@@ -1512,7 +1543,16 @@ const InvoicesPage = {
         // "+ Add item" opens the quick add; its save picks the item here (#445)
         if (row && ItemQuickAdd.selected(row.querySelector('.line-item'), InvoicesPage._items, () => InvoicesPage.itemSelected(idx))) return;
         if (row) SalesLines.showOnHand(row, InvoicesPage._items);
-        if (row && SalesLines.fillFromItem(row, InvoicesPage._items)) InvoicesPage.recalc();
+        if (row && SalesLines.fillFromItem(row, InvoicesPage._items)) {
+            if (InvoicesPage._isNew && InvoicesPage._defaultDiscPct > 0) {
+                const discInput = row.querySelector('.line-disc');
+                if (discInput && (!discInput.value || Number(discInput.value) === 0)) {
+                    discInput.value = InvoicesPage._defaultDiscPct;
+                }
+                SalesLines.applyDiscount(row);
+            }
+            InvoicesPage.recalc();
+        }
     },
 
     recalc() {

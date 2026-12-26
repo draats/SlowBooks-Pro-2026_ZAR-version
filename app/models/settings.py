@@ -160,6 +160,15 @@ DEFAULT_SETTINGS = {
     "invoice_bank_account_number": "",
     "invoice_bank_account_type": "",
     "invoice_bank_branch_code": "",
+    # ZAR Tier 2: SnapScan / Zapper QR code & Yoco / PayFast Pay Online link
+    "invoice_payment_qr_path": "",
+    "invoice_payment_qr_label": "Scan to Pay (SnapScan / Zapper)",
+    "invoice_pay_link_url": "",
+    "invoice_pay_link_label": "Pay Online (Yoco / PayFast)",
+    # ZAR Tier 2: default customer price tier discount percentages
+    "price_tier_wholesale_pct": "20",
+    "price_tier_trade_pct": "15",
+    "price_tier_vip_pct": "10",
     # Giving statements (#415, nonprofit mode): the ministry's own footer on
     # the year-end statement (its address, website, EIN, a verse) replaces the
     # old product footer. Plain text with line breaks, escaped on the page;

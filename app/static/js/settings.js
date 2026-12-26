@@ -1198,6 +1198,18 @@ const SettingsPage = {
                             <input name="invoice_bank_account_type" placeholder="e.g. Cheque / Current, Savings" value="${escapeHtml(s.invoice_bank_account_type || '')}"></div>
                         <div class="form-group"><label>Branch Code</label>
                             <input name="invoice_bank_branch_code" placeholder="e.g. 250655" value="${escapeHtml(s.invoice_bank_branch_code || '')}"></div>
+                        <div class="form-group"><label>Pay Online Link (Yoco / PayFast)</label>
+                            <input name="invoice_pay_link_url" type="url" placeholder="https://pay.yoco.com/your-business" value="${escapeHtml(s.invoice_pay_link_url || '')}"></div>
+                        <div class="form-group"><label>Pay Online Link Label</label>
+                            <input name="invoice_pay_link_label" placeholder="Pay Online (Yoco / PayFast)" value="${escapeHtml(s.invoice_pay_link_label || 'Pay Online (Yoco / PayFast)')}"></div>
+                        <div class="form-group"><label>QR Code Label</label>
+                            <input name="invoice_payment_qr_label" placeholder="Scan to Pay (SnapScan / Zapper)" value="${escapeHtml(s.invoice_payment_qr_label || 'Scan to Pay (SnapScan / Zapper)')}"></div>
+                        <div class="form-group full-width">
+                            <label>SnapScan / Zapper Merchant QR Code</label>
+                            ${s.invoice_payment_qr_path ? `<img id="payment-qr-preview" src="${escapeHtml(s.invoice_payment_qr_path)}" alt="Payment QR" style="max-width:120px; max-height:120px; margin-bottom:8px; display:block; border:1px solid var(--gray-200); padding:4px; background:#fff;">` : ''}
+                            <input type="file" id="payment-qr-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" data-admin data-write onchange="SettingsPage.uploadPaymentQr(this)" style="width:auto;">
+                            ${s.invoice_payment_qr_path ? `<button type="button" class="btn btn-sm btn-secondary" data-admin data-write style="margin-left:6px;" onclick="SettingsPage.removePaymentQr()">Remove QR</button>` : ''}
+                        </div>
                     </div>
                 </div>
 
@@ -3296,6 +3308,43 @@ const SettingsPage = {
                 const turtle = document.querySelector('input[name="app_icon"][value="turtle"]');
                 if (turtle) turtle.checked = true;
             }
+        } catch (err) { toast(err.message, 'error'); }
+    },
+
+    async uploadPaymentQr(input) {
+        if (!input.files[0]) return;
+        const formData = new FormData();
+        formData.append('file', input.files[0]);
+        try {
+            const resp = await fetch('/api/uploads/payment-qr', { method: 'POST', body: formData });
+            let data = null;
+            try { data = await resp.json(); } catch (_) { data = null; }
+            if (!resp.ok) {
+                const fallback = `Upload failed (HTTP ${resp.status}).`;
+                const msg = data && data.detail ? API.errorMessage(data.detail, fallback) : fallback;
+                throw new Error(msg);
+            }
+            toast('Payment QR uploaded');
+            if (!SettingsPage.isDirty()) { App.navigate('#/settings'); return; }
+            let img = document.getElementById('payment-qr-preview');
+            if (!img) {
+                img = document.createElement('img');
+                img.id = 'payment-qr-preview';
+                img.alt = 'Payment QR';
+                img.setAttribute('style', 'max-width:120px; max-height:120px; margin-bottom:8px; display:block; border:1px solid var(--gray-200); padding:4px; background:#fff;');
+                input.parentElement.insertBefore(img, input);
+            }
+            img.src = `${(data && data.path) || ''}?t=${Date.now()}`;
+        } catch (err) { toast(err.message, 'error'); }
+    },
+
+    async removePaymentQr() {
+        if (!confirm('Remove the SnapScan / Zapper payment QR code?')) return;
+        try {
+            await API.del('/uploads/payment-qr');
+            toast('Payment QR removed');
+            if (!SettingsPage.isDirty()) { App.navigate('#/settings'); return; }
+            document.getElementById('payment-qr-preview')?.remove();
         } catch (err) { toast(err.message, 'error'); }
     },
 

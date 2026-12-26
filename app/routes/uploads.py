@@ -148,6 +148,60 @@ def logo_image(file_id: int, db: Session = Depends(get_db)):
     return file_store.logo_response(db, file_store.logo_row(db, file_id))
 
 
+# --- Payment QR code (SnapScan / Zapper) ------------------------------------
+
+
+@router.post("/payment-qr")
+async def upload_payment_qr(
+    request: Request, file: UploadFile = File(...), db: Session = Depends(get_db)
+):
+    require_admin(request)
+    content_type = (file.content_type or "").lower()
+    if content_type not in _LOGO_EXT_BY_TYPE:
+        raise HTTPException(
+            status_code=400,
+            detail=said(
+                "Payment QR must be a PNG, JPEG, GIF, WebP, or SVG image (got '{}').",
+                file.content_type or "unknown",
+            ),
+        )
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(content) > _LOGO_MAX_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Payment QR is too large ({len(content) // 1024} KB). "
+            f"Maximum {_LOGO_MAX_BYTES // (1024 * 1024)} MB.",
+        )
+    if content_type != "image/svg+xml":
+        _refuse_damaged_image(content)
+    row = file_store.replace_payment_qr(db, content, content_type)
+    db.commit()
+    return {
+        "path": file_store.payment_qr_url(row),
+        "message": "Payment QR uploaded successfully",
+    }
+
+
+@router.get("/payment-qr")
+def payment_qr_info(db: Session = Depends(get_db)):
+    return file_store.payment_qr_info(file_store.current_payment_qr(db))
+
+
+@router.delete("/payment-qr")
+def remove_payment_qr(request: Request, db: Session = Depends(get_db)):
+    require_admin(request)
+    file_store.delete_payment_qr(db)
+    db.commit()
+    return {"status": "deleted"}
+
+
+@router.get("/payment-qr/{file_id}")
+def payment_qr_image(file_id: int, db: Session = Depends(get_db)):
+    return file_store.payment_qr_response(db, file_store.payment_qr_row(db, file_id))
+
+
 def _store_app_icon(db: Session, content: bytes, filename: str) -> dict:
     """The blocking half of an icon upload (decoding the image, the shared
     lock, the add and the commit), run in a worker thread so the event loop

@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>Delivery Note {{ dn_number }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.5in 0.6in 0.55in 0.6in; }
+    @page { @top-center { content: {{ ('Delivery Note ' ~ dn_number)|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 9pt;
+        color: #1a2420;
+        line-height: 1.42;
+        margin: 0;
+        padding: 0;
+    }
+
+    .brand-bar {
+        height: 5px;
+        background: #1b4332;
+        border-radius: 3px;
+        margin-bottom: 18px;
+    }
+
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        padding-bottom: 14px;
+        margin-bottom: 18px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        flex: 1;
+        min-width: 0;
+    }
+    .company-logo {
+        display: block;
+        max-height: 64px;
+        max-width: 180px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        flex: 0 0 auto;
+    }
+    .company-name {
+        font-size: 15pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin: 0 0 4px 0;
+        line-height: 1.2;
+    }
+    .company-info {
+        font-size: 8.1pt;
+        color: #4f5d57;
+        line-height: 1.42;
+    }
+    .company-reg {
+        margin-top: 3px;
+        font-size: 7.8pt;
+        color: #2d6a4f;
+        font-weight: 600;
+    }
+
+    .doc-title {
+        text-align: right;
+        flex: 0 0 auto;
+    }
+    .doc-title h1 {
+        font-size: 18pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin: 0;
+        letter-spacing: 0.04em;
+    }
+    .doc-sub {
+        font-size: 8.8pt;
+        font-weight: 600;
+        color: #2d6a4f;
+        margin-top: 2px;
+    }
+    .meta-table {
+        margin: 8px 0 0 auto;
+        border-collapse: collapse;
+    }
+    .meta-table th {
+        padding: 2px 8px 2px 0;
+        font-size: 7.9pt;
+        font-weight: 600;
+        color: #5c6b64;
+        text-align: right;
+        white-space: nowrap;
+    }
+    .meta-table td {
+        padding: 2px 0;
+        font-size: 8.4pt;
+        font-weight: 600;
+        color: #1a2420;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .info-row {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 18px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .info-card {
+        flex: 1.25;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 6px;
+        padding: 12px 14px;
+    }
+    .dispatch-card {
+        flex: 0.85;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-top: 3px solid #1b4332;
+        border-radius: 6px;
+        padding: 12px 14px;
+        font-size: 8.3pt;
+    }
+    .section-label {
+        font-size: 7.2pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: #2d6a4f;
+        margin: 0 0 5px 0;
+    }
+    .customer-name {
+        font-size: 10.8pt;
+        font-weight: 700;
+        color: #1a2420;
+        margin-bottom: 2px;
+    }
+    .customer-detail {
+        font-size: 8.3pt;
+        color: #4f5d57;
+        line-height: 1.45;
+    }
+    .dispatch-line {
+        margin: 4px 0;
+        color: #1a2420;
+    }
+    .dispatch-line strong { color: #1b4332; }
+
+    table.items {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 16px;
+    }
+    table.items thead th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 7px 9px;
+        font-size: 7.4pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        text-align: left;
+    }
+    table.items thead th.r { text-align: right; }
+    table.items thead th.c { text-align: center; }
+    table.items tbody td {
+        padding: 7px 9px;
+        font-size: 8.6pt;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    table.items tbody td.r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        font-weight: 600;
+    }
+    table.items tbody td.c {
+        text-align: center;
+        font-size: 12pt;
+        line-height: 1;
+        color: #2d6a4f;
+    }
+    table.items tbody tr:nth-child(even) { background: #f8fbf9; }
+    table.items tfoot td {
+        background: #f2f7f4;
+        border-top: 2px solid #1b4332;
+        border-bottom: 1px solid #b7d3c5;
+        padding: 7px 9px;
+        font-size: 8.6pt;
+        font-weight: 700;
+        color: #1b4332;
+    }
+    table.items tfoot td.r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+
+    .notes-box {
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        padding: 10px 12px;
+        margin: 12px 0 18px 0;
+        font-size: 8.3pt;
+        color: #3f4e47;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .signoff-card {
+        margin-top: 22px;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-top: 3px solid #1b4332;
+        border-radius: 6px;
+        padding: 14px 16px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .signoff-card p {
+        margin: 0 0 16px 0;
+        font-size: 8.2pt;
+        color: #3f4e47;
+    }
+    .sig-grid {
+        display: flex;
+        gap: 24px;
+        margin-top: 26px;
+    }
+    .sig-field {
+        flex: 1;
+        border-top: 1px solid #7c8f86;
+        padding-top: 4px;
+        font-size: 7.7pt;
+        color: #5c6b64;
+        font-weight: 600;
+    }
+    .remarks-line {
+        margin-top: 18px;
+        border-bottom: 1px dashed #9fb1a8;
+        padding-bottom: 18px;
+        font-size: 7.7pt;
+        color: #5c6b64;
+        font-weight: 600;
+    }
+</style>
+</head>
+<body>
+    <div class="brand-bar"></div>
+
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="">{% endif %}
+            <div>
+                <div class="company-name">{{ company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
+                    {% if company.company_city or company.company_state or company.company_zip %}{{ company.company_city or '' }}{% if company.company_city and (company.company_state or company.company_zip) %}, {% endif %}{{ company.company_state or '' }} {{ company.company_zip or '' }}<br>{% endif %}
+                    {% if company.company_phone %}{{ company.company_phone }}{% if company.company_email %} &middot; {{ company.company_email }}{% endif %}{% elif company.company_email %}{{ company.company_email }}{% endif %}
+                </div>
+                {% set show_vat = company.vat_registered == 'true' and company.vat_number %}
+                {% if company.company_registration_number or show_vat or company.company_tax_id %}
+                <div class="company-reg">
+                    {% if company.company_registration_number %}Reg No: {{ company.company_registration_number }}{% endif %}
+                    {% if company.company_registration_number and (show_vat or company.company_tax_id) %} &middot; {% endif %}
+                    {% if show_vat %}VAT Reg No: {{ company.vat_number }}{% elif company.company_tax_id %}Tax Ref: {{ company.company_tax_id }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>DELIVERY NOTE</h1>
+            <div class="doc-sub">Packing Slip &middot; Goods Dispatched</div>
+            <table class="meta-table">
+                <tr><th>Delivery Note #:</th><td>{{ dn_number }}</td></tr>
+                <tr><th>Reference:</th><td>{{ source_label }} #{{ doc_number }}</td></tr>
+                <tr><th>Date:</th><td>{{ doc_date | fdate }}</td></tr>
+                {% if po_number %}<tr><th>PO #:</th><td>{{ po_number }}</td></tr>{% endif %}
+            </table>
+        </div>
+    </div>
+
+    <div class="info-row">
+        <div class="info-card">
+            <div class="section-label">Deliver To</div>
+            {% if customer %}
+            <div class="customer-name">{{ customer.name }}</div>
+            <div class="customer-detail">
+                {% if customer.company and customer.company != customer.name %}{{ customer.company }}<br>{% endif %}
+                {% if ship_lines %}
+                    {% for ln in ship_lines %}{{ ln }}<br>{% endfor %}
+                {% endif %}
+                {% if customer.mobile or customer.phone %}{{ customer.mobile or customer.phone }}{% if customer.email %} &middot; {{ customer.email }}{% endif %}{% elif customer.email %}{{ customer.email }}{% endif %}
+            </div>
+            {% else %}
+            <div class="customer-name">—</div>
+            {% endif %}
+        </div>
+
+        <div class="dispatch-card">
+            <div class="section-label">Dispatch Details</div>
+            <div class="dispatch-line"><strong>Courier / Driver:</strong> {{ courier or '______________________' }}</div>
+            <div class="dispatch-line"><strong>Waybill / Tracking #:</strong> {{ waybill or '___________________' }}</div>
+            <div class="dispatch-line"><strong>Total Line Items:</strong> {{ lines | length }}</div>
+            <div class="dispatch-line"><strong>Total Units:</strong> {{ total_units_label }}</div>
+        </div>
+    </div>
+
+    <table class="items">
+        <thead>
+            <tr>
+                <th style="width:36px;">#</th>
+                <th style="width:110px;">Item / Code</th>
+                <th>Description</th>
+                <th class="r" style="width:90px;">Qty</th>
+                <th class="c" style="width:66px;">Checked</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for line in lines %}
+            <tr>
+                <td>{{ loop.index }}</td>
+                <td>{{ line.code or '—' }}</td>
+                <td>{{ line.description }}</td>
+                <td class="r">{{ line.quantity_label }}{% if line.unit %} {{ line.unit }}{% endif %}</td>
+                <td class="c">&#9744;</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="text-align:center; color:#6c7a74; padding:14px;">No line items recorded on this document.</td></tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="3">Total Dispatched ({{ lines | length }} line{{ '' if lines | length == 1 else 's' }})</td>
+                <td class="r">{{ total_units_label }}</td>
+                <td></td>
+            </tr>
+        </tfoot>
+    </table>
+
+    {% if notes %}
+    <div class="notes-box">
+        <div class="section-label">Delivery Instructions / Notes</div>
+        <div>{{ notes }}</div>
+    </div>
+    {% endif %}
+
+    <div class="signoff-card">
+        <div class="section-label">Received in Good Order</div>
+        <p>I confirm that the goods listed above have been received in good order and condition. Please note any shortages or damages below before signing.</p>
+        <div class="sig-grid">
+            <div class="sig-field">Receiver Full Name</div>
+            <div class="sig-field">Signature</div>
+            <div class="sig-field" style="flex:0.65;">Date &amp; Time</div>
+        </div>
+        <div class="remarks-line">Remarks / Shortages (if any):</div>
+    </div>
+</body>
+</html>

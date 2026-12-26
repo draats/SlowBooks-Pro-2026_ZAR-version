@@ -6,7 +6,7 @@
 from contextlib import contextmanager
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.services.donor_documents import an_invoice
@@ -202,6 +202,101 @@ def get_payment(payment_id: int, db: Session = Depends(get_db)):
                 for ln in all_lines(db, payment.transaction_id)
             )
     return resp
+
+
+@router.get("/{payment_id}/receipt/pdf")
+def payment_receipt_pdf(
+    payment_id: int,
+    download: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    """Render a standalone forest-green A4 Payment Receipt / Proof of Payment PDF."""
+    from app.services.pdf_service import _render, render_pdf
+    from app.services.request_utils import content_disposition
+    from app.services.settings_service import get_all_settings
+    from app.services.undeposited_funds import deposit_holding
+
+    payment = (
+        db.query(Payment)
+        .options(
+            joinedload(Payment.customer),
+            selectinload(Payment.allocations).joinedload(PaymentAllocation.invoice),
+        )
+        .filter(Payment.id == payment_id)
+        .first()
+    )
+    if not payment:
+        raise HTTPException(status_code=404, detail="Payment not found")
+
+    receipt_number = f"RCPT-{payment.id:05d}"
+    settings = get_all_settings(db)
+
+    allocations = []
+    applied_total = Decimal("0")
+    for a in payment.allocations:
+        inv = a.invoice
+        amt = Decimal(str(a.amount or 0))
+        applied_total += amt
+        allocations.append(
+            {
+                "invoice_number": inv.invoice_number if inv else str(a.invoice_id),
+                "invoice_date": inv.date if inv else None,
+                "invoice_total": Decimal(str(inv.total or 0)) if inv else amt,
+                "applied_amount": amt,
+                "balance_due": (
+                    Decimal(str(inv.balance_due or 0)) if inv else Decimal("0")
+                ),
+            }
+        )
+
+    discounts = _discounts(payment)
+    unapplied = (
+        Decimal("0")
+        if payment.is_voided
+        else max(Decimal("0"), Decimal(str(payment.amount or 0)) - applied_total)
+    )
+    deposited_in = (
+        deposit_holding(db, payment)
+        if not payment.is_voided and payment.transaction_id
+        else None
+    )
+    open_invoices = (
+        db.query(Invoice.balance_due)
+        .filter(
+            Invoice.customer_id == payment.customer_id,
+            Invoice.status != InvoiceStatus.VOID,
+            Invoice.balance_due > 0,
+        )
+        .all()
+    )
+    customer_balance_due = sum(
+        (Decimal(str(row[0] or 0)) for row in open_invoices), Decimal("0")
+    )
+
+    html = _render(
+        "payment_receipt_pdf.html",
+        settings,
+        payment=payment,
+        customer=payment.customer,
+        receipt_number=receipt_number,
+        allocations=allocations,
+        discounts=discounts,
+        applied_total=applied_total,
+        unapplied=unapplied,
+        deposited_in=deposited_in,
+        customer_balance_due=customer_balance_due,
+    )
+    pdf_bytes = render_pdf(html)
+    disposition = "attachment" if download else "inline"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": content_disposition(
+                f"Payment_Receipt_{receipt_number}.pdf", disposition
+            )
+        },
+    )
 
 
 @router.post("", response_model=PaymentResponse, status_code=201)

@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>Payment Receipt {{ receipt_number }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.5in 0.6in 0.55in 0.6in; }
+    @page { @top-center { content: {{ ('Payment Receipt ' ~ receipt_number)|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 9pt;
+        color: #1a2420;
+        line-height: 1.42;
+        margin: 0;
+        padding: 0;
+    }
+
+    .brand-bar {
+        height: 5px;
+        background: #1b4332;
+        border-radius: 3px;
+        margin-bottom: 18px;
+    }
+
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        padding-bottom: 14px;
+        margin-bottom: 18px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        flex: 1;
+        min-width: 0;
+    }
+    .company-logo {
+        display: block;
+        max-height: 64px;
+        max-width: 180px;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        flex: 0 0 auto;
+    }
+    .company-name {
+        font-size: 15pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin: 0 0 4px 0;
+        line-height: 1.2;
+    }
+    .company-info {
+        font-size: 8.1pt;
+        color: #4f5d57;
+        line-height: 1.42;
+    }
+    .company-reg {
+        margin-top: 3px;
+        font-size: 7.8pt;
+        color: #2d6a4f;
+        font-weight: 600;
+    }
+
+    .doc-title {
+        text-align: right;
+        flex: 0 0 auto;
+    }
+    .doc-title h1 {
+        font-size: 18pt;
+        font-weight: 700;
+        color: #1b4332;
+        margin: 0;
+        letter-spacing: 0.04em;
+    }
+    .doc-sub {
+        font-size: 9pt;
+        font-weight: 600;
+        color: #2d6a4f;
+        margin-top: 2px;
+    }
+    .void-badge {
+        display: inline-block;
+        margin-top: 6px;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: #fee2e2;
+        border: 1px solid #dc2626;
+        color: #991b1b;
+        font-size: 8pt;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+    }
+    .meta-table {
+        margin: 8px 0 0 auto;
+        border-collapse: collapse;
+    }
+    .meta-table th {
+        padding: 2px 8px 2px 0;
+        font-size: 7.9pt;
+        font-weight: 600;
+        color: #5c6b64;
+        text-align: right;
+        white-space: nowrap;
+    }
+    .meta-table td {
+        padding: 2px 0;
+        font-size: 8.4pt;
+        font-weight: 600;
+        color: #1a2420;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    /* Received From + Amount Highlight */
+    .party-row {
+        display: flex;
+        gap: 16px;
+        align-items: stretch;
+        margin-bottom: 18px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .party-card {
+        flex: 1.25;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 6px;
+        padding: 12px 14px;
+    }
+    .section-label {
+        font-size: 7.2pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: #2d6a4f;
+        margin: 0 0 5px 0;
+    }
+    .customer-name {
+        font-size: 11pt;
+        font-weight: 700;
+        color: #1a2420;
+        margin-bottom: 2px;
+    }
+    .customer-detail {
+        font-size: 8.3pt;
+        color: #4f5d57;
+        line-height: 1.45;
+    }
+
+    .amount-card {
+        flex: 0.9;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-top: 4px solid #1b4332;
+        border-radius: 6px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        text-align: right;
+    }
+    .amount-card.voided {
+        background: #fef2f2;
+        border-color: #fecaca;
+        border-top-color: #b91c1c;
+    }
+    .amount-val {
+        font-size: 20pt;
+        font-weight: 700;
+        color: #1b4332;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.15;
+        margin: 2px 0 6px 0;
+    }
+    .amount-card.voided .amount-val {
+        color: #991b1b;
+        text-decoration: line-through;
+    }
+    .status-pill {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: #1b4332;
+        color: #ffffff;
+        font-size: 7.4pt;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    .status-pill.void {
+        background: #b91c1c;
+    }
+    .deposit-note {
+        margin-top: 6px;
+        font-size: 7.8pt;
+        color: #4f5d57;
+    }
+
+    /* Tables */
+    h2.block-title {
+        font-size: 8.4pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #1b4332;
+        margin: 14px 0 6px 0;
+    }
+    table.alloc-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 14px;
+    }
+    table.alloc-table thead th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 7px 9px;
+        font-size: 7.4pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        text-align: left;
+    }
+    table.alloc-table thead th.r { text-align: right; }
+    table.alloc-table tbody td {
+        padding: 7px 9px;
+        font-size: 8.5pt;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    table.alloc-table tbody td.r {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+    }
+    table.alloc-table tbody tr:nth-child(even) { background: #f8fbf9; }
+
+    /* Account Summary Strip */
+    .summary-strip {
+        display: flex;
+        gap: 10px;
+        margin: 16px 0;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .sum-box {
+        flex: 1;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        padding: 9px 11px;
+    }
+    .sum-label {
+        font-size: 7pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #2d6a4f;
+    }
+    .sum-val {
+        font-size: 12pt;
+        font-weight: 700;
+        color: #1b4332;
+        font-variant-numeric: tabular-nums;
+        margin-top: 2px;
+    }
+    .sum-sub {
+        font-size: 7.4pt;
+        color: #2d6a4f;
+        font-weight: 600;
+        margin-top: 1px;
+    }
+
+    .callout {
+        background: #fffbeb;
+        border: 1px solid #fcd34d;
+        border-left: 4px solid #d97706;
+        border-radius: 5px;
+        padding: 9px 12px;
+        margin: 12px 0;
+        font-size: 8.3pt;
+        color: #78350f;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .notes-box {
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        padding: 10px 12px;
+        margin: 14px 0;
+        font-size: 8.4pt;
+        color: #3f4e47;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .thank-you {
+        margin-top: 26px;
+        padding-top: 12px;
+        border-top: 1px solid #cfe0d7;
+        text-align: center;
+        font-size: 8.8pt;
+        color: #2d6a4f;
+        font-weight: 600;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .thank-you small {
+        display: block;
+        margin-top: 3px;
+        font-size: 7.7pt;
+        color: #5c6b64;
+        font-weight: 400;
+    }
+</style>
+</head>
+<body>
+    <div class="brand-bar"></div>
+
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="">{% endif %}
+            <div>
+                <div class="company-name">{{ company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
+                    {% if company.company_city or company.company_state or company.company_zip %}{{ company.company_city or '' }}{% if company.company_city and (company.company_state or company.company_zip) %}, {% endif %}{{ company.company_state or '' }} {{ company.company_zip or '' }}<br>{% endif %}
+                    {% if company.company_phone %}{{ company.company_phone }}{% if company.company_email %} &middot; {{ company.company_email }}{% endif %}{% elif company.company_email %}{{ company.company_email }}{% endif %}
+                </div>
+                {% set show_vat = company.vat_registered == 'true' and company.vat_number %}
+                {% if company.company_registration_number or show_vat or company.company_tax_id %}
+                <div class="company-reg">
+                    {% if company.company_registration_number %}Reg No: {{ company.company_registration_number }}{% endif %}
+                    {% if company.company_registration_number and (show_vat or company.company_tax_id) %} &middot; {% endif %}
+                    {% if show_vat %}VAT Reg No: {{ company.vat_number }}{% elif company.company_tax_id %}Tax Ref: {{ company.company_tax_id }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>PAYMENT RECEIPT</h1>
+            <div class="doc-sub">Proof of Payment</div>
+            {% if payment.is_voided %}<div class="void-badge">VOID</div>{% endif %}
+            <table class="meta-table">
+                <tr><th>Receipt #:</th><td>{{ receipt_number }}</td></tr>
+                <tr><th>Payment Date:</th><td>{{ payment.date | fdate }}</td></tr>
+                <tr><th>Method:</th><td>{{ payment.method or 'EFT' }}</td></tr>
+                {% if payment.reference or payment.check_number %}
+                <tr><th>Reference:</th><td>{{ payment.reference or payment.check_number }}</td></tr>
+                {% endif %}
+            </table>
+        </div>
+    </div>
+
+    <div class="party-row">
+        <div class="party-card">
+            <div class="section-label">Received From</div>
+            {% if customer %}
+            <div class="customer-name">{{ customer.name }}</div>
+            <div class="customer-detail">
+                {% if customer.company and customer.company != customer.name %}{{ customer.company }}<br>{% endif %}
+                {% if customer.bill_address1 %}{{ customer.bill_address1 }}<br>{% endif %}
+                {% if customer.bill_address2 %}{{ customer.bill_address2 }}<br>{% endif %}
+                {% if customer.bill_city or customer.bill_state or customer.bill_zip %}
+                {{ customer.bill_city or '' }}{% if customer.bill_city and (customer.bill_state or customer.bill_zip) %}, {% endif %}{{ customer.bill_state or '' }} {{ customer.bill_zip or '' }}<br>
+                {% endif %}
+                {% if customer.phone %}{{ customer.phone }}{% if customer.email %} &middot; {{ customer.email }}{% endif %}{% elif customer.email %}{{ customer.email }}{% endif %}
+                {% if customer.vat_number %}<br><strong>VAT No:</strong> {{ customer.vat_number }}{% endif %}
+                {% if customer.company_reg_number %}<br><strong>Reg No:</strong> {{ customer.company_reg_number }}{% endif %}
+            </div>
+            {% else %}
+            <div class="customer-name">—</div>
+            {% endif %}
+        </div>
+
+        <div class="amount-card{% if payment.is_voided %} voided{% endif %}">
+            <div class="section-label">Amount Received</div>
+            <div class="amount-val">{{ payment.amount | currency }}</div>
+            <div>
+                {% if payment.is_voided %}
+                <span class="status-pill void">Voided</span>
+                {% else %}
+                <span class="status-pill">Paid &middot; Received</span>
+                {% endif %}
+            </div>
+            {% if deposited_in %}
+            <div class="deposit-note">Deposited to: <strong>{{ deposited_in }}</strong></div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if allocations %}
+    <h2 class="block-title">Invoices Settled</h2>
+    <table class="alloc-table">
+        <thead>
+            <tr>
+                <th>Invoice #</th>
+                <th>Invoice Date</th>
+                <th class="r">Invoice Total</th>
+                <th class="r">Amount Paid</th>
+                <th class="r">Balance Due</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for a in allocations %}
+            <tr>
+                <td><strong>#{{ a.invoice_number }}</strong></td>
+                <td>{% if a.invoice_date %}{{ a.invoice_date | fdate }}{% else %}—{% endif %}</td>
+                <td class="r">{{ a.invoice_total | currency }}</td>
+                <td class="r"><strong>{{ a.applied_amount | currency }}</strong></td>
+                <td class="r">{{ a.balance_due | currency }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    {% if discounts %}
+    <h2 class="block-title">Early-Payment Discounts Applied</h2>
+    <table class="alloc-table">
+        <thead>
+            <tr>
+                <th>Invoice #</th>
+                <th>Credit Note #</th>
+                <th class="r">Discount</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in discounts %}
+            <tr>
+                <td>#{{ d.invoice_number or d.invoice_id }}</td>
+                <td>{{ d.memo_number }}</td>
+                <td class="r">{{ d.amount | currency }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    {% if unapplied > 0 and not payment.is_voided %}
+    <div class="callout">
+        <strong>Unapplied Credit / Deposit Held:</strong> {{ unapplied | currency }} of this payment has not yet been applied to an invoice and is held as a credit on your account.
+    </div>
+    {% endif %}
+
+    <div class="summary-strip">
+        <div class="sum-box">
+            <div class="sum-label">Amount Received</div>
+            <div class="sum-val">{{ payment.amount | currency }}</div>
+        </div>
+        <div class="sum-box">
+            <div class="sum-label">Applied to Invoices</div>
+            <div class="sum-val">{{ applied_total | currency }}</div>
+        </div>
+        {% if unapplied > 0 and not payment.is_voided %}
+        <div class="sum-box">
+            <div class="sum-label">Unapplied Credit</div>
+            <div class="sum-val">{{ unapplied | currency }}</div>
+        </div>
+        {% endif %}
+        <div class="sum-box">
+            <div class="sum-label">Total Account Balance Due</div>
+            <div class="sum-val">{{ customer_balance_due | currency }}</div>
+            {% if customer_balance_due == 0 and not payment.is_voided %}
+            <div class="sum-sub">Settled in Full</div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if payment.notes %}
+    <div class="notes-box">
+        <div class="section-label">Notes</div>
+        <div>{{ payment.notes }}</div>
+    </div>
+    {% endif %}
+
+    <div class="thank-you">
+        Thank you for your payment.
+        <small>Official payment receipt issued by {{ company.company_name }}.</small>
+    </div>
+</body>
+</html>

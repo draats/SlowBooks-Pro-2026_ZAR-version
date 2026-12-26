@@ -78,6 +78,22 @@ def _calc_individual_tax(taxable_income: Decimal) -> Decimal:
     return _q(max(Decimal("0"), gross - primary_rebate))
 
 
+def _calc_turnover_tax(qualifying_turnover: Decimal) -> tuple[Decimal, bool]:
+    """SARS Turnover Tax table for micro businesses (qualifying turnover <= R1,000,000).
+
+    Returns (tax_amount, eligible).
+    """
+    t = max(Decimal("0"), _q(qualifying_turnover))
+    eligible = t <= Decimal("1000000")
+    if t <= Decimal("335000"):
+        return Decimal("0.00"), eligible
+    if t <= Decimal("500000"):
+        return _q((t - Decimal("335000")) * Decimal("0.01")), eligible
+    if t <= Decimal("750000"):
+        return _q(Decimal("1650") + (t - Decimal("500000")) * Decimal("0.02")), eligible
+    return _q(Decimal("6650") + (t - Decimal("750000")) * Decimal("0.03")), eligible
+
+
 def _estimate_sa_tax(taxable_income: Decimal, profile: str) -> tuple[Decimal, str]:
     if profile == "company":
         return _calc_company_tax(taxable_income), "Standard Company (27% flat rate)"
@@ -86,6 +102,10 @@ def _estimate_sa_tax(taxable_income: Decimal, profile: str) -> tuple[Decimal, st
             _calc_individual_tax(taxable_income),
             "Sole Proprietor / Individual (2026/2027 18%–45% brackets less R17,820 primary rebate)",
         )
+    if profile == "turnover":
+        tax, eligible = _calc_turnover_tax(taxable_income)
+        suffix = "" if eligible else " — exceeds R1m limit"
+        return tax, f"Turnover Tax — Micro Business (≤ R1m: 0% / 1% / 2% / 3%{suffix})"
     return (
         _calc_sbc_tax(taxable_income),
         "Small Business Corporation — SBC (2026/2027 0% / 7% / 21% / 27%)",
@@ -154,7 +174,7 @@ def irp6_provisional_tax_report(
     Mar–Feb), estimates taxable income and tax under SBC, Standard Company
     (27%), or Individual/Sole Proprietor brackets.
     """
-    profile = entity_profile if entity_profile in ("sbc", "company", "individual") else "sbc"
+    profile = entity_profile if entity_profile in ("sbc", "company", "individual", "turnover") else "sbc"
     fy_start_m = start_month(db)
     today = date.today()
     cur_start, cur_end = fiscal_year_bounds(db, today)
@@ -179,19 +199,37 @@ def irp6_provisional_tax_report(
     full_pl = _pl_totals(db, fy_start, full_ytd_end)
 
     # Annualize 1st-period taxable income (x2) for the 1st IRP6 estimate
-    p1_annualized_income = _q(max(Decimal("0"), p1_pl["net_profit"] * Decimal("2")))
+    p1_base = p1_pl["income"] if profile == "turnover" else p1_pl["net_profit"]
+    p1_annualized_income = _q(max(Decimal("0"), p1_base * Decimal("2")))
     p1_annual_tax, profile_label = _estimate_sa_tax(p1_annualized_income, profile)
     p1_payable = _q(p1_annual_tax / Decimal("2"))
 
     # Full-year estimate (from actual YTD; annualized if mid-year and > 30 days elapsed)
     days_total = max(1, (fy_end - fy_start).days + 1)
     days_elapsed = max(1, min(days_total, (full_ytd_end - fy_start).days + 1))
-    if full_ytd_end < fy_end and days_elapsed >= 30 and full_pl["net_profit"] > 0:
+    full_base = full_pl["income"] if profile == "turnover" else full_pl["net_profit"]
+    if full_ytd_end < fy_end and days_elapsed >= 30 and full_base > 0:
         projected_annual_income = _q(
-            full_pl["net_profit"] * Decimal(days_total) / Decimal(days_elapsed)
+            full_base * Decimal(days_total) / Decimal(days_elapsed)
         )
     else:
-        projected_annual_income = _q(max(Decimal("0"), full_pl["net_profit"]))
+        projected_annual_income = _q(max(Decimal("0"), full_base))
+
+    # Project both turnover and profit for the 4-way comparison
+    if full_ytd_end < fy_end and days_elapsed >= 30:
+        proj_turnover = _q(max(Decimal("0"), full_pl["income"] * Decimal(days_total) / Decimal(days_elapsed)))
+        proj_profit = _q(max(Decimal("0"), full_pl["net_profit"] * Decimal(days_total) / Decimal(days_elapsed)))
+    else:
+        proj_turnover = _q(max(Decimal("0"), full_pl["income"]))
+        proj_profit = _q(max(Decimal("0"), full_pl["net_profit"]))
+
+    tt_tax, tt_eligible = _calc_turnover_tax(proj_turnover)
+    comparison = [
+        {"profile": "sbc", "label": "SBC (Pty) Ltd", "base_label": "Taxable Profit", "base": float(proj_profit), "estimated_tax": float(_calc_sbc_tax(proj_profit)), "eligible": True},
+        {"profile": "company", "label": "Standard Company (27%)", "base_label": "Taxable Profit", "base": float(proj_profit), "estimated_tax": float(_calc_company_tax(proj_profit)), "eligible": True},
+        {"profile": "individual", "label": "Sole Proprietor", "base_label": "Taxable Profit", "base": float(proj_profit), "estimated_tax": float(_calc_individual_tax(proj_profit)), "eligible": True},
+        {"profile": "turnover", "label": "Turnover Tax (≤ R1m)", "base_label": "Qualifying Turnover", "base": float(proj_turnover), "estimated_tax": float(tt_tax), "eligible": tt_eligible},
+    ]
 
     p2_annual_tax, _ = _estimate_sa_tax(projected_annual_income, profile)
     paid_p1 = _q(max(Decimal("0"), first_payment_paid))
@@ -208,6 +246,8 @@ def irp6_provisional_tax_report(
         "company_name": settings.get("company_name") or "",
         "company_tax_id": settings.get("company_tax_id") or "",
         "company_reg_number": settings.get("company_reg_number") or "",
+        "turnover_tax_eligible": tt_eligible,
+        "comparison": comparison,
         "period_1": {
             "label": f"1st Provisional Period ({p1_start.strftime('%d %b %Y')} – {p1_end.strftime('%d %b %Y')})",
             "start_date": p1_start.isoformat(),
@@ -241,6 +281,40 @@ def irp6_provisional_tax_report(
             "losses, and Section 12E eligibility with your registered tax practitioner."
         ),
     }
+
+
+@router.get("/irp6/pdf")
+def irp6_pdf(
+    tax_year: Optional[int] = Query(default=None),
+    entity_profile: str = Query(default="sbc"),
+    first_payment_paid: Decimal = Query(default=Decimal("0")),
+    download: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    """Render a print-ready forest-green A4 SARS IRP6 Provisional Tax PDF."""
+    from app.services.pdf_service import _render, render_pdf
+
+    data = irp6_provisional_tax_report(
+        tax_year=tax_year,
+        entity_profile=entity_profile,
+        first_payment_paid=first_payment_paid,
+        db=db,
+    )
+    settings = get_all_settings(db)
+    html = _render(
+        "irp6_pdf.html",
+        settings,
+        data=data,
+        generated_on=date.today(),
+    )
+    pdf_bytes = render_pdf(html)
+    filename = f"SARS_IRP6_FY{data['tax_year']}.pdf"
+    disposition = "attachment" if download else "inline"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": content_disposition(filename, disposition)},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -494,4 +568,163 @@ def sars_audit_export_zip(
         content=zbuf.getvalue(),
         media_type="application/zip",
         headers={"Content-Disposition": content_disposition(filename)},
+    )
+
+
+# ---------------------------------------------------------------------------
+# ZAR Tier 3 (#13): Dividends Tax (20% DWT / DTR01) & Director's Loan Helper
+# ---------------------------------------------------------------------------
+
+DWT_RATE = Decimal("0.20")
+OFFICIAL_RATE_SECTION_7C = Decimal("0.0875")  # 8.75% p.a. benchmark estimate
+
+
+def _last_day_of_next_month(d: date) -> str:
+    import calendar
+
+    y, m = (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
+    return date(y, m, calendar.monthrange(y, m)[1]).isoformat()
+
+
+@router.get("/dividends-and-dla")
+def dividends_and_dla_report(
+    gross_dividend: Decimal = Query(default=Decimal("0"), ge=0),
+    account_id: Optional[int] = Query(default=None),
+    as_of: Optional[date] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    report_date = as_of or date.today()
+    gross = _q(max(Decimal("0"), gross_dividend))
+    dwt_tax = _q(gross * DWT_RATE)
+    net_div = _q(gross - dwt_tax)
+
+    all_accounts = db.query(Account).filter(Account.is_active.is_(True)).order_by(Account.account_number, Account.name).all()
+    dla_candidates = [
+        a for a in all_accounts
+        if (
+            any(k in a.name.lower() for k in ("director", "shareholder", "member"))
+            and "loan" in a.name.lower()
+        )
+    ]
+    selected = None
+    if account_id is not None:
+        selected = next((a for a in all_accounts if a.id == account_id), None)
+    elif dla_candidates:
+        selected = dla_candidates[0]
+
+    balance_net = Decimal("0.00")
+    movements = []
+    if selected is not None:
+        dr_sum, cr_sum = (
+            db.query(
+                sqlfunc.coalesce(sqlfunc.sum(TransactionLine.debit), 0),
+                sqlfunc.coalesce(sqlfunc.sum(TransactionLine.credit), 0),
+            )
+            .join(Transaction, Transaction.id == TransactionLine.transaction_id)
+            .filter(TransactionLine.account_id == selected.id, Transaction.date <= report_date)
+            .one()
+        )
+        balance_net = _q(Decimal(str(dr_sum or 0)) - Decimal(str(cr_sum or 0)))
+
+        recent = (
+            db.query(TransactionLine, Transaction)
+            .join(Transaction, Transaction.id == TransactionLine.transaction_id)
+            .filter(TransactionLine.account_id == selected.id, Transaction.date <= report_date)
+            .order_by(Transaction.date.desc(), TransactionLine.id.desc())
+            .limit(25)
+            .all()
+        )
+        for tl, txn in recent:
+            movements.append(
+                {
+                    "date": txn.date.isoformat(),
+                    "reference": txn.reference or "",
+                    "description": tl.description or txn.description or "",
+                    "debit": float(_q(tl.debit)),
+                    "credit": float(_q(tl.credit)),
+                }
+            )
+
+    if balance_net > 0:
+        direction = "director_owes_company"
+        annual_7c_interest = _q(balance_net * OFFICIAL_RATE_SECTION_7C)
+        sec_7c_warning = (
+            f"Director owes the company R{balance_net:,.2f}. Under SARS rules (Section 7C / "
+            f"Section 64E(4) deemed dividend), an interest-free or low-interest loan to a "
+            f"shareholder/director triggers a deemed dividend or annual interest imputation "
+            f"(~R{annual_7c_interest:,.2f}/yr at {float(OFFICIAL_RATE_SECTION_7C * 100):.2f}% benchmark rate)."
+        )
+    elif balance_net < 0:
+        direction = "company_owes_director"
+        annual_7c_interest = Decimal("0.00")
+        sec_7c_warning = None
+    else:
+        direction = "balanced"
+        annual_7c_interest = Decimal("0.00")
+        sec_7c_warning = None
+
+    return {
+        "as_of": report_date.isoformat(),
+        "dwt": {
+            "gross_dividend": float(gross),
+            "dwt_rate_pct": 20.0,
+            "dwt_tax": float(dwt_tax),
+            "net_dividend": float(net_div),
+            "dtr01_due_date": _last_day_of_next_month(report_date),
+        },
+        "dla": {
+            "account_id": selected.id if selected else None,
+            "account_name": (
+                f"{selected.account_number} - {selected.name}" if selected and selected.account_number else (selected.name if selected else None)
+            ),
+            "net_balance": float(balance_net),
+            "abs_balance": float(abs(balance_net)),
+            "direction": direction,
+            "annual_interest_estimate": float(annual_7c_interest),
+            "official_rate_pct": float(OFFICIAL_RATE_SECTION_7C * 100),
+            "section_7c_warning": sec_7c_warning,
+            "movements": movements,
+            "candidate_accounts": [
+                {"id": a.id, "label": f"{a.account_number} - {a.name}" if a.account_number else a.name}
+                for a in dla_candidates
+            ],
+        },
+    }
+
+
+@router.get("/dividends-and-dla/pdf")
+def dividends_and_dla_pdf(
+    gross_dividend: Decimal = Query(default=Decimal("0"), ge=0),
+    account_id: Optional[int] = Query(default=None),
+    as_of: Optional[date] = Query(default=None),
+    download: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    from app.services.pdf_service import _company_logo_data_uri, _render, render_pdf
+
+    data = dividends_and_dla_report(
+        gross_dividend=gross_dividend,
+        account_id=account_id,
+        as_of=as_of,
+        db=db,
+    )
+    settings = get_all_settings(db)
+    html = _render(
+        "dwt_dla_pdf.html",
+        settings,
+        data=data,
+        company_logo_data_uri=(
+            _company_logo_data_uri(settings) if settings.get("invoice_show_logo", "true") != "false" else ""
+        ),
+    )
+    pdf_bytes = render_pdf(html)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": content_disposition(
+                f"DWT_DTR01_DLA_{data['as_of']}.pdf",
+                disposition="attachment" if download else "inline",
+            )
+        },
     )

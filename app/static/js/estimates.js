@@ -210,7 +210,9 @@ const EstimatesPage = {
             <div class="form-actions">
                 ${EstimatesPage.acceptButtonHtml(est)}
                 <button class="btn btn-secondary" onclick="window.open('/api/estimates/${est.id}/pdf','_blank')">Save PDF</button>
+                <button class="btn btn-secondary" onclick="window.open('/api/estimates/${est.id}/delivery-note/pdf','_blank')">Delivery Note</button>
                 ${est.status === 'void' ? '' : `<button class="btn btn-secondary" onclick="EstimatesPage.emailEstimate(${est.id})">Email</button>`}
+                ${est.status === 'void' ? '' : `<button class="btn btn-secondary" onclick="WhatsAppShare.shareEstimateById(${est.id})">WhatsApp</button>`}
                 <button class="btn btn-secondary" onclick="window.open('/api/estimates/${est.id}/print-preview','_blank')">Print</button>
                 <button class="btn btn-secondary" onclick="EstimatesPage.duplicate(${est.id})">Duplicate</button>
                 ${canConvertPro ? `<button class="btn btn-secondary" onclick="EstimatesPage.convertToProforma(${est.id})">Convert to Proforma</button>` : ''}
@@ -390,6 +392,8 @@ const EstimatesPage = {
     lineCount: 0,
     _items: [],
     _customers: [],
+    _isNew: true,
+    _defaultDiscPct: 0,
 
     customerSelected(customerId) {
         setTimeout(() => EstimatesPage.recalc(), 0);
@@ -400,6 +404,31 @@ const EstimatesPage = {
         }
         const ncf = $('#est-new-customer-form');
         if (ncf) ncf.style.display = 'none';
+        const customer = EstimatesPage._customers.find(c => c.id == customerId);
+        const tierNote = $('#est-cust-tier-note');
+        const defDisc = customer && Number(customer.default_discount_pct || 0) > 0 ? Number(customer.default_discount_pct) : 0;
+        EstimatesPage._defaultDiscPct = EstimatesPage._isNew ? defDisc : 0;
+        if (tierNote) {
+            const parts = [];
+            if (customer && customer.price_tier) parts.push(customer.price_tier.charAt(0).toUpperCase() + customer.price_tier.slice(1));
+            if (defDisc > 0) parts.push(`${defDisc}% default discount`);
+            if (parts.length) {
+                tierNote.textContent = parts.join(' · ');
+                tierNote.hidden = false;
+            } else {
+                tierNote.textContent = '';
+                tierNote.hidden = true;
+            }
+        }
+        if (EstimatesPage._isNew && defDisc > 0) {
+            $$('#est-lines tr').forEach(row => {
+                const discInput = row.querySelector('.line-disc');
+                if (discInput && !discInput.value) {
+                    discInput.value = defDisc;
+                    SalesLines.applyDiscount(row);
+                }
+            });
+        }
     },
 
     async saveNewCustomer() {
@@ -500,6 +529,8 @@ const EstimatesPage = {
         EstimatesPage._readLines = est.lines;
 
         EstimatesPage._customers = customers;
+        EstimatesPage._isNew = !id;
+        EstimatesPage._defaultDiscPct = 0;
         const custOpts = customers.map(c => `<option value="${c.id}" ${est.customer_id==c.id?'selected':''}>${escapeHtml(customerLabel(c))}</option>`).join('');
         const docTypeOpts = `<option value="quote" ${dt === 'quote' ? 'selected' : ''}>Quote</option>
             <option value="proforma" ${dt === 'proforma' ? 'selected' : ''}>Proforma Invoice</option>
@@ -513,6 +544,7 @@ const EstimatesPage = {
                         <select name="doc_type" onchange="EstimatesPage.onDocTypeChange(this, ${id})">${docTypeOpts}</select></div>
                     <div class="form-group"><label>${T('Customer')} *</label>
                         <select name="customer_id" id="est-customer-select" required onchange="EstimatesPage.customerSelected(this.value)"><option value="">Select...</option><option value="__new__">+ ${T('New Customer')}</option>${custOpts}</select>
+                        <div id="est-cust-tier-note" style="font-size:11px; color:#2d6a4f; margin-top:3px;" hidden></div>
                         <div id="est-new-customer-form" style="display:none; margin-top:8px; padding:8px; border:1px solid var(--gray-300); border-radius:4px; background:var(--primary-light);">
                             <div style="font-weight:700; font-size:11px; margin-bottom:6px;">Quick Add ${T('Customer')}</div>
                             <input id="est-new-cust-name" placeholder="Name *" aria-label="${T('Customer')} name" aria-required="true" style="width:100%; margin-bottom:4px;">
@@ -1021,7 +1053,11 @@ const EstimatesPage = {
     addLine() {
         const tbody = $('#est-lines');
         const idx = EstimatesPage.lineCount++;
-        tbody.insertAdjacentHTML('beforeend', EstimatesPage.lineRowHtml(idx, EstimatesPage.newLine(), EstimatesPage._items));
+        const lineObj = EstimatesPage.newLine();
+        if (EstimatesPage._isNew && EstimatesPage._defaultDiscPct > 0) {
+            lineObj.discount_percent = EstimatesPage._defaultDiscPct;
+        }
+        tbody.insertAdjacentHTML('beforeend', EstimatesPage.lineRowHtml(idx, lineObj, EstimatesPage._items));
         EstimatesPage.recalc();
     },
 
@@ -1040,6 +1076,13 @@ const EstimatesPage = {
             // when the item carries none, and the user can overwrite it
             const cost = row.querySelector('.line-unit-cost');
             if (cost) cost.value = item.cost && Number(item.cost) !== 0 ? item.cost : '';
+            if (EstimatesPage._isNew && EstimatesPage._defaultDiscPct > 0) {
+                const discInput = row.querySelector('.line-disc');
+                if (discInput && (!discInput.value || Number(discInput.value) === 0)) {
+                    discInput.value = EstimatesPage._defaultDiscPct;
+                }
+                SalesLines.applyDiscount(row);
+            }
             EstimatesPage.recalc();
         }
     },

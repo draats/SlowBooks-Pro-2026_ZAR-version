@@ -1,6 +1,6 @@
 from app.models.accounts import Account
 from app.models.contacts import Contact, Customer, Vendor
-from app.models.items import Item
+from app.models.items import Item, ItemBomComponent  # noqa: F401 — registers the tables
 from app.models.transactions import Transaction, TransactionLine
 from app.models.invoices import Invoice, InvoiceLine
 from app.models.estimates import Estimate, EstimateLine
@@ -251,3 +251,4 @@ from app.models.collections import (  # noqa: F401 — registers the tables
 from app.models.bank_check_details import BankCheckDetails  # noqa: E402,F401
 from app.models.deposit_lines import DepositOtherLine  # noqa: E402,F401
 from app.models.travel_logbook import TravelVehicle, TravelTrip  # noqa: E402,F401
+from app.models.sa_payroll import SaPayrollRun, SaPayrollLine  # noqa: E402,F401

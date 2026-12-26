@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>SARS VAT201 Return {{ data.start_date }} to {{ data.end_date }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.48in 0.55in 0.55in 0.55in; }
+    @page { @top-center { content: {{ ('SARS VAT201 Return ' ~ data.start_date ~ ' to ' ~ data.end_date)|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 8.8pt;
+        color: #1a2420;
+        line-height: 1.4;
+        margin: 0;
+        padding: 0;
+    }
+
+    .brand-bar { height: 5px; background: #1b4332; border-radius: 3px; margin-bottom: 16px; }
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        padding-bottom: 12px;
+        margin-bottom: 16px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; }
+    .company-logo { display: block; max-height: 58px; max-width: 170px; width: auto; height: auto; object-fit: contain; }
+    .company-name { font-size: 14.5pt; font-weight: 700; color: #1b4332; margin: 0 0 3px 0; }
+    .company-info { font-size: 8pt; color: #4f5d57; line-height: 1.4; }
+    .company-reg { margin-top: 3px; font-size: 7.8pt; color: #2d6a4f; font-weight: 600; }
+
+    .doc-title { text-align: right; flex: 0 0 auto; }
+    .doc-title h1 { font-size: 16.5pt; font-weight: 700; color: #1b4332; margin: 0; letter-spacing: 0.04em; }
+    .doc-sub { font-size: 8.8pt; font-weight: 600; color: #2d6a4f; margin-top: 2px; }
+    .meta-table { margin: 6px 0 0 auto; border-collapse: collapse; }
+    .meta-table th { padding: 1.5px 8px 1.5px 0; font-size: 7.8pt; font-weight: 600; color: #5c6b64; text-align: right; white-space: nowrap; }
+    .meta-table td { padding: 1.5px 0; font-size: 8.2pt; font-weight: 600; color: #1a2420; text-align: right; white-space: nowrap; }
+
+    h2.block-title {
+        font-size: 8.4pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #1b4332;
+        margin: 14px 0 6px 0;
+    }
+
+    table.vat-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    table.vat-table thead th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 6px 8px;
+        font-size: 7.2pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        text-align: left;
+    }
+    table.vat-table thead th.r { text-align: right; }
+    table.vat-table tbody td {
+        padding: 5.5px 8px;
+        font-size: 8.3pt;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    table.vat-table tbody td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.vat-table tbody tr:nth-child(even) { background: #f8fbf9; }
+    table.vat-table tbody tr.subtotal td { background: #f2f7f4; font-weight: 700; color: #1b4332; border-top: 1.5px solid #95b8a6; }
+    table.vat-table tbody tr.total-row td {
+        background: #e3f4ea;
+        font-weight: 700;
+        color: #1b4332;
+        font-size: 9.2pt;
+        border-top: 2px solid #1b4332;
+        border-bottom: 2px solid #1b4332;
+        padding: 8px;
+    }
+
+    .summary-card { break-inside: avoid; page-break-inside: avoid; }
+
+    .recon-box {
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        padding: 9px 12px;
+        margin: 10px 0 16px 0;
+        font-size: 8.1pt;
+        color: #3f4e47;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .recon-box strong { color: #1b4332; }
+
+    .tx-table { width: 100%; border-collapse: collapse; }
+    .tx-table thead th {
+        background: #2d6a4f;
+        color: #ffffff;
+        padding: 5px 6px;
+        font-size: 6.9pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        text-align: left;
+    }
+    .tx-table thead th.r { text-align: right; }
+    .tx-table tbody td {
+        padding: 4.5px 6px;
+        font-size: 7.4pt;
+        border-bottom: 1px solid #e3ece7;
+        vertical-align: top;
+    }
+    .tx-table tbody td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .tx-table tbody tr:nth-child(even) { background: #f8fbf9; }
+
+    .footer-note {
+        margin-top: 18px;
+        padding: 9px 12px;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        font-size: 7.6pt;
+        color: #5c6b64;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+</style>
+</head>
+<body>
+    <div class="brand-bar"></div>
+
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="">{% endif %}
+            <div>
+                <div class="company-name">{{ company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
+                    {% if company.company_city or company.company_state or company.company_zip %}{{ company.company_city or '' }}{% if company.company_city and (company.company_state or company.company_zip) %}, {% endif %}{{ company.company_state or '' }} {{ company.company_zip or '' }}<br>{% endif %}
+                    {% if company.company_phone %}{{ company.company_phone }}{% if company.company_email %} &middot; {{ company.company_email }}{% endif %}{% elif company.company_email %}{{ company.company_email }}{% endif %}
+                </div>
+                {% if data.company_vat_number or company.company_registration_number %}
+                <div class="company-reg">
+                    {% if company.company_registration_number %}Reg No: {{ company.company_registration_number }}{% endif %}
+                    {% if company.company_registration_number and data.company_vat_number %} &middot; {% endif %}
+                    {% if data.company_vat_number %}VAT Reg No: {{ data.company_vat_number }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>SARS VAT201 RETURN</h1>
+            <div class="doc-sub">Working Paper &middot; eFiling Summary</div>
+            <table class="meta-table">
+                <tr><th>Tax Period:</th><td>{{ data.start_date }} to {{ data.end_date }}</td></tr>
+                <tr><th>Accounting Basis:</th><td>{{ (data.basis or 'invoice') | title }}</td></tr>
+                <tr><th>VAT Rate:</th><td>15% Standard Rate</td></tr>
+                <tr><th>Generated:</th><td>{{ generated_on | fdate }}</td></tr>
+            </table>
+        </div>
+    </div>
+
+    {% set f = data.fields %}
+    <div class="summary-card">
+        <h2 class="block-title">VAT201 Declaration Summary (Mirrors SARS eFiling Fields)</h2>
+        <table class="vat-table">
+            <thead>
+                <tr>
+                    <th style="width:90px;">eFiling Field</th>
+                    <th>Description</th>
+                    <th class="r" style="width:140px;">Amount (ZAR)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td><strong>Field 1</strong></td><td>Standard-rated supplies (Inclusive of VAT)</td><td class="r">{{ f.field_1_standard_supplies_incl | currency }}</td></tr>
+                <tr><td><strong>Field 2</strong></td><td>Zero-rated supplies (excl. exported goods)</td><td class="r">{{ f.field_2_zero_rated_supplies | currency }}</td></tr>
+                <tr><td><strong>Field 3</strong></td><td>Exempt and non-supplies</td><td class="r">{{ f.field_3_exempt_supplies | currency }}</td></tr>
+                <tr class="subtotal"><td>Field 4</td><td>Output Tax (VAT on standard-rated supplies)</td><td class="r">{{ f.field_4_output_vat | currency }}</td></tr>
+                <tr><td><strong>Field 14</strong></td><td>Input Tax &mdash; Capital goods and/or services supplied to you</td><td class="r">{{ f.field_14_capital_goods_input_vat | currency }}</td></tr>
+                <tr><td><strong>Field 15</strong></td><td>Input Tax &mdash; Other goods and/or services supplied to you</td><td class="r">{{ f.field_15_other_goods_input_vat | currency }}</td></tr>
+                <tr class="subtotal"><td>Field 19</td><td>Total Input Tax (Field 14 + Field 15)</td><td class="r">{{ f.field_19_total_input_vat | currency }}</td></tr>
+                <tr class="total-row">
+                    <td>Field 20</td>
+                    <td>{% if f.field_20_net_vat >= 0 %}Net VAT Payable to SARS (Field 4 &minus; Field 19){% else %}Net VAT Refundable from SARS (Field 4 &minus; Field 19){% endif %}</td>
+                    <td class="r">{{ f.field_20_net_vat | currency }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {% if data.reconciliation %}
+    {% set rec = data.reconciliation %}
+    <div class="recon-box">
+        <strong>General Ledger Reconciliation:</strong>
+        Output VAT Ledger: <strong>{{ (rec.output_vat_ledger or 0) | currency }}</strong>
+        &middot; Input VAT Ledger: <strong>{{ (rec.input_vat_ledger or 0) | currency }}</strong>
+        &middot; Net Ledger Balance: <strong>{{ (rec.net_vat_ledger or 0) | currency }}</strong>
+        {% if rec.variance is defined %}&middot; Variance: <strong>{{ rec.variance | currency }}</strong>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if data.transactions %}
+    <h2 class="block-title">Source Transactions ({{ data.transactions | length }})</h2>
+    <table class="tx-table">
+        <thead>
+            <tr>
+                <th style="width:66px;">Date</th>
+                <th style="width:74px;">Type</th>
+                <th style="width:74px;">Number</th>
+                <th>Customer / Supplier</th>
+                <th style="width:60px;">VAT Code</th>
+                <th class="r" style="width:68px;">Excl. VAT</th>
+                <th class="r" style="width:60px;">VAT</th>
+                <th class="r" style="width:68px;">Incl. VAT</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in data.transactions %}
+            <tr>
+                <td>{{ row.date }}</td>
+                <td>{{ row.type }}</td>
+                <td>{{ row.number }}</td>
+                <td>{{ row.party }}{% if row.description %}<br><span style="color:#6c7a74;">{{ row.description }}</span>{% endif %}</td>
+                <td>{{ row.vat_code }}{% if row.is_capital_goods %} (Cap){% endif %}</td>
+                <td class="r">{{ row.excl_amount | currency }}</td>
+                <td class="r">{{ row.vat_amount | currency }}</td>
+                <td class="r">{{ row.incl_amount | currency }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <div class="footer-note">
+        <strong>Note:</strong> Prepared under the Value-Added Tax Act 89 of 1991 (South Africa) as a working paper for SARS eFiling submission. Verify source tax invoices, adjustments, and apportionment rules with your registered tax practitioner before filing.
+    </div>
+</body>
+</html>

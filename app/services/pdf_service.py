@@ -384,6 +384,13 @@ def _company_logo_data_uri(company_settings: dict) -> str:
     return logo_data_uri(company_settings)
 
 
+def _payment_qr_data_uri(company_settings: dict, db=None) -> str:
+    """Return the SnapScan/Zapper payment QR image as a data URI, or ''."""
+    from app.services.file_store import payment_qr_data_uri
+
+    return payment_qr_data_uri(company_settings, db=db)
+
+
 # WeasyPrint is imported lazily (issue #121). Importing it pulls in the
 # native pango/cairo/gobject stack, and doing that at module scope meant
 # `import app.main` — and therefore the whole test suite — could not run on a
@@ -1435,6 +1442,7 @@ def render_invoice_html(invoice, company_settings: dict) -> str:
             if company_settings.get("invoice_show_logo", "true") != "false"
             else ""
         ),
+        payment_qr_data_uri=_payment_qr_data_uri(company_settings, db=_db),
         **invoice_pdf_context(invoice, company_settings),
     )
 
@@ -1723,8 +1731,21 @@ def generate_credit_memo_pdf(credit_memo, company_settings: dict) -> bytes:
     return render_pdf(render_credit_memo_html(credit_memo, company_settings))
 
 
+def render_estimate_html(estimate, company_settings: dict) -> str:
+    """Render an estimate/quote/proforma HTML document."""
+    from sqlalchemy.orm import object_session
+
+    _db = object_session(estimate)
+    return _render(
+        "estimate_pdf.html",
+        company_settings,
+        est=estimate,
+        payment_qr_data_uri=_payment_qr_data_uri(company_settings, db=_db),
+    )
+
+
 def generate_estimate_pdf(estimate, company_settings: dict) -> bytes:
-    html_str = _render("estimate_pdf.html", company_settings, est=estimate)
+    html_str = render_estimate_html(estimate, company_settings)
     return render_pdf(html_str)
 
 

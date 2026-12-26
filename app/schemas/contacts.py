@@ -166,6 +166,8 @@ class CustomerCreate(StrictModel):
     ship_country: str = Field("US", max_length=100)
     # None = the company's default terms (Settings); see create_customer.
     terms: Optional[str] = Field(None, max_length=50)
+    price_tier: Optional[str] = Field(None, max_length=30)
+    default_discount_pct: Optional[Decimal] = Field(None, ge=0, le=100)
     credit_limit: CreditLimit = None
     tax_id: Optional[str] = Field(None, max_length=50)
     vat_number: Optional[str] = Field(None, max_length=50)
@@ -205,6 +207,8 @@ class CustomerUpdate(StrictModel):
     ship_zip: Optional[str] = Field(None, max_length=20)
     ship_country: Optional[str] = Field(None, max_length=100)
     terms: Optional[str] = Field(None, max_length=50)
+    price_tier: Optional[str] = Field(None, max_length=30)
+    default_discount_pct: Optional[Decimal] = Field(None, ge=0, le=100)
     credit_limit: CreditLimit = None
     tax_id: Optional[str] = Field(None, max_length=50)
     vat_number: Optional[str] = Field(None, max_length=50)
@@ -260,6 +264,8 @@ class CustomerResponse(BaseModel):
     ship_zip: Optional[str]
     ship_country: Optional[str]
     terms: Optional[str]
+    price_tier: Optional[str] = None
+    default_discount_pct: Optional[Decimal] = None
     credit_limit: Optional[Decimal]
     tax_id: Optional[str]
     vat_number: Optional[str] = None
@@ -309,6 +315,11 @@ class VendorCreate(StrictModel):
     zip: Optional[str] = Field(None, max_length=20)
     country: str = Field("US", max_length=100)
     terms: str = Field("Net 30", max_length=50)
+    bank_name: Optional[str] = Field(None, max_length=100)
+    bank_account_holder: Optional[str] = Field(None, max_length=200)
+    bank_account_number: Optional[str] = Field(None, max_length=50)
+    bank_branch_code: Optional[str] = Field(None, max_length=20)
+    bank_account_type: Optional[str] = Field(None, max_length=30)
     tax_id: Optional[str] = Field(None, max_length=50)
     vat_number: Optional[str] = Field(None, max_length=50)
     company_reg_number: Optional[str] = Field(None, max_length=50)
@@ -349,6 +360,11 @@ class VendorUpdate(StrictModel):
     zip: Optional[str] = Field(None, max_length=20)
     country: Optional[str] = Field(None, max_length=100)
     terms: Optional[str] = Field(None, max_length=50)
+    bank_name: Optional[str] = Field(None, max_length=100)
+    bank_account_holder: Optional[str] = Field(None, max_length=200)
+    bank_account_number: Optional[str] = Field(None, max_length=50)
+    bank_branch_code: Optional[str] = Field(None, max_length=20)
+    bank_account_type: Optional[str] = Field(None, max_length=30)
     tax_id: Optional[str] = Field(None, max_length=50)
     vat_number: Optional[str] = Field(None, max_length=50)
     company_reg_number: Optional[str] = Field(None, max_length=50)
@@ -386,6 +402,11 @@ class VendorResponse(BaseModel):
     zip: Optional[str]
     country: Optional[str]
     terms: Optional[str]
+    bank_name: Optional[str] = None
+    bank_account_holder: Optional[str] = None
+    bank_account_number: Optional[str] = None
+    bank_branch_code: Optional[str] = None
+    bank_account_type: Optional[str] = None
     tax_id: Optional[str]
     vat_number: Optional[str] = None
     company_reg_number: Optional[str] = None

@@ -20,6 +20,7 @@ const BillsPage = {
             headerHtml: `<div class="btn-group">
                     <button class="btn btn-primary" ${App.shortcutAttrs('B', 'Enter Bill')} onclick="BillsPage.showForm()">+ Enter Bill</button>
                     <button class="btn btn-secondary" onclick="BillsPage.showPayForm()">Pay Bills</button>
+                    <button class="btn btn-secondary" onclick="BillsPage.showBatchEftExport()" title="Export selected supplier bill payments as an SA bank Batch EFT CSV">Batch EFT Export</button>
                     ${Terms.isZA() ? '' : `<button class="btn btn-secondary" onclick="BillsPage.showPrintChecks()" title="Print the checks Pay Bills wrote, in one go">${T('Print Checks')}</button>`}
                     <button class="btn btn-secondary" data-write onclick="App.navigate('#/bill-entry')" title="A stack of bills, one after another">Quick Entry</button>
                 </div>` + (all ? '' : listCapNote(rows, 500, 'BillsPage.showAll()', 'bills')),
@@ -129,7 +130,7 @@ const BillsPage = {
                 <td>${formatDate(p.date)}</td>
                 <td>${escapeHtml(how)}${p.coi_override ? ` <span class="compliance-flag" style="color:var(--text-danger);font-size:11px" title="${escapeHtml(p.coi_override_note || '')}">(COI override)</span>` : ''}</td>
                 <td class="amount">${formatCurrency(applied)}</td>
-                <td class="actions">${p.is_voided ? statusBadge('void') : `${BillsPage._printCheckButton(p)}<button data-destructive class="btn btn-sm btn-danger" onclick="BillsPage.voidBillPayment(${p.id}, ${bill.id})">Void</button>`}</td>
+                <td class="actions">${p.is_voided ? statusBadge('void') : `${BillsPage._printCheckButton(p)}<button class="btn btn-sm btn-secondary" onclick="window.open('/api/bill-payments/${p.id}/remittance/pdf','_blank')">Remittance PDF</button> <button data-destructive class="btn btn-sm btn-danger" onclick="BillsPage.voidBillPayment(${p.id}, ${bill.id})">Void</button>`}</td>
             </tr>`;
         }).join('');
         return `<div style="margin-top:16px;">
@@ -186,7 +187,7 @@ const BillsPage = {
             ${typeof RecordAttachments === 'undefined' ? '' : RecordAttachments.html('bill_payment', p.id)}
             ${typeof activityPanelHtml === 'undefined' ? '' : activityPanelHtml('bill_payment', p.id)}
             <div class="form-actions">
-                ${p.is_voided ? '' : `${BillsPage._printCheckButton(p, true)}<button data-destructive type="button" class="btn btn-danger" onclick="BillsPage.voidBillPayment(${p.id}, ${firstBill})">Void</button>`}
+                ${p.is_voided ? '' : `${BillsPage._printCheckButton(p, true)}<button type="button" class="btn btn-secondary" onclick="window.open('/api/bill-payments/${p.id}/remittance/pdf','_blank')">Remittance PDF</button> <button data-destructive type="button" class="btn btn-danger" onclick="BillsPage.voidBillPayment(${p.id}, ${firstBill})">Void</button>`}
                 <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
             </div>`);
         if (typeof RecordAttachments !== 'undefined') RecordAttachments.load($('#modal-body'));
@@ -258,6 +259,59 @@ const BillsPage = {
         const saves = withMemo && !(typeof App !== 'undefined' && App.isLocked && App.isLocked());
         const open = saves ? `BillsPage.printPaymentCheck(${p.id}, '${url}')` : `window.open('${url}','_blank')`;
         return `<button class="btn btn-sm btn-secondary" onclick="${open}">Print Check</button> `;
+    },
+
+    async showBatchEftExport() {
+        const [payments, vendors] = await Promise.all([
+            API.get('/bill-payments'),
+            API.get('/vendors'),
+        ]);
+        const vendorById = Object.fromEntries((vendors || []).map(v => [v.id, v]));
+        const active = (payments || []).filter(p => !p.is_voided);
+        const rows = active.map(p => {
+            const v = vendorById[p.vendor_id] || {};
+            const ready = !!(v.bank_name && v.bank_account_number && v.bank_branch_code);
+            return `<tr>
+                <td><input type="checkbox" class="eft-chk" value="${p.id}" ${ready ? 'checked' : ''}></td>
+                <td>${formatDate(p.date)}</td>
+                <td><strong>${escapeHtml(p.vendor_name || v.name || '')}</strong></td>
+                <td>${escapeHtml(p.check_number || `REM-${String(p.id).padStart(5, '0')}`)}</td>
+                <td class="amount">${formatCurrency(p.amount)}</td>
+                <td>${ready ? '<span class="badge" style="background:#e3f4ea; color:#1b4332;">Ready</span>' : '<span class="badge badge-draft" title="Add bank name, account number and branch code on the supplier record">Missing bank details</span>'}</td>
+            </tr>`;
+        }).join('');
+        openModal('SA Bank Batch EFT CSV Export', `
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+                <label style="font-size:12px;">Bank Format
+                    <select id="eft-bank-format" style="width:auto; margin-left:6px;">
+                        <option value="fnb">FNB</option>
+                        <option value="standard_bank">Standard Bank</option>
+                        <option value="absa">Absa</option>
+                        <option value="nedbank">Nedbank</option>
+                        <option value="capitec">Capitec</option>
+                    </select>
+                </label>
+                <button type="button" class="btn btn-sm btn-primary" onclick="BillsPage.downloadBatchEftCsv()">Download Batch EFT CSV</button>
+            </div>
+            <div class="table-container" style="max-height:55vh; overflow:auto;">
+                <table>
+                    <thead><tr><th style="width:32px;"></th><th>Date</th><th>${T('Vendor')}</th><th>Reference</th><th class="amount">Amount</th><th>Bank Status</th></tr></thead>
+                    <tbody>${rows || '<tr><td colspan="6" style="text-align:center; padding:16px;">No active supplier bill payments found.</td></tr>'}</tbody>
+                </table>
+            </div>
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+            </div>`, { wide: true });
+    },
+
+    downloadBatchEftCsv() {
+        const ids = [...document.querySelectorAll('.eft-chk:checked')].map(el => el.value);
+        if (!ids.length) {
+            toast('Select at least one supplier payment to export.', 'error');
+            return;
+        }
+        const fmt = document.getElementById('eft-bank-format')?.value || 'fnb';
+        window.open(`/api/bill-payments/batch-eft/export?bank_format=${encodeURIComponent(fmt)}&ids=${encodeURIComponent(ids.join(','))}`, '_blank');
     },
 
     // ==== Print Checks: the checks Pay Bills wrote, in one go (#603) ====

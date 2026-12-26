@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>Remittance Advice {{ remittance_number }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: A4; margin: 0.5in 0.6in 0.55in 0.6in; }
+    @page { @top-center { content: {{ ('Remittance Advice ' ~ remittance_number)|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; } }
+    @page :first { @top-center { content: none; } }
+
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 9pt;
+        color: #1a2420;
+        line-height: 1.42;
+        margin: 0;
+        padding: 0;
+    }
+
+    .brand-bar { height: 5px; background: #1b4332; border-radius: 3px; margin-bottom: 18px; }
+    .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 20px;
+        padding-bottom: 14px;
+        margin-bottom: 18px;
+        border-bottom: 1.5px solid #cfe0d7;
+    }
+    .brand-col { display: flex; align-items: flex-start; gap: 12px; flex: 1; min-width: 0; }
+    .company-logo { display: block; max-height: 60px; max-width: 175px; width: auto; height: auto; object-fit: contain; }
+    .company-name { font-size: 15pt; font-weight: 700; color: #1b4332; margin: 0 0 3px 0; }
+    .company-info { font-size: 8pt; color: #4f5d57; line-height: 1.4; }
+    .company-reg { margin-top: 3px; font-size: 7.8pt; color: #2d6a4f; font-weight: 600; }
+
+    .doc-title { text-align: right; flex: 0 0 auto; }
+    .doc-title h1 { font-size: 17pt; font-weight: 700; color: #1b4332; margin: 0; letter-spacing: 0.04em; }
+    .doc-sub { font-size: 8.8pt; font-weight: 600; color: #2d6a4f; margin-top: 2px; }
+    .meta-table { margin: 8px 0 0 auto; border-collapse: collapse; }
+    .meta-table th { padding: 2px 8px 2px 0; font-size: 7.8pt; font-weight: 600; color: #5c6b64; text-align: right; white-space: nowrap; }
+    .meta-table td { padding: 2px 0; font-size: 8.3pt; font-weight: 600; color: #1a2420; text-align: right; white-space: nowrap; }
+
+    .party-row {
+        display: flex;
+        gap: 16px;
+        align-items: stretch;
+        margin-bottom: 18px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .party-card {
+        flex: 1.25;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 6px;
+        padding: 12px 14px;
+    }
+    .section-label { font-size: 7.2pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: #2d6a4f; margin: 0 0 5px 0; }
+    .vendor-name { font-size: 11pt; font-weight: 700; color: #1a2420; margin-bottom: 2px; }
+    .vendor-detail { font-size: 8.2pt; color: #4f5d57; line-height: 1.45; }
+
+    .amount-card {
+        flex: 0.9;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-top: 4px solid #1b4332;
+        border-radius: 6px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        text-align: right;
+    }
+    .amount-card.voided { background: #fef2f2; border-color: #fecaca; border-top-color: #b91c1c; }
+    .amount-val { font-size: 19pt; font-weight: 700; color: #1b4332; font-variant-numeric: tabular-nums; margin: 2px 0 6px 0; }
+    .amount-card.voided .amount-val { color: #991b1b; text-decoration: line-through; }
+    .status-pill {
+        display: inline-block;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: #1b4332;
+        color: #ffffff;
+        font-size: 7.4pt;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+    .status-pill.void { background: #b91c1c; }
+
+    h2.block-title { font-size: 8.4pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #1b4332; margin: 14px 0 6px 0; }
+    table.alloc-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    table.alloc-table thead th {
+        background: #1b4332;
+        color: #ffffff;
+        padding: 7px 9px;
+        font-size: 7.4pt;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        text-align: left;
+    }
+    table.alloc-table thead th.r { text-align: right; }
+    table.alloc-table tbody td { padding: 7px 9px; font-size: 8.5pt; border-bottom: 1px solid #e3ece7; vertical-align: top; }
+    table.alloc-table tbody td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.alloc-table tbody tr:nth-child(even) { background: #f8fbf9; }
+
+    .summary-strip {
+        display: flex;
+        gap: 10px;
+        margin: 16px 0;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .summary-box {
+        flex: 1;
+        background: #f2f7f4;
+        border: 1px solid #cfe0d7;
+        border-radius: 5px;
+        padding: 9px 12px;
+    }
+    .summary-box .lbl { font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #2d6a4f; }
+    .summary-box .val { font-size: 12.5pt; font-weight: 700; color: #1b4332; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+    .callout {
+        margin: 12px 0;
+        padding: 9px 12px;
+        background: #f2f7f4;
+        border-left: 4px solid #2d6a4f;
+        border-radius: 0 4px 4px 0;
+        font-size: 8.2pt;
+        color: #1b4332;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    .notes-box {
+        margin-top: 14px;
+        padding: 9px 12px;
+        background: #f8fbf9;
+        border: 1px solid #cfe0d7;
+        border-radius: 4px;
+        font-size: 8.2pt;
+        color: #4f5d57;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+</style>
+</head>
+<body>
+    {% set cur = (company.home_currency or 'ZAR') %}
+    <div class="brand-bar"></div>
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="Logo">{% endif %}
+            <div>
+                <div class="company-name">{{ company.display_name or company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_address1 %}{{ company.company_address1 }}<br>{% endif %}
+                    {% if company.company_city %}{{ company.company_city }}{% if company.company_zip %} {{ company.company_zip }}{% endif %}<br>{% endif %}
+                    {% if company.company_email %}{{ company.company_email }}{% endif %}
+                    {% if company.company_phone %} &middot; {{ company.company_phone }}{% endif %}
+                </div>
+                {% if company.company_reg_number or company.company_vat_number %}
+                <div class="company-reg">
+                    {% if company.company_reg_number %}Reg No: {{ company.company_reg_number }}{% endif %}
+                    {% if company.company_reg_number and company.company_vat_number %} &middot; {% endif %}
+                    {% if company.company_vat_number %}VAT No: {{ company.company_vat_number }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>REMITTANCE ADVICE</h1>
+            <div class="doc-sub">{{ remittance_number }}</div>
+            <table class="meta-table">
+                <tr><th>Payment Date</th><td>{{ payment.date | fdate }}</td></tr>
+                <tr><th>Payment Method</th><td>{{ (payment.method or 'EFT') | replace('_', ' ') | upper }}</td></tr>
+                {% if payment.check_number %}<tr><th>Reference</th><td>{{ payment.check_number }}</td></tr>{% endif %}
+            </table>
+        </div>
+    </div>
+
+    <div class="party-row">
+        <div class="party-card">
+            <div class="section-label">Paid To (Supplier)</div>
+            <div class="vendor-name">{{ vendor.company or vendor.name if vendor else 'Supplier' }}</div>
+            <div class="vendor-detail">
+                {% if vendor %}
+                    {% if vendor.company and vendor.name and vendor.company != vendor.name %}{{ vendor.name }}<br>{% endif %}
+                    {% if vendor.address1 %}{{ vendor.address1 }}<br>{% endif %}
+                    {% if vendor.city %}{{ vendor.city }}{% if vendor.zip %} {{ vendor.zip }}{% endif %}<br>{% endif %}
+                    {% if vendor.email %}{{ vendor.email }}<br>{% endif %}
+                    {% if vendor.vat_number %}VAT No: {{ vendor.vat_number }}<br>{% endif %}
+                    {% if vendor.company_reg_number %}Reg No: {{ vendor.company_reg_number }}<br>{% endif %}
+                    {% if vendor.bank_name or vendor.bank_account_number %}
+                        <strong>Bank:</strong> {{ vendor.bank_name or '—' }}
+                        {% if vendor.bank_account_number %} &middot; Acc: {{ vendor.bank_account_number }}{% endif %}
+                        {% if vendor.bank_branch_code %} &middot; Branch: {{ vendor.bank_branch_code }}{% endif %}
+                        {% if vendor.bank_account_type %} ({{ vendor.bank_account_type }}){% endif %}
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+        <div class="amount-card{% if payment.is_voided %} voided{% endif %}">
+            <div class="section-label">Total Payment Remitted</div>
+            <div class="amount-val">{{ payment.amount | currency(cur) }}</div>
+            <div><span class="status-pill{% if payment.is_voided %} void{% endif %}">{% if payment.is_voided %}VOID{% else %}PAID{% endif %}</span></div>
+        </div>
+    </div>
+
+    <h2 class="block-title">Settled Supplier Bills</h2>
+    <table class="alloc-table">
+        <thead>
+            <tr>
+                <th>Bill #</th>
+                <th>Bill Date</th>
+                <th class="r">Bill Total</th>
+                <th class="r">Discount</th>
+                <th class="r">Amount Paid</th>
+                <th class="r">Remaining Balance</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in allocations %}
+            <tr>
+                <td><strong>{{ row.bill_number }}</strong></td>
+                <td>{{ row.bill_date | fdate if row.bill_date else '—' }}</td>
+                <td class="r">{{ row.bill_total | currency(cur) }}</td>
+                <td class="r">{% if row.discount_amount > 0 %}{{ row.discount_amount | currency(cur) }}{% else %}&mdash;{% endif %}</td>
+                <td class="r"><strong>{{ row.amount_applied | currency(cur) }}</strong></td>
+                <td class="r">{{ row.remaining_balance | currency(cur) }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="text-align:center; color:#5c6b64; padding:14px;">Payment recorded on account (no specific bills allocated).</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if unapplied_amount > 0.005 %}
+    <div class="callout">
+        <strong>Unapplied / Paid Ahead Credit:</strong> {{ unapplied_amount | currency(cur) }} has been recorded as an on-account supplier payment to be applied against future bills.
+    </div>
+    {% endif %}
+
+    <div class="summary-strip">
+        <div class="summary-box">
+            <div class="lbl">Allocated to Bills</div>
+            <div class="val">{{ allocated_total | currency(cur) }}</div>
+        </div>
+        {% if discount_total > 0.005 %}
+        <div class="summary-box">
+            <div class="lbl">Early-Payment Discounts</div>
+            <div class="val">{{ discount_total | currency(cur) }}</div>
+        </div>
+        {% endif %}
+        <div class="summary-box">
+            <div class="lbl">Total Remitted</div>
+            <div class="val">{{ payment.amount | currency(cur) }}</div>
+        </div>
+    </div>
+
+    {% if payment.notes %}
+    <div class="notes-box"><strong>Payment Reference / Notes:</strong> {{ payment.notes }}</div>
+    {% endif %}
+</body>
+</html>

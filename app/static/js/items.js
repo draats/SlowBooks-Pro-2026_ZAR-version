@@ -54,6 +54,8 @@ const ItemsPage = {
             <div class="page-header">
                 <h2>Items & Services</h2>
                 <div>
+                    <button class="btn btn-secondary" onclick="ItemsPage.showStockTake()" title="28 Feb physical stock take count & bulk adjustment">Stock Take</button>
+                    <a class="btn btn-secondary" href="/api/reports/stock-valuation/pdf" target="_blank" rel="noopener" title="Forest-green A4 Stock Valuation & Gross Margin PDF">Stock Valuation PDF</a>
                     <button class="btn btn-secondary" onclick="ItemsPage.showAdjustMany()" title="One adjustment for several items: a physical count, shrinkage, a correction">Adjust Inventory</button>
                     <button class="btn btn-primary" onclick="ItemsPage.showForm()">+ New Item</button>
                 </div>
@@ -92,6 +94,9 @@ const ItemsPage = {
                     ? `<button class="btn btn-sm btn-secondary" onclick="ItemsPage.showAdjust(${item.id})" title="Adjust quantity on hand">Adjust</button>
                        <button class="btn btn-sm btn-secondary" onclick="ItemsPage.showMovements(${item.id})" title="Inventory movement history">History</button>`
                     : '';
+                const bomBtn = (item.item_type === 'product' || item.item_type === 'material')
+                    ? `<button class="btn btn-sm btn-secondary" onclick="ItemsPage.showBom(${item.id})" title="Recipe / Bill of Materials costing & production build">Recipe / BOM</button>`
+                    : '';
                 // An inactive item stays in the list, marked, so it can be
                 // opened and made active again; the pickers leave it out.
                 const inactive = item.is_active === false;
@@ -108,6 +113,7 @@ const ItemsPage = {
                     <td class="actions">
                         <button class="btn btn-sm btn-secondary" onclick="ItemsPage.showForm(${item.id})">Edit</button>
                         ${ActiveLists.buttonHtml('items', item)}
+                        ${bomBtn}
                         ${adjustBtn}
                     </td>
                 </tr>`;
@@ -768,6 +774,235 @@ const ItemsPage = {
         } catch (err) {
             if (box) box.textContent = err.message || 'The adjustment was not posted.';
             toast(err.message || 'Adjustment failed', 'error');
+        }
+    },
+
+    // ----- ZAR Tier 2 (#7): 28 Feb Stock Take Bulk Count -----
+    async showStockTake() {
+        const items = (await API.get('/items?active_only=true')).filter(it => it.track_inventory);
+        if (!items.length) {
+            toast('No inventory-tracked items found.', 'error');
+            return;
+        }
+        const today = todayStr();
+        const rows = items.map(it => {
+            const sysQty = Number(it.quantity_on_hand || 0);
+            const avgCost = Number(it.avg_cost || it.cost || 0);
+            return `<tr class="st-row" data-item-id="${it.id}" data-sys-qty="${sysQty}" data-avg-cost="${avgCost}">
+                <td>${escapeHtml(it.code || '—')}</td>
+                <td><strong>${escapeHtml(it.name)}</strong></td>
+                <td class="amount">${sysQty.toLocaleString()}</td>
+                <td><input type="number" step="any" min="0" class="st-count" value="${sysQty}" oninput="ItemsPage.recalcStockTake()" style="width:90px; text-align:right;"></td>
+                <td class="amount st-var">0</td>
+                <td class="amount st-impact">${formatCurrency(0)}</td>
+                <td><input type="text" class="st-note" placeholder="Optional note" style="width:140px;"></td>
+            </tr>`;
+        }).join('');
+        openModal('Physical Stock Take (Bulk Count)', `
+            <form onsubmit="ItemsPage.submitStockTake(event)">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+                    <label style="font-size:12px; flex:1; min-width:200px;">Memo <input type="text" name="memo" value="Stock take — ${escapeHtml(today)}" maxlength="200"></label>
+                    <a class="btn btn-sm btn-secondary" href="/api/reports/stock-take-sheet/pdf?as_of=${encodeURIComponent(today)}&amp;include_system_qty=true" target="_blank" rel="noopener">Count Sheet PDF</a>
+                    <a class="btn btn-sm btn-secondary" href="/api/reports/stock-take-sheet/pdf?as_of=${encodeURIComponent(today)}&amp;include_system_qty=false" target="_blank" rel="noopener">Blind Count PDF</a>
+                    <a class="btn btn-sm btn-secondary" href="/api/reports/stock-valuation/pdf?as_of=${encodeURIComponent(today)}" target="_blank" rel="noopener">Valuation PDF</a>
+                </div>
+                <div class="table-container" style="max-height:55vh; overflow:auto;">
+                    <table>
+                        <thead><tr><th>Code</th><th>Product</th><th class="amount">System Qty</th><th class="amount">Physical Count</th><th class="amount">Variance</th><th class="amount">Value Impact</th><th>Note</th></tr></thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+                <div id="st-summary" style="margin-top:10px; font-size:12px; color:var(--text-muted);">No changes yet.</div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Post Stock Take</button>
+                </div>
+            </form>`, { wide: true });
+    },
+
+    recalcStockTake() {
+        let changed = 0;
+        let impactTotal = 0;
+        document.querySelectorAll('tr.st-row').forEach(tr => {
+            const sysQty = Number(tr.dataset.sysQty || 0);
+            const avgCost = Number(tr.dataset.avgCost || 0);
+            const raw = tr.querySelector('.st-count').value;
+            const cnt = raw === '' ? sysQty : Number(raw);
+            const diff = isFinite(cnt) ? cnt - sysQty : 0;
+            const impact = diff * avgCost;
+            tr.querySelector('.st-var').textContent = (diff > 0 ? '+' : '') + Number(diff.toFixed(4));
+            tr.querySelector('.st-impact').textContent = formatCurrency(impact);
+            if (diff !== 0) { changed++; impactTotal += impact; }
+        });
+        const sum = document.getElementById('st-summary');
+        if (sum) sum.textContent = changed ? `${changed} item${changed === 1 ? '' : 's'} changed · Net value impact: ${formatCurrency(impactTotal)}` : 'No changes yet.';
+    },
+
+    async submitStockTake(e) {
+        e.preventDefault();
+        const lines = [];
+        document.querySelectorAll('tr.st-row').forEach(tr => {
+            const itemId = Number(tr.dataset.itemId);
+            const sysQty = Number(tr.dataset.sysQty || 0);
+            const raw = tr.querySelector('.st-count').value;
+            if (raw === '') return;
+            const cnt = Number(raw);
+            if (!isFinite(cnt) || cnt < 0 || cnt === sysQty) return;
+            const line = { item_id: itemId, new_quantity: cnt };
+            const note = tr.querySelector('.st-note').value.trim();
+            if (note) line.memo = note;
+            lines.push(line);
+        });
+        if (!lines.length) {
+            toast('No quantity differences to post.', 'error');
+            return;
+        }
+        try {
+            const adj = await API.post('/inventory/adjustments', {
+                memo: e.target.memo.value.trim() || `Stock take — ${todayStr()}`,
+                lines,
+            });
+            toast(`Stock take #${adj.id} posted: ${adj.line_count} item${adj.line_count === 1 ? '' : 's'} updated.`);
+            closeModal();
+            App.refresh();
+        } catch (err) {
+            toast(err.message || 'Stock take failed', 'error');
+        }
+    },
+
+    // ----- ZAR Tier 2 (#8): Product Bundles / Recipe Costing (BOM) -----
+    _bomItems: [],
+    _bomParentId: null,
+
+    bomRowHtml(compId = '', qty = 1, notes = '') {
+        const opts = ItemsPage._bomItems
+            .filter(it => it.id !== ItemsPage._bomParentId)
+            .map(it => {
+                const uc = Number(it.avg_cost || it.cost || 0);
+                return `<option value="${it.id}" data-unit-cost="${uc}" ${Number(compId) === it.id ? 'selected' : ''}>${escapeHtml(it.code ? `${it.code} — ${it.name}` : it.name)} (${formatCurrency(uc)})</option>`;
+            }).join('');
+        return `<tr class="bom-row">
+            <td><select class="bom-comp" onchange="ItemsPage.recalcBom()"><option value="">Choose component...</option>${opts}</select></td>
+            <td><input type="number" class="bom-qty" step="any" min="0.0001" value="${escapeHtml(String(qty))}" oninput="ItemsPage.recalcBom()" style="width:90px; text-align:right;"></td>
+            <td class="amount bom-ucost">R0.00</td>
+            <td class="amount bom-lcost">R0.00</td>
+            <td><input type="text" class="bom-notes" value="${escapeHtml(notes || '')}" placeholder="Notes" maxlength="200"></td>
+            <td><button type="button" class="btn btn-sm btn-secondary" onclick="this.closest('tr').remove(); ItemsPage.recalcBom();">×</button></td>
+        </tr>`;
+    },
+
+    async showBom(itemId) {
+        const [bom, all] = await Promise.all([
+            API.get(`/items/${Number(itemId)}/bom`),
+            API.get('/items?active_only=true'),
+        ]);
+        ItemsPage._bomItems = all;
+        ItemsPage._bomParentId = bom.item_id;
+        const compRows = (bom.components || []).length
+            ? bom.components.map(c => ItemsPage.bomRowHtml(c.component_item_id, c.quantity, c.notes)).join('')
+            : ItemsPage.bomRowHtml();
+        const buildSection = bom.track_inventory && (bom.components || []).length
+            ? `<div style="margin-top:16px; border-top:1px solid var(--gray-200); padding-top:12px;">
+                <h3 style="font-size:13px; margin-bottom:8px;">Record Production Build (Deducts Raw Materials)</h3>
+                <form onsubmit="ItemsPage.buildBomBatch(event, ${bom.item_id})" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+                    <label style="font-size:12px;">Qty to Build <input type="number" name="quantity" min="0.0001" step="any" value="1" required style="width:90px;"></label>
+                    <label style="font-size:12px;">Date <input type="date" name="date" value="${todayStr()}" style="width:auto;"></label>
+                    <label style="font-size:12px; flex:1; min-width:160px;">Memo <input type="text" name="memo" placeholder="Production batch note" maxlength="500"></label>
+                    <button type="submit" class="btn btn-secondary">Build Batch</button>
+                </form>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Max buildable from current stock: <strong>${bom.max_buildable_units != null ? bom.max_buildable_units : 'Unlimited'}</strong></div>
+            </div>`
+            : `<div style="margin-top:12px; font-size:11px; color:var(--text-muted);">Save at least one component${bom.track_inventory ? '' : ' and enable inventory tracking on this item'} to record production builds.</div>`;
+        openModal(`Recipe / BOM — ${bom.item_name}`, `
+            <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:12px; margin-bottom:10px;">
+                <span>Selling Price: <strong id="bom-sell-rate" data-rate="${Number(bom.rate || 0)}">${formatCurrency(bom.rate)}</strong></span>
+                <span>Recipe Cost: <strong id="bom-total-cost">${formatCurrency(bom.bom_unit_cost)}</strong></span>
+                <span>Gross Margin: <strong id="bom-margin">${formatCurrency(bom.gross_margin_amount)}${bom.gross_margin_pct != null ? ` (${Number(bom.gross_margin_pct).toFixed(1)}%)` : ''}</strong></span>
+            </div>
+            <form onsubmit="ItemsPage.saveBom(event, ${bom.item_id})">
+                <div class="table-container">
+                    <table>
+                        <thead><tr><th>Component</th><th class="amount">Qty</th><th class="amount">Unit Cost</th><th class="amount">Line Cost</th><th>Notes</th><th></th></tr></thead>
+                        <tbody id="bom-rows-body">${compRows}</tbody>
+                    </table>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; flex-wrap:wrap; gap:8px;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="ItemsPage.addBomRow()">+ Add Component</button>
+                    <label style="font-size:12px; display:flex; align-items:center; gap:6px;"><input type="checkbox" name="sync_item_cost" checked style="width:auto;"> Update item's Cost to Recipe Cost on save</label>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal()">Close</button>
+                    <button type="submit" class="btn btn-primary">Save Recipe</button>
+                </div>
+            </form>
+            ${buildSection}`, { wide: true });
+        ItemsPage.recalcBom();
+    },
+
+    addBomRow() {
+        const tbody = document.getElementById('bom-rows-body');
+        if (!tbody) return;
+        tbody.insertAdjacentHTML('beforeend', ItemsPage.bomRowHtml());
+    },
+
+    recalcBom() {
+        let total = 0;
+        document.querySelectorAll('tr.bom-row').forEach(tr => {
+            const sel = tr.querySelector('.bom-comp');
+            const opt = sel && sel.selectedOptions ? sel.selectedOptions[0] : null;
+            const uc = Number((opt && opt.dataset && opt.dataset.unitCost) || 0);
+            const qty = Number(tr.querySelector('.bom-qty').value || 0);
+            const lc = isFinite(uc * qty) ? uc * qty : 0;
+            tr.querySelector('.bom-ucost').textContent = formatCurrency(uc);
+            tr.querySelector('.bom-lcost').textContent = formatCurrency(lc);
+            if (sel && sel.value) total += lc;
+        });
+        const sellEl = document.getElementById('bom-sell-rate');
+        const rate = Number((sellEl && sellEl.dataset.rate) || 0);
+        const margin = rate - total;
+        const pct = rate > 0 ? ((margin / rate) * 100).toFixed(1) + '%' : '—';
+        const costEl = document.getElementById('bom-total-cost');
+        const mEl = document.getElementById('bom-margin');
+        if (costEl) costEl.textContent = formatCurrency(total);
+        if (mEl) mEl.textContent = `${formatCurrency(margin)} (${pct})`;
+    },
+
+    async saveBom(e, itemId) {
+        e.preventDefault();
+        const components = [];
+        document.querySelectorAll('tr.bom-row').forEach(tr => {
+            const cid = Number(tr.querySelector('.bom-comp').value || 0);
+            const qty = Number(tr.querySelector('.bom-qty').value || 0);
+            const notes = tr.querySelector('.bom-notes').value.trim();
+            if (!cid || !(qty > 0)) return;
+            components.push({ component_item_id: cid, quantity: qty, notes: notes || null });
+        });
+        try {
+            await API.put(`/items/${Number(itemId)}/bom`, {
+                components,
+                sync_item_cost: !!e.target.sync_item_cost.checked,
+            });
+            toast('Recipe / BOM saved');
+            ItemsPage.showBom(itemId);
+        } catch (err) {
+            toast(err.message || 'Could not save recipe', 'error');
+        }
+    },
+
+    async buildBomBatch(e, itemId) {
+        e.preventDefault();
+        const form = e.target;
+        try {
+            const res = await API.post(`/items/${Number(itemId)}/bom/build`, {
+                quantity: Number(form.quantity.value),
+                date: form.date.value || todayStr(),
+                memo: form.memo.value.trim() || null,
+            });
+            toast(`Built ${res.quantity_built} unit(s) · New stock: ${res.new_quantity_on_hand}`);
+            ItemsPage.showBom(itemId);
+            App.refresh();
+        } catch (err) {
+            toast(err.message || 'Production build failed', 'error');
         }
     },
 };

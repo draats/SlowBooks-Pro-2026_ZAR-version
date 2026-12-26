@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+    <title>Dividends Tax (DTR01) &amp; Director's Loan — {{ data.as_of | fdate }}</title>
+<style>
+{% include '_print_text.html' %}
+    @page { size: A4; margin: 0.5in 0.55in; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 8.8pt; color: #1a2420; line-height: 1.4; margin: 0; padding: 0; }
+    .brand-bar { height: 5px; background: #1b4332; border-radius: 3px; margin-bottom: 16px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1.5px solid #cfe0d7; }
+    .brand-col { display: flex; align-items: flex-start; gap: 12px; flex: 1; }
+    .company-logo { max-height: 54px; max-width: 160px; object-fit: contain; }
+    .company-name { font-size: 14pt; font-weight: 700; color: #1b4332; margin: 0 0 2px; }
+    .company-info { font-size: 7.9pt; color: #4f5d57; }
+    .doc-title { text-align: right; }
+    .doc-title h1 { font-size: 15pt; font-weight: 700; color: #1b4332; margin: 0; }
+    .doc-sub { font-size: 8.5pt; font-weight: 600; color: #2d6a4f; margin-top: 2px; }
+    h2.sec-title { font-size: 8.8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #1b4332; margin: 16px 0 6px; }
+    table.t { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    table.t thead th { background: #1b4332; color: #fff; padding: 7px 8px; font-size: 7.3pt; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; }
+    table.t thead th.r { text-align: right; }
+    table.t tbody td { padding: 6px 8px; border-bottom: 1px solid #e3ece7; font-size: 8.2pt; }
+    table.t tbody td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    table.t tbody tr.hi td { background: #e3f4ea; font-weight: 700; color: #1b4332; }
+    .warn-box { background: #fef3c7; border: 1px solid #f59e0b; border-left: 4px solid #b45309; border-radius: 4px; padding: 9px 12px; font-size: 8pt; color: #78350f; margin: 10px 0 14px; break-inside: avoid; }
+    .ok-box { background: #f2f7f4; border: 1px solid #cfe0d7; border-left: 4px solid #1b4332; border-radius: 4px; padding: 9px 12px; font-size: 8pt; color: #1b4332; margin: 10px 0 14px; break-inside: avoid; }
+</style>
+</head>
+<body>
+    {% set cur = (company.home_currency or 'ZAR') %}
+    <div class="brand-bar"></div>
+    <div class="header">
+        <div class="brand-col">
+            {% if company_logo_data_uri %}<img class="company-logo" src="{{ company_logo_data_uri }}" alt="Logo">{% endif %}
+            <div>
+                <div class="company-name">{{ company.display_name or company.company_name }}</div>
+                <div class="company-info">
+                    {% if company.company_reg_number %}Reg No: {{ company.company_reg_number }}{% endif %}
+                    {% if company.company_tax_id %} &middot; Tax Ref: {{ company.company_tax_id }}{% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="doc-title">
+            <h1>DWT (DTR01) &amp; DLA</h1>
+            <div class="doc-sub">Dividends Tax &amp; Director's Loan Summary</div>
+            <div style="font-size:8pt; color:#4f5d57; margin-top:4px;"><strong>As of:</strong> {{ data.as_of | fdate }}</div>
+        </div>
+    </div>
+
+    <h2 class="sec-title">Dividends Withholding Tax (20% DWT / DTR01)</h2>
+    <table class="t">
+        <thead><tr><th>Component</th><th class="r">Amount (ZAR)</th></tr></thead>
+        <tbody>
+            <tr><td>Gross Dividend Declared</td><td class="r">{{ data.dwt.gross_dividend | currency(cur) }}</td></tr>
+            <tr><td>Less: Dividends Withholding Tax (DWT @ {{ '%.0f'|format(data.dwt.dwt_rate_pct) }}%)</td><td class="r">{{ data.dwt.dwt_tax | currency(cur) }}</td></tr>
+            <tr class="hi"><td>Net Dividend Payable to Shareholder</td><td class="r">{{ data.dwt.net_dividend | currency(cur) }}</td></tr>
+            <tr><td>SARS DTR01 Filing &amp; Payment Due Date</td><td class="r"><strong>{{ data.dwt.dtr01_due_date | fdate }}</strong></td></tr>
+        </tbody>
+    </table>
+
+    <h2 class="sec-title">Director's / Shareholder's Loan Account (DLA)</h2>
+    {% if data.dla.account_name %}
+    <div class="{{ 'warn-box' if data.dla.section_7c_warning else 'ok-box' }}">
+        <strong>Account:</strong> {{ data.dla.account_name }} &middot;
+        <strong>Balance:</strong> {{ data.dla.abs_balance | currency(cur) }}
+        ({% if data.dla.direction == 'director_owes_company' %}Director owes company{% elif data.dla.direction == 'company_owes_director' %}Company owes director{% else %}Balanced{% endif %})
+        {% if data.dla.section_7c_warning %}<div style="margin-top:5px;">{{ data.dla.section_7c_warning }}</div>{% endif %}
+    </div>
+    <table class="t">
+        <thead><tr><th>Date</th><th>Reference</th><th>Description</th><th class="r">Debit</th><th class="r">Credit</th></tr></thead>
+        <tbody>
+            {% for m in data.dla.movements %}
+            <tr>
+                <td>{{ m.date | fdate }}</td>
+                <td>{{ m.reference or '—' }}</td>
+                <td>{{ m.description }}</td>
+                <td class="r">{{ m.debit | currency(cur) if m.debit > 0 else '—' }}</td>
+                <td class="r">{{ m.credit | currency(cur) if m.credit > 0 else '—' }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" style="text-align:center; padding:12px; color:#5c6b64;">No movements posted to this loan account.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="ok-box">No Director's / Shareholder's Loan account matched in the Chart of Accounts. Create a Liability or Asset account named e.g. <em>Director's Loan Account</em> to track movements here.</div>
+    {% endif %}
+</body>
+</html>

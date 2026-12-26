@@ -7,8 +7,12 @@ from sqlalchemy.orm import Session
 from app.services.terminology import said
 from app.database import get_db
 from app.models.accounts import Account
-from app.models.items import Item, InventoryMovement
+from app.models.items import Item, ItemBomComponent, InventoryAdjustment, InventoryMovement
 from app.schemas.items import (
+    BomBuildRequest,
+    BomComponentOut,
+    BomResponse,
+    BomUpdateRequest,
     ItemCreate,
     ItemUpdate,
     ItemResponse,
@@ -518,3 +522,225 @@ def delete_item(item_id: int, db: Session = Depends(get_db)):
     item.is_active = False
     db.commit()
     return {"message": "Item deactivated"}
+
+
+# -------- ZAR Tier 2: Bill of Materials / Recipe Costing --------
+
+
+def _bom_unit_cost(it: Item) -> Decimal:
+    avg = Decimal(str(it.avg_cost or 0))
+    if avg > 0:
+        return avg
+    return Decimal(str(it.cost or 0))
+
+
+def _compute_bom(db: Session, item: Item) -> BomResponse:
+    from app.services.accounting import _q
+
+    comps = (
+        db.query(ItemBomComponent)
+        .filter(ItemBomComponent.parent_item_id == item.id)
+        .order_by(ItemBomComponent.id.asc())
+        .all()
+    )
+    out: list[BomComponentOut] = []
+    bom_total = Decimal("0")
+    buildable_candidates: list[int] = []
+
+    for c in comps:
+        comp_item = c.component_item or db.get(Item, c.component_item_id)
+        if not comp_item:
+            continue
+        qty = Decimal(str(c.quantity or 0))
+        ucost = _bom_unit_cost(comp_item)
+        lcost = _q(qty * ucost)
+        bom_total += lcost
+        if comp_item.track_inventory and qty > 0:
+            avail = Decimal(str(comp_item.quantity_on_hand or 0))
+            buildable_candidates.append(max(0, int(avail // qty)))
+        out.append(
+            BomComponentOut(
+                id=c.id,
+                component_item_id=comp_item.id,
+                component_name=comp_item.name,
+                component_code=comp_item.code,
+                quantity=qty,
+                unit_cost=_q(ucost),
+                line_cost=lcost,
+                track_inventory=bool(comp_item.track_inventory),
+                quantity_on_hand=Decimal(str(comp_item.quantity_on_hand or 0)),
+                notes=c.notes,
+            )
+        )
+
+    bom_total = _q(bom_total)
+    rate = Decimal(str(item.rate or 0))
+    margin_amt = _q(rate - bom_total)
+    margin_pct = _q((margin_amt / rate) * Decimal("100")) if rate > 0 else None
+    max_buildable = min(buildable_candidates) if buildable_candidates else None
+
+    return BomResponse(
+        item_id=item.id,
+        item_name=item.name,
+        item_code=item.code,
+        track_inventory=bool(item.track_inventory),
+        rate=_q(rate),
+        current_cost=_q(Decimal(str(item.cost or 0))),
+        bom_unit_cost=bom_total,
+        gross_margin_amount=margin_amt,
+        gross_margin_pct=margin_pct,
+        max_buildable_units=max_buildable,
+        components=out,
+    )
+
+
+@router.get("/{item_id}/bom", response_model=BomResponse)
+def get_item_bom(item_id: int, db: Session = Depends(get_db)):
+    item = get_or_404(db, Item, item_id)
+    return _compute_bom(db, item)
+
+
+@router.put("/{item_id}/bom", response_model=BomResponse)
+def update_item_bom(
+    item_id: int, data: BomUpdateRequest, db: Session = Depends(get_db)
+):
+    from app.services.accounting import _q
+
+    item = get_or_404(db, Item, item_id)
+    seen: set[int] = set()
+    new_rows: list[ItemBomComponent] = []
+    for line in data.components:
+        if line.component_item_id == item.id:
+            raise HTTPException(
+                status_code=400,
+                detail="An item cannot be a component of its own recipe.",
+            )
+        if line.component_item_id in seen:
+            raise HTTPException(
+                status_code=400,
+                detail="Each component item can only appear once in a recipe.",
+            )
+        comp = db.get(Item, line.component_item_id)
+        if not comp:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Component item {line.component_item_id} not found.",
+            )
+        # Prevent direct circular reference (B uses A while setting A uses B)
+        rev = (
+            db.query(ItemBomComponent)
+            .filter(
+                ItemBomComponent.parent_item_id == comp.id,
+                ItemBomComponent.component_item_id == item.id,
+            )
+            .first()
+        )
+        if rev:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Circular recipe reference: '{comp.name}' already uses '{item.name}'.",
+            )
+        seen.add(line.component_item_id)
+        new_rows.append(
+            ItemBomComponent(
+                parent_item_id=item.id,
+                component_item_id=comp.id,
+                quantity=line.quantity,
+                notes=(line.notes or "").strip() or None,
+            )
+        )
+
+    db.query(ItemBomComponent).filter(
+        ItemBomComponent.parent_item_id == item.id
+    ).delete(synchronize_session=False)
+    db.flush()
+    for row in new_rows:
+        db.add(row)
+    db.flush()
+
+    bom = _compute_bom(db, item)
+    if data.sync_item_cost and bom.components:
+        item.cost = _q(bom.bom_unit_cost)
+    db.commit()
+    db.refresh(item)
+    return _compute_bom(db, item)
+
+
+@router.post("/{item_id}/bom/build")
+def build_item_from_bom(
+    item_id: int, data: BomBuildRequest, db: Session = Depends(get_db)
+):
+    from datetime import date as dt_date
+    from app.services.accounting import _q
+    from app.services.closing_date import check_closing_date
+    from app.services.inventory_service import record_inventory_adjustment
+
+    item = get_or_404(db, Item, item_id)
+    if not item.track_inventory:
+        raise HTTPException(
+            status_code=400,
+            detail="Enable inventory tracking on this item before recording a production build.",
+        )
+    comps = (
+        db.query(ItemBomComponent)
+        .filter(ItemBomComponent.parent_item_id == item.id)
+        .order_by(ItemBomComponent.id.asc())
+        .all()
+    )
+    if not comps:
+        raise HTTPException(
+            status_code=400,
+            detail="This item has no recipe/BOM components defined yet.",
+        )
+
+    build_date = data.date or dt_date.today()
+    check_closing_date(db, build_date)
+    build_qty = Decimal(str(data.quantity))
+
+    unit_build_cost = Decimal("0")
+    adj_lines = []
+    for c in comps:
+        comp_item = c.component_item or db.get(Item, c.component_item_id)
+        if not comp_item:
+            continue
+        cqty = Decimal(str(c.quantity or 0))
+        ucost = _bom_unit_cost(comp_item)
+        unit_build_cost += cqty * ucost
+        if comp_item.track_inventory:
+            adj_lines.append(
+                (
+                    comp_item,
+                    -(cqty * build_qty),
+                    ucost,
+                    f"Used in {item.name} build ({build_qty.normalize():f})",
+                )
+            )
+
+    unit_build_cost = _q(unit_build_cost)
+    adj_lines.append(
+        (
+            item,
+            build_qty,
+            unit_build_cost,
+            f"Built {build_qty.normalize():f} from recipe",
+        )
+    )
+
+    adjustment = InventoryAdjustment(
+        date=build_date,
+        memo=(data.memo or f"Production build: {item.name}").strip(),
+    )
+    db.add(adjustment)
+    db.flush()
+
+    record_inventory_adjustment(db, adjustment, adj_lines)
+    db.commit()
+    db.refresh(item)
+    return {
+        "adjustment_id": adjustment.id,
+        "item_id": item.id,
+        "quantity_built": float(build_qty),
+        "unit_build_cost": float(unit_build_cost),
+        "total_build_cost": float(_q(unit_build_cost * build_qty)),
+        "new_quantity_on_hand": float(Decimal(str(item.quantity_on_hand or 0))),
+    }

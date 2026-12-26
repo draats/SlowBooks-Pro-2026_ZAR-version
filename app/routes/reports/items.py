@@ -1126,3 +1126,163 @@ def purchases_by_item_csv_route(
         _filename("Purchases-by-Item", data, "csv"),
         request,
     )
+
+
+# ── ZAR Tier 2: 28 Feb Stock Take Sheet & Valuation / Margin Report ──────────
+
+
+def _stock_valuation_rows(db: Session) -> dict:
+    """Compute inventory valuation & gross margin across active tracked items."""
+    items = (
+        db.query(Item)
+        .filter(Item.track_inventory.is_(True), Item.is_active.is_(True))
+        .order_by(Item.code.asc(), Item.name.asc())
+        .all()
+    )
+    rows = []
+    total_units = Decimal("0")
+    total_stock_value = Decimal("0")
+    total_retail_value = Decimal("0")
+
+    for it in items:
+        qty = Decimal(str(it.quantity_on_hand or 0))
+        avg_cost = Decimal(str(it.avg_cost or 0))
+        if avg_cost == 0 and it.cost:
+            avg_cost = Decimal(str(it.cost))
+        rate = Decimal(str(it.rate or 0))
+        stock_val = _q(qty * avg_cost)
+        retail_val = _q(qty * rate)
+        pot_margin = _q(retail_val - stock_val)
+        margin_pct = (
+            _q((pot_margin / retail_val) * Decimal("100"))
+            if retail_val > 0
+            else None
+        )
+        total_units += qty
+        total_stock_value += stock_val
+        total_retail_value += retail_val
+        rows.append(
+            {
+                "id": it.id,
+                "code": it.code or "",
+                "name": it.name,
+                "description": it.description or "",
+                "quantity_on_hand": float(qty),
+                "avg_cost": float(_q(avg_cost)),
+                "rate": float(_q(rate)),
+                "stock_value": float(stock_val),
+                "retail_value": float(retail_val),
+                "potential_margin": float(pot_margin),
+                "margin_pct": float(margin_pct) if margin_pct is not None else None,
+            }
+        )
+
+    total_margin = _q(total_retail_value - total_stock_value)
+    total_margin_pct = (
+        _q((total_margin / total_retail_value) * Decimal("100"))
+        if total_retail_value > 0
+        else None
+    )
+    return {
+        "items": rows,
+        "summary": {
+            "sku_count": len(rows),
+            "total_units": float(total_units),
+            "total_stock_value": float(_q(total_stock_value)),
+            "total_retail_value": float(_q(total_retail_value)),
+            "potential_gross_margin": float(total_margin),
+            "gross_margin_pct": (
+                float(total_margin_pct) if total_margin_pct is not None else None
+            ),
+        },
+    }
+
+
+@router.get("/stock-valuation")
+def stock_valuation_report(
+    as_of: Optional[date] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    data = _stock_valuation_rows(db)
+    data["as_of"] = (as_of or date.today()).isoformat()
+    return data
+
+
+@router.get("/stock-valuation/pdf")
+def stock_valuation_pdf(
+    as_of: Optional[date] = Query(default=None),
+    download: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import Response
+    from app.services.pdf_service import _company_logo_data_uri, _render, render_pdf
+    from app.services.request_utils import content_disposition
+    from app.services.settings_service import get_all_settings
+
+    report_date = as_of or date.today()
+    data = _stock_valuation_rows(db)
+    data["as_of"] = report_date.isoformat()
+    company = get_all_settings(db)
+    html = _render(
+        "stock_valuation_pdf.html",
+        company,
+        data=data,
+        company_logo_data_uri=(
+            _company_logo_data_uri(company)
+            if company.get("invoice_show_logo", "true") != "false"
+            else ""
+        ),
+        paper_size="a4",
+    )
+    pdf_bytes = render_pdf(html)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": content_disposition(
+                f"Stock_Valuation_{report_date.isoformat()}.pdf",
+                disposition="attachment" if download else "inline",
+            )
+        },
+    )
+
+
+@router.get("/stock-take-sheet/pdf")
+def stock_take_sheet_pdf(
+    as_of: Optional[date] = Query(default=None),
+    include_system_qty: bool = Query(default=True),
+    download: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    from fastapi.responses import Response
+    from app.services.pdf_service import _company_logo_data_uri, _render, render_pdf
+    from app.services.request_utils import content_disposition
+    from app.services.settings_service import get_all_settings
+
+    report_date = as_of or date.today()
+    data = _stock_valuation_rows(db)
+    data["as_of"] = report_date.isoformat()
+    company = get_all_settings(db)
+    html = _render(
+        "stock_take_sheet_pdf.html",
+        company,
+        data=data,
+        include_system_qty=include_system_qty,
+        company_logo_data_uri=(
+            _company_logo_data_uri(company)
+            if company.get("invoice_show_logo", "true") != "false"
+            else ""
+        ),
+        paper_size="a4",
+    )
+    pdf_bytes = render_pdf(html)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": content_disposition(
+                f"Stock_Take_Sheet_{report_date.isoformat()}.pdf",
+                disposition="attachment" if download else "inline",
+            )
+        },
+    )

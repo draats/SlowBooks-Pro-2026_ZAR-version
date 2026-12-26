@@ -24,6 +24,7 @@ from app.models.stored_files import (
     KIND_ATTACHMENT,
     KIND_EMPLOYEE_DOCUMENT,
     KIND_LOGO,
+    KIND_PAYMENT_QR,
     StoredFile,
 )
 from app.services.request_utils import content_disposition
@@ -58,6 +59,8 @@ LOGO_TYPES = {
 }
 LOGO_URL_PREFIX = "/api/uploads/logo/"
 _LOGO_URL_RE = re.compile(r"\A/api/uploads/logo/(\d{1,12})\Z")
+PAYMENT_QR_URL_PREFIX = "/api/uploads/payment-qr/"
+_PAYMENT_QR_URL_RE = re.compile(r"\A/api/uploads/payment-qr/(\d{1,12})\Z")
 
 
 def store(
@@ -332,6 +335,128 @@ def logo_data_uri(company_settings: dict) -> str:
             )
     except Exception:
         logger.exception("Could not read the company logo")
+        return ""
+    if row is None or not row.data or row.content_type not in LOGO_TYPES:
+        return ""
+    return (
+        f"data:{row.content_type};base64,{base64.b64encode(row.data).decode('ascii')}"
+    )
+
+
+# --- Payment QR code (SnapScan / Zapper) ------------------------------------
+
+
+def payment_qr_url(row: StoredFile) -> str:
+    return f"{PAYMENT_QR_URL_PREFIX}{row.id}"
+
+
+def payment_qr_id(path: str | None) -> int | None:
+    m = _PAYMENT_QR_URL_RE.match((path or "").strip())
+    return int(m.group(1)) if m else None
+
+
+def payment_qr_row(db: Session, file_id: int | None) -> StoredFile | None:
+    if file_id is None:
+        return None
+    return (
+        db.query(StoredFile)
+        .filter(StoredFile.id == file_id, StoredFile.kind == KIND_PAYMENT_QR)
+        .first()
+    )
+
+
+def current_payment_qr(db: Session) -> StoredFile | None:
+    from app.services.settings_service import get_setting_raw
+
+    return payment_qr_row(db, payment_qr_id(get_setting_raw(db, "invoice_payment_qr_path")))
+
+
+def _drop_payment_qrs(db: Session) -> None:
+    for row in (
+        db.query(StoredFile).filter(StoredFile.kind == KIND_PAYMENT_QR).all()
+    ):
+        db.delete(row)
+    db.flush()
+
+
+def replace_payment_qr(db: Session, data: bytes, content_type: str) -> StoredFile:
+    from app.services.settings_service import set_setting
+
+    _drop_payment_qrs(db)
+    row = store(
+        db,
+        KIND_PAYMENT_QR,
+        data,
+        f"payment_qr.{LOGO_TYPES[content_type]}",
+        content_type,
+    )
+    set_setting(db, "invoice_payment_qr_path", payment_qr_url(row))
+    return row
+
+
+def delete_payment_qr(db: Session) -> None:
+    from app.services.settings_service import set_setting
+
+    _drop_payment_qrs(db)
+    set_setting(db, "invoice_payment_qr_path", "")
+
+
+def payment_qr_info(row: StoredFile | None) -> dict:
+    if row is None:
+        return {
+            "path": None,
+            "filename": None,
+            "content_type": None,
+            "size": 0,
+            "missing": False,
+        }
+    return {
+        "path": payment_qr_url(row),
+        "filename": row.original_name,
+        "content_type": row.content_type,
+        "size": row.size,
+        "missing": bool(row.missing),
+    }
+
+
+def payment_qr_response(db: Session, row: StoredFile | None) -> Response:
+    data = None if row is None or row.missing else read_data(db, row.id)
+    if data is None or row.content_type not in LOGO_TYPES:
+        raise HTTPException(status_code=404, detail="No payment QR code is set.")
+    return Response(
+        content=data,
+        media_type=row.content_type,
+        headers={"Content-Security-Policy": SERVED_FILE_CSP},
+    )
+
+
+def payment_qr_data_uri(company_settings: dict, db: Session | None = None) -> str:
+    """Return the SnapScan/Zapper QR image as a base64 data URI, or ''."""
+    file_id = payment_qr_id((company_settings or {}).get("invoice_payment_qr_path"))
+    if file_id is None:
+        return ""
+
+    def _query(session: Session):
+        return (
+            session.query(StoredFile.content_type, StoredFile.data)
+            .filter(
+                StoredFile.id == file_id,
+                StoredFile.kind == KIND_PAYMENT_QR,
+                StoredFile.missing.is_(False),
+            )
+            .first()
+        )
+
+    try:
+        if db is not None:
+            row = _query(db)
+        else:
+            import app.database as db_module
+
+            with db_module.SessionLocal() as session:
+                row = _query(session)
+    except Exception:
+        logger.exception("Could not read the payment QR code")
         return ""
     if row is None or not row.data or row.content_type not in LOGO_TYPES:
         return ""

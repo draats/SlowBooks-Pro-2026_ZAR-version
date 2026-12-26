@@ -21,6 +21,7 @@ from sqlalchemy import (
     DateTime,
     Text,
     ForeignKey,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import relationship
@@ -101,6 +102,40 @@ class Item(Base):
     movements = relationship(
         "InventoryMovement", back_populates="item", cascade="all, delete-orphan"
     )
+    bom_components = relationship(
+        "ItemBomComponent",
+        foreign_keys="ItemBomComponent.parent_item_id",
+        back_populates="parent_item",
+        cascade="all, delete-orphan",
+    )
+
+
+class ItemBomComponent(Base):
+    """Bill of Materials / recipe line linking a finished product to a raw
+    material or component item (ZAR Tier 2)."""
+
+    __tablename__ = "item_bom_components"
+    __table_args__ = (
+        UniqueConstraint(
+            "parent_item_id", "component_item_id", name="uq_bom_parent_component"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    parent_item_id = Column(
+        Integer, ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    component_item_id = Column(
+        Integer, ForeignKey("items.id"), nullable=False, index=True
+    )
+    quantity = Column(Numeric(14, 4), nullable=False)
+    notes = Column(String(200), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    parent_item = relationship(
+        "Item", foreign_keys=[parent_item_id], back_populates="bom_components"
+    )
+    component_item = relationship("Item", foreign_keys=[component_item_id])
 
 
 class InventoryMovement(Base):

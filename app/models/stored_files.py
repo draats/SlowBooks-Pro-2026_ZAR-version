@@ -27,6 +27,8 @@ from sqlalchemy.orm import deferred
 from app.database import Base
 
 KIND_LOGO = "logo"
+# SnapScan / Zapper merchant QR code printed on invoices & proformas (ZAR Tier 2).
+KIND_PAYMENT_QR = "payment_qr"
 # An image an administrator uploaded to be the installed app's icon (2.33.0).
 # Up to file_store.APP_ICON_LIMIT of them; one is chosen by the app_icon setting.
 KIND_APP_ICON = "app_icon"

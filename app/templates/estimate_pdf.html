@@ -8,7 +8,10 @@
     {% set doc_heading = 'PROFORMA INVOICE' if is_proforma else ('ESTIMATE' if raw_dt == 'estimate' else 'QUOTE') %}
     {% set status_val = est.status.value if (est.status and est.status.value is defined) else (est.status or '') %}
     {% set cur = document_currency_code(est, company) %}
-    {% set has_banking = is_proforma and (status_val != 'void') and (company.invoice_bank_name or company.invoice_bank_account_number or company.invoice_bank_branch_code) %}
+    {% set _pay_link = (company.invoice_pay_link_url or '') | trim %}
+{% set _has_bank_fields = company.invoice_bank_name or company.invoice_bank_account_number or company.invoice_bank_branch_code %}
+{% set _has_qr = payment_qr_data_uri is defined and payment_qr_data_uri %}
+{% set has_banking = is_proforma and (status_val != 'void') and (_has_bank_fields or _has_qr or _pay_link) %}
     <title>{{ doc_title_word }}</title>
 <style>
 {% include '_print_text.html' %}
@@ -356,6 +359,48 @@
         padding: 2px 10px 2px 0;
         vertical-align: top;
         color: #1a2420;
+    }
+    .banking-flex {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .banking-left { flex: 1; min-width: 0; }
+    .banking-pay-link {
+        margin-top: 6px;
+        padding-top: 5px;
+        border-top: 1px solid #cfe0d7;
+        font-size: 8.2pt;
+        color: #1b4332;
+    }
+    .banking-pay-link a {
+        color: #1b4332;
+        font-weight: 600;
+        text-decoration: underline;
+        word-break: break-all;
+    }
+    .banking-qr {
+        flex: 0 0 auto;
+        text-align: center;
+        padding: 4px 6px;
+        background: #ffffff;
+        border: 1px solid #cfe0d7;
+        border-radius: 4px;
+    }
+    .banking-qr img {
+        max-width: 88px;
+        max-height: 88px;
+        display: block;
+        margin: 0 auto;
+    }
+    .banking-qr-lbl {
+        font-size: 6.8pt;
+        font-weight: 700;
+        color: #2d6a4f;
+        margin-top: 3px;
+        max-width: 96px;
+        line-height: 1.2;
     }
     .banking-grid td.b-lbl {
         width: 115px;
@@ -794,25 +839,45 @@
 
     {% if has_banking %}
     {% set bank_rows = [] %}
+    {% if _has_bank_fields %}
     {% if company.invoice_bank_name %}{% set _ = bank_rows.append(('Bank', company.invoice_bank_name, false)) %}{% endif %}
     {% set _ = bank_rows.append(('Account Holder', company.invoice_bank_account_holder or company.display_name or company.company_name, false)) %}
     {% if company.invoice_bank_account_number %}{% set _ = bank_rows.append(('Account Number', company.invoice_bank_account_number, false)) %}{% endif %}
     {% if company.invoice_bank_branch_code %}{% set _ = bank_rows.append(('Branch Code', company.invoice_bank_branch_code, false)) %}{% endif %}
     {% if company.invoice_bank_account_type %}{% set _ = bank_rows.append(('Account Type', company.invoice_bank_account_type, false)) %}{% endif %}
     {% set _ = bank_rows.append(('Payment Reference', est.estimate_number, true)) %}
+    {% endif %}
     <div class="banking-box">
-        <div class="banking-title">Banking Details (EFT)</div>
-        <table class="banking-grid">
-            {% for pair in bank_rows | batch(2) %}
-            <tr>
-                {% for lbl, val, is_ref in pair %}
-                <td class="b-lbl">{{ lbl }}</td>
-                <td{% if is_ref %} class="b-ref"{% endif %}>{{ val }}</td>
-                {% endfor %}
-                {% if pair | length == 1 %}<td class="b-lbl"></td><td></td>{% endif %}
-            </tr>
-            {% endfor %}
-        </table>
+        <div class="banking-title">{% if _has_bank_fields %}Banking Details (EFT){% else %}Payment Options{% endif %}</div>
+        <div class="banking-flex">
+            <div class="banking-left">
+                {% if bank_rows %}
+                <table class="banking-grid">
+                    {% for pair in bank_rows | batch(2) %}
+                    <tr>
+                        {% for lbl, val, is_ref in pair %}
+                        <td class="b-lbl">{{ lbl }}</td>
+                        <td{% if is_ref %} class="b-ref"{% endif %}>{{ val }}</td>
+                        {% endfor %}
+                        {% if pair | length == 1 %}<td class="b-lbl"></td><td></td>{% endif %}
+                    </tr>
+                    {% endfor %}
+                </table>
+                {% endif %}
+                {% if _pay_link %}
+                <div class="banking-pay-link">
+                    <strong>{{ company.invoice_pay_link_label or 'Pay Online (Yoco / PayFast)' }}:</strong>
+                    <a href="{{ _pay_link }}">{{ _pay_link }}</a>
+                </div>
+                {% endif %}
+            </div>
+            {% if _has_qr %}
+            <div class="banking-qr">
+                <img src="{{ payment_qr_data_uri }}" alt="Scan to Pay QR">
+                <div class="banking-qr-lbl">{{ company.invoice_payment_qr_label or 'Scan to Pay' }}</div>
+            </div>
+            {% endif %}
+        </div>
     </div>
     {% endif %}
 

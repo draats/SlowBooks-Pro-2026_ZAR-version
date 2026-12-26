@@ -3,10 +3,10 @@ from typing import Optional as _Optional
 
 from pydantic import Field
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from app.schemas.common import StrictModel
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 from app.models.invoices import Invoice
@@ -53,6 +53,112 @@ def invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
         headers={
             "Content-Disposition": content_disposition(
                 f"{file_prefix}_{inv.invoice_number}.pdf"
+            )
+        },
+    )
+
+
+@router.get("/{invoice_id}/delivery-note/pdf")
+def invoice_delivery_note_pdf(
+    invoice_id: int,
+    courier: str = Query(default=""),
+    waybill: str = Query(default=""),
+    download: bool = Query(default=False),
+    db: Session = Depends(get_db),
+):
+    """Generate a forest-green A4 Delivery Note / Packing Slip PDF (no prices)."""
+    from decimal import Decimal
+    from app.models.invoices import InvoiceLine
+    from app.services.pdf_service import _render, render_pdf
+
+    inv = (
+        db.query(Invoice)
+        .options(
+            joinedload(Invoice.customer),
+            selectinload(Invoice.lines).joinedload(InvoiceLine.item),
+        )
+        .filter(Invoice.id == invoice_id)
+        .first()
+    )
+    if not inv:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+
+    def _fmt_qty(val: Decimal) -> str:
+        if val == val.to_integral_value():
+            return str(int(val))
+        return f"{val.normalize():f}"
+
+    customer = inv.customer
+    ship_lines: list[str] = []
+    if customer:
+        if customer.ship_address1 or customer.ship_city or customer.ship_zip:
+            a1, a2, city, st, zp = (
+                customer.ship_address1,
+                customer.ship_address2,
+                customer.ship_city,
+                customer.ship_state,
+                customer.ship_zip,
+            )
+        else:
+            a1, a2, city, st, zp = (
+                inv.bill_address1 or customer.bill_address1,
+                inv.bill_address2 or customer.bill_address2,
+                inv.bill_city or customer.bill_city,
+                inv.bill_state or customer.bill_state,
+                inv.bill_zip or customer.bill_zip,
+            )
+        if a1:
+            ship_lines.append(a1)
+        if a2:
+            ship_lines.append(a2)
+        loc = ", ".join(p for p in (city, st) if p)
+        if zp:
+            loc = f"{loc} {zp}".strip()
+        if loc:
+            ship_lines.append(loc)
+
+    dn_lines = []
+    total_units = Decimal("0")
+    for ln in inv.lines:
+        qty = Decimal(str(ln.quantity or 0))
+        total_units += qty
+        item = getattr(ln, "item", None)
+        code = (getattr(item, "sku", None) or getattr(item, "code", None) or "") if item else ""
+        dn_lines.append(
+            {
+                "code": code,
+                "description": ln.description or (item.name if item else ""),
+                "quantity_label": _fmt_qty(qty),
+                "unit": getattr(ln, "unit", None) or "",
+            }
+        )
+
+    company = get_settings(db)
+    dn_number = f"DN-{inv.invoice_number}"
+    html = _render(
+        "delivery_note_pdf.html",
+        company,
+        dn_number=dn_number,
+        source_label=invoice_doc_kind(inv, terms_for(company)),
+        doc_number=inv.invoice_number,
+        doc_date=inv.date,
+        po_number=inv.po_number or "",
+        customer=customer,
+        ship_lines=ship_lines,
+        courier=courier.strip(),
+        waybill=waybill.strip(),
+        lines=dn_lines,
+        total_units_label=_fmt_qty(total_units),
+        notes=inv.notes or "",
+    )
+    pdf_bytes = render_pdf(html)
+    disposition = "attachment" if download else "inline"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": content_disposition(
+                f"Delivery_Note_{inv.invoice_number}.pdf", disposition
             )
         },
     )

@@ -155,6 +155,7 @@ const VendorsPage = {
                     ${vendor.vat_number ? ` · VAT No: <code>${escapeHtml(vendor.vat_number)}</code>` : ''}
                     ${vendor.company_reg_number ? ` · Reg No: <code>${escapeHtml(vendor.company_reg_number)}</code>` : ''}
                         ${vendor.account_number ? ` · Account #: <code>${escapeHtml(vendor.account_number)}</code>` : ''}
+                        ${vendor.bank_name || vendor.bank_account_number ? `<br>Bank: <strong>${escapeHtml(vendor.bank_name || '—')}</strong>${vendor.bank_account_number ? ` · Acc: <code>${escapeHtml(vendor.bank_account_number)}</code>` : ''}${vendor.bank_branch_code ? ` · Branch: <code>${escapeHtml(vendor.bank_branch_code)}</code>` : ''}${vendor.bank_account_type ? ` (${escapeHtml(vendor.bank_account_type)})` : ''}` : ''}
                     </div>
                 </div>
                 <div style="text-align:right">
@@ -436,6 +437,22 @@ const VendorsPage = {
                         <input name="company_reg_number" placeholder="e.g. 2024/123456/07" value="${escapeHtml(v.company_reg_number || '')}"></div>
                     <div class="form-group"><label>Account #</label>
                         <input name="account_number" value="${escapeHtml(v.account_number || '')}"></div>
+                    <div class="form-group full-width" style="margin-top:6px; border-top:1px solid var(--gray-200); padding-top:10px;"><strong style="font-size:12px;">Banking Details (for EFT &amp; Remittance Advice)</strong></div>
+                    <div class="form-group"><label>Bank Name</label>
+                        <input name="bank_name" placeholder="e.g. FNB, Standard Bank, Absa" maxlength="100" value="${escapeHtml(v.bank_name || '')}"></div>
+                    <div class="form-group"><label>Account Holder</label>
+                        <input name="bank_account_holder" placeholder="Defaults to supplier name" maxlength="200" value="${escapeHtml(v.bank_account_holder || '')}"></div>
+                    <div class="form-group"><label>Bank Account Number</label>
+                        <input name="bank_account_number" placeholder="e.g. 62123456789" maxlength="50" value="${escapeHtml(v.bank_account_number || '')}"></div>
+                    <div class="form-group"><label>Branch Code</label>
+                        <input name="bank_branch_code" placeholder="e.g. 250655" maxlength="20" value="${escapeHtml(v.bank_branch_code || '')}"></div>
+                    <div class="form-group"><label>Account Type</label>
+                        <select name="bank_account_type">
+                            <option value="" ${!v.bank_account_type ? 'selected' : ''}>—</option>
+                            <option value="Cheque / Current" ${v.bank_account_type === 'Cheque / Current' ? 'selected' : ''}>Cheque / Current</option>
+                            <option value="Savings" ${v.bank_account_type === 'Savings' ? 'selected' : ''}>Savings</option>
+                            <option value="Transmission" ${v.bank_account_type === 'Transmission' ? 'selected' : ''}>Transmission</option>
+                        </select></div>
                     <div class="form-group"><label>Default Expense or COGS Account</label>
                         <select name="default_expense_account_id" onchange="VendorsPage.bankRuleAccountChanged(this)"><option value="">-- None --</option>${acctOpts}</select></div>
                     <div class="form-group"><label for="vendor-bank-rule">Bank feed ${hint(v.default_expense_account_id ? 'A bank rule: a statement line whose payee has this vendor\'s name is categorised to that account and added for this vendor.' : 'Choose the default account first.', 'Bank feed', 'vendor-bank-rule-hint')}</label>
