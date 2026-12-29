@@ -1121,6 +1121,7 @@ PICKER_HTML = """<!DOCTYPE html>
       <option value="business" selected>Business</option>
       <option value="nonprofit">Nonprofit</option>
       <option value="construction">Construction</option>
+      <option value="real_estate">Real Estate</option>
     </select>
     <button id="createbtn" onclick="createCompany()">+ Create New Company</button>
     <button id="backupbtn" class="alt" onclick="openBackup('')">Open a backup…</button>
@@ -1263,7 +1264,8 @@ async function refresh() {
   }
   list.innerHTML = info.companies.map(function (c) {
     const last = c.file === info.last_opened ? ' <span class="open">last opened</span>' : '';
-    const sample = c.sample ? ' <span class="open">sample</span>' : '';
+    const sample = c.sample ? ' <span class="open">sample</span>'
+      : c.sandbox ? ' <span class="open">sandbox</span>' : '';
     // a company whose file was deleted by hand (#1054): said so, and taken
     // off the list on request; nothing on disk is touched
     if (c.missing) {
@@ -3935,9 +3937,9 @@ def run_window(port: int, log_fh=None) -> int:
         gui = "edgechromium" if sys.platform == "win32" else None
         # Blocks until the window is closed. private_mode/storage_path:
         # see the comment above where storage_dir is created.
+        install_win_context_menu()
         install_mac_print_panel()
         install_mac_window_menu()
-        install_win_spellcheck_and_context_menu()
         webview.start(gui=gui, private_mode=False, storage_path=str(storage_dir))
         # Clean exit: save again in case the closing event never fired.
         save_window_geometry(geometry_tracker.geometry(), geometry_path)
@@ -4617,6 +4619,137 @@ def _add_mac_window_menu(AppKit, main_menu, app) -> None:
     app.setWindowsMenu_(menu)
 
 
+_WIN_EDITABLE_CONTEXT_ITEMS = frozenset(
+    {
+        "spellCheck",
+        "spellcheck",
+        "addToDictionary",
+        "ignoreAll",
+        "noSpellingSuggestions",
+        "undo",
+        "redo",
+        "cut",
+        "copy",
+        "paste",
+        "pasteAndMatchStyle",
+        "delete",
+        "selectAll",
+    }
+)
+_WIN_SELECTION_CONTEXT_ITEMS = frozenset({"copy", "selectAll"})
+
+
+def _is_context_menu_separator(item) -> bool:
+    name = str(getattr(item, "Name", "") or "")
+    kind = getattr(item, "Kind", None)
+    return name == "separator" or str(kind or "").endswith("Separator") or kind == 4
+
+
+def _filter_win_context_menu(args) -> bool:
+    """Keep only allow-listed spelling/edit items in a WebView2 context menu.
+
+    Returns True when at least one menu item remains visible, or False when
+    the menu was suppressed (``args.Handled = True``).
+    """
+    target = getattr(args, "ContextMenuTarget", None)
+    is_editable = bool(getattr(target, "IsEditable", False))
+    has_selection = bool(getattr(target, "HasSelection", False))
+    if not is_editable and not has_selection:
+        args.Handled = True
+        return False
+
+    allowed = (
+        _WIN_EDITABLE_CONTEXT_ITEMS if is_editable else _WIN_SELECTION_CONTEXT_ITEMS
+    )
+    items = getattr(args, "MenuItems", None)
+    if items is None:
+        args.Handled = True
+        return False
+
+    for idx in range(items.Count - 1, -1, -1):
+        item = items[idx]
+        if _is_context_menu_separator(item):
+            continue
+        name = str(getattr(item, "Name", "") or "")
+        if name not in allowed:
+            items.RemoveAt(idx)
+
+    # Collapse leading, trailing, and consecutive duplicate separators.
+    for idx in range(items.Count - 1, -1, -1):
+        if not _is_context_menu_separator(items[idx]):
+            continue
+        is_trailing = idx == items.Count - 1
+        prev_is_sep = idx > 0 and _is_context_menu_separator(items[idx - 1])
+        if is_trailing or prev_is_sep:
+            items.RemoveAt(idx)
+    while items.Count > 0 and _is_context_menu_separator(items[0]):
+        items.RemoveAt(0)
+
+    if items.Count == 0:
+        args.Handled = True
+        return False
+    return True
+
+
+def install_win_context_menu() -> bool:
+    """On Windows (WebView2), allow-list native spellcheck and edit commands
+    when right-clicking inside editable fields or on selected text.
+
+    pywebview disables ``AreDefaultContextMenusEnabled`` whenever ``debug=False``,
+    which leaves WebView2 drawing red spelling underlines without any way to
+    right-click a word for spelling suggestions or Cut/Copy/Paste. Because every
+    ``webview.create_window(...)`` on Windows (the main window as well as
+    secondary report, print-preview, and PDF viewer windows) instantiates
+    ``EdgeChrome``, hooking ``EdgeChrome.on_webview_ready`` applies the same
+    strict allow-listed menu behavior to every window while leaving DevTools and
+    browser accelerator keys untouched.
+
+    Items are kept strictly by allow-list rather than removed by block-list so
+    that future WebView2 updates cannot introduce unexpected browser commands.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        from webview.platforms import edgechromium as ec
+    except Exception:
+        return False
+
+    edge_cls = getattr(ec, "EdgeChrome", None)
+    if edge_cls is None:
+        return False
+    orig_ready = getattr(edge_cls, "on_webview_ready", None)
+    if orig_ready is None:
+        return False
+    if getattr(orig_ready, "_slowbooks_context_menu", False):
+        return True
+
+    def _on_context_menu_requested(sender, args):
+        try:
+            _filter_win_context_menu(args)
+        except Exception:
+            try:
+                args.Handled = True
+            except Exception:
+                pass
+
+    def _on_webview_ready(self, sender, args):
+        orig_ready(self, sender, args)
+        try:
+            if not getattr(args, "IsSuccess", False):
+                return
+            core = getattr(sender, "CoreWebView2", None)
+            if core is None:
+                return
+            core.Settings.AreDefaultContextMenusEnabled = True
+            core.ContextMenuRequested += _on_context_menu_requested
+        except Exception:
+            pass
+
+    _on_webview_ready._slowbooks_context_menu = True
+    edge_cls.on_webview_ready = _on_webview_ready
+    return True
+
+
 def install_mac_window_menu() -> bool:
     """On a Mac, add a Window menu (Minimize ⌘M, Zoom, Bring All to Front)
     to the menu bar pywebview builds. pywebview rebuilds the bar when the
@@ -4647,106 +4780,6 @@ def install_mac_window_menu() -> bool:
 
     recreate._slowbooks = True
     BrowserView._recreate_menus = recreate
-    return True
-
-
-# Browser-navigation items stripped from the Windows WebView2 right-click menu
-# so editing fields show spelling suggestions and Cut/Copy/Paste without noisy
-# "Back / Reload / View page source" entries.
-_WIN_HIDDEN_CONTEXT_ITEMS = frozenset({
-    "back",
-    "forward",
-    "reload",
-    "saveAs",
-    "savePageAs",
-    "viewSource",
-    "createQrCode",
-    "webCapture",
-    "share",
-    "inspectElement",
-})
-
-
-def install_win_spellcheck_and_context_menu(language: str = "en-ZA") -> bool:
-    """On Windows (WebView2), enable South African English (en-ZA) spellcheck
-    and right-click spelling suggestions in editable fields.
-
-    pywebview disables ``AreDefaultContextMenusEnabled`` whenever ``debug=False``,
-    which leaves WebView2 drawing red spelling underlines without any way to
-    right-click a word for spelling suggestions or Cut/Copy/Paste. This hook:
-      1. Sets ``CoreWebView2CreationProperties.Language`` to ``en-ZA`` so
-         South African / British spellings (colour, authorised, litre, centre,
-         cancelled, etc.) are accepted instead of US-only spelling.
-      2. Re-enables ``AreDefaultContextMenusEnabled`` while keeping DevTools
-         disabled, and filters ``ContextMenuRequested`` so right-clicking a
-         text input, textarea, or selected text shows spelling suggestions and
-         clipboard actions without browser navigation noise.
-    """
-    if sys.platform != "win32":
-        return False
-    try:
-        from webview.platforms import edgechromium as ec
-    except Exception:
-        return False
-
-    edge_cls = getattr(ec, "EdgeChrome", None)
-    if edge_cls is None:
-        return False
-    orig_ready = getattr(edge_cls, "on_webview_ready", None)
-    if orig_ready is None:
-        return False
-    if getattr(orig_ready, "_slowbooks_spellcheck", False):
-        return True
-
-    # 1. Default WebView2 browser/spellcheck language to South African English.
-    orig_props_cls = getattr(ec, "CoreWebView2CreationProperties", None)
-    if orig_props_cls is not None and not getattr(orig_props_cls, "_slowbooks_spellcheck", False):
-        def _make_props(*args, **kwargs):
-            props = orig_props_cls(*args, **kwargs)
-            try:
-                if not getattr(props, "Language", None):
-                    props.Language = language
-            except Exception:
-                pass
-            return props
-
-        _make_props._slowbooks_spellcheck = True
-        ec.CoreWebView2CreationProperties = _make_props
-
-    # 2. Re-enable default context menu on editable fields / text selections
-    #    so right-clicking a red-underlined word offers spelling corrections.
-    def _on_context_menu_requested(sender, args):
-        try:
-            target = args.ContextMenuTarget
-            is_editable = bool(getattr(target, "IsEditable", False))
-            has_selection = bool(getattr(target, "HasSelection", False))
-            if not is_editable and not has_selection:
-                args.Handled = True
-                return
-            items = args.MenuItems
-            for idx in range(items.Count - 1, -1, -1):
-                item = items[idx]
-                name = str(getattr(item, "Name", "") or "")
-                if name in _WIN_HIDDEN_CONTEXT_ITEMS:
-                    items.RemoveAt(idx)
-        except Exception:
-            pass
-
-    def _on_webview_ready(self, sender, args):
-        orig_ready(self, sender, args)
-        try:
-            if not getattr(args, "IsSuccess", False):
-                return
-            core = getattr(sender, "CoreWebView2", None)
-            if core is None:
-                return
-            core.Settings.AreDefaultContextMenusEnabled = True
-            core.ContextMenuRequested += _on_context_menu_requested
-        except Exception:
-            pass
-
-    _on_webview_ready._slowbooks_spellcheck = True
-    edge_cls.on_webview_ready = _on_webview_ready
     return True
 
 

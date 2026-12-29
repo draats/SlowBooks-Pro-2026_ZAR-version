@@ -79,7 +79,7 @@ const VendorCreditsPage = {
     },
 
     async void(id) {
-        if (!confirm(`Void this ${T('vendor credit')}? Any applied credit goes back onto the bill, a reversing entry is posted, and returned stock goes back on the shelf.`)) return;
+        if (!(await askConfirm(`Void this ${T('vendor credit')}? Any applied credit goes back onto the bill, a reversing entry is posted, and returned stock goes back on the shelf.`, { danger: true }))) return;
         try {
             await API.post(`/vendor-credits/${id}/void`, {});
             toast(`${T('Vendor Credit')} voided`);
@@ -238,7 +238,7 @@ const VendorCreditsPage = {
     async save(e) {
         e.preventDefault();
         const form = e.target;
-        if (!ZeroTotal.ask('Vendor Credit', VendorCreditsPage.recalc())) return;
+        if (!(await ZeroTotal.ask('Vendor Credit', VendorCreditsPage.recalc()))) return;
         if (VendorCreditsPage.recalc() <= 0) {
             toast('Enter the amount of the credit: a quantity and rate on at least one line.', 'error');
             return;
@@ -348,6 +348,7 @@ if (typeof AccountQuickAdd !== 'undefined') {
     AccountQuickAdd.register('vendor-credit', {
         types: AccountQuickAdd.PURCHASE_TYPES,
         compact: true,
+        lines: '#vc-lines',
         chart: () => VendorCreditsPage._accounts,
         added: () => AccountQuickAdd.refillPurchase($$('#vc-lines select.line-account'), VendorCreditsPage._accounts),
     });

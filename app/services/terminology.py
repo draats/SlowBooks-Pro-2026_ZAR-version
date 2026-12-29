@@ -150,7 +150,8 @@ ZA_TERMS: dict[str, str] = {
 # Words that must never be mapped, whole or as a phrase start.
 PROTECTED_WORDS = ("Sales", "Sales Tax", "Vendor", "Bill", "Estimate", "Payment")
 
-MODES = ("business", "nonprofit", "construction")
+# real_estate (#1696) keeps the business words: it has no dictionary
+MODES = ("business", "nonprofit", "construction", "real_estate")
 
 # The dictionary for each non-business mode; business has none (identity).
 _DICTS: dict[str, dict[str, str]] = {
@@ -239,6 +240,10 @@ class Terms:
     @property
     def is_za(self) -> bool:
         return self.country_code == "ZA"
+
+    @property
+    def is_real_estate(self) -> bool:
+        return self.mode == "real_estate"
 
     @property
     def _dict(self) -> dict[str, str] | None:

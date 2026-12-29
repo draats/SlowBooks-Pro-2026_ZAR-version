@@ -5,7 +5,9 @@
 
 import csv as csv_mod
 import io
-from datetime import date
+import re
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
 
 from fastapi import (
     APIRouter,
@@ -32,8 +34,9 @@ from app.services.csv_export import (
 from app.services.csv_import import import_customers, import_vendors, import_items
 from app.services.chart_import import import_chart
 from app.services.column_fit import add_notes, fit_to_columns
-from app.services.upload_limits import read_limited
+from app.services.upload_limits import MAX_IMPORT_BYTES, read_limited
 from app.services.request_utils import content_disposition
+from app.services.terminology import said
 
 router = APIRouter(prefix="/api/csv", tags=["csv"])
 
@@ -166,67 +169,394 @@ def _decode_csv_upload(raw: bytes) -> str:
             )
 
 
-def _normalize_delimited_text(text: str) -> str:
-    """Convert tab-delimited (.tsv/.txt) or semicolon-delimited (South African
-    Excel .csv) text into standard comma-separated CSV so every importer reads
-    every column cleanly."""
-    if not text:
+_XLSX_MAGIC = b"PK\x03\x04"
+_XLS_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+_DOWNLOADS_DIR = Path(__file__).resolve().parents[1] / "static" / "downloads"
+
+_XLSX_TEMPLATE_SPECS: dict[
+    str, tuple[str | None, str, str, frozenset[str], frozenset[str]]
+] = {
+    "customers": (
+        "customers-template.csv",
+        "Customers",
+        "customers-template.xlsx",
+        frozenset(),
+        frozenset(),
+    ),
+    "vendors": (
+        "vendors-template.csv",
+        "Vendors",
+        "vendors-template.xlsx",
+        frozenset(),
+        frozenset(),
+    ),
+    "items": (
+        "items-template.csv",
+        "Items",
+        "items-template.xlsx",
+        frozenset({"Rate", "Cost"}),
+        frozenset(),
+    ),
+    "accounts": (
+        "chart-of-accounts-template.csv",
+        "Chart of Accounts",
+        "chart-of-accounts-template.xlsx",
+        frozenset(),
+        frozenset(),
+    ),
+    "invoices": (
+        None,
+        "Invoices",
+        "invoices-template.xlsx",
+        frozenset({"rate"}),
+        frozenset({"quantity"}),
+    ),
+}
+
+
+def _unquoted_text(line: str) -> str:
+    """Return ``line`` with double-quoted segments removed so commas,
+    semicolons, or tabs inside a quoted heading are not counted as
+    delimiters."""
+    out: list[str] = []
+    in_quotes = False
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if ch == '"':
+            if in_quotes and i + 1 < n and line[i + 1] == '"':
+                i += 2
+                continue
+            in_quotes = not in_quotes
+        elif not in_quotes:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _parse_sep_directive(line: str) -> str | None:
+    """Parse an Excel ``sep=<char>`` preamble line if present.
+
+    Returns the single-character delimiter, or ``None`` if ``line`` is not a
+    ``sep=`` directive. Raises 400 when ``sep=`` names an unsupported
+    delimiter.
+    """
+    raw = line.rstrip("\r\n")
+    trimmed = raw.lstrip(" ")
+    candidate: str | None = None
+    stripped = trimmed.strip()
+    if (
+        len(stripped) >= 6
+        and stripped.startswith('"')
+        and stripped.endswith('"')
+        and stripped[1:5].lower() == "sep="
+    ):
+        candidate = stripped[5:-1]
+    elif trimmed[:4].lower() == "sep=":
+        rest = trimmed[4:]
+        candidate = rest if rest == "\t" else rest.rstrip(" ")
+
+    if candidate is None:
+        return None
+    if len(candidate) != 1 or candidate not in (",", ";", "\t"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Unsupported delimiter in 'sep=' line; save the file with "
+                "comma (,), semicolon (;), or tab delimiters."
+            ),
+        )
+    return candidate
+
+
+def _looks_like_hledger_accounts(lines: list[str], start_idx: int) -> bool:
+    """True when ``lines`` begins with an hledger account list rather than a
+    delimited header row, so ``; type: A`` tags are not mistaken for
+    semicolon-delimited CSV."""
+    from app.services.chart_import import _TYPE_TAG_RE
+
+    for ln in lines[start_idx:]:
+        s = ln.strip()
+        if not s or s.startswith((";", "#")):
+            continue
+        if s.lower().startswith("account ") or _TYPE_TAG_RE.match(s):
+            return True
+        if ":" in s and not any(d in s for d in (",", ";", "\t")):
+            return True
+        return False
+    return True
+
+
+def _normalize_delimited_text(text: str, *, allow_hledger: bool = False) -> str:
+    """Normalize comma-, semicolon-, or tab-delimited text (with optional
+    UTF-8 BOM and ``sep=`` line) to standard comma-separated CSV.
+
+    Refuses with HTTP 400 instead of guessing when the delimiter cannot be
+    determined unambiguously from the header row.
+    """
+    text = text.lstrip(UTF8_BOM)
+    if not text or not text.strip():
         return text
+
     lines = text.splitlines()
-    forced_delim = None
     first_idx = 0
     while first_idx < len(lines) and not lines[first_idx].strip():
         first_idx += 1
-    if first_idx < len(lines):
-        head = lines[first_idx].strip()
-        if head.lower().startswith("sep=") and len(head) == 5:
-            forced_delim = head[4]
-            text = "\n".join(lines[first_idx + 1 :])
-            lines = text.splitlines()
-            first_idx = 0
-            while first_idx < len(lines) and not lines[first_idx].strip():
-                first_idx += 1
+    if first_idx >= len(lines):
+        return text
 
-    delim = forced_delim
-    if delim is None and first_idx < len(lines):
-        header_line = lines[first_idx]
-        # Strip quoted segments before counting delimiters
-        in_q = False
-        unquoted = []
-        for ch in header_line:
-            if ch == '"':
-                in_q = not in_q
-            elif not in_q:
-                unquoted.append(ch)
-        sample = "".join(unquoted)
-        tabs = sample.count("\t")
-        semis = sample.count(";")
-        commas = sample.count(",")
-        if tabs > 0 and tabs >= commas and tabs >= semis:
-            delim = "\t"
-        elif semis > 0 and semis > commas:
-            delim = ";"
+    forced_delim = _parse_sep_directive(lines[first_idx])
+    if forced_delim is not None:
+        body = "\n".join(lines[first_idx + 1 :])
+        if forced_delim == ",":
+            return body
+        out = io.StringIO()
+        writer = csv_mod.writer(out, lineterminator="\n")
+        for row in csv_mod.reader(io.StringIO(body), delimiter=forced_delim):
+            writer.writerow(row)
+        return out.getvalue()
 
-    if not delim or delim == ",":
+    if allow_hledger and _looks_like_hledger_accounts(lines, first_idx):
+        return text
+
+    header_sample = _unquoted_text(lines[first_idx])
+    commas = header_sample.count(",")
+    semis = header_sample.count(";")
+    tabs = header_sample.count("\t")
+    pipes = header_sample.count("|")
+    present = [
+        delim
+        for delim, count in ((",", commas), (";", semis), ("\t", tabs))
+        if count > 0
+    ]
+
+    if len(present) > 1:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Could not determine the column delimiter from the header row "
+                "(mixed delimiters found). Save the file with a single "
+                "delimiter (comma, semicolon, or tab) or add a 'sep=' line."
+            ),
+        )
+
+    if not present:
+        next_sample = ""
+        for ln in lines[first_idx + 1 :]:
+            if ln.strip():
+                next_sample = _unquoted_text(ln)
+                break
+        if (
+            pipes > 0
+            or re.search(r"\S\s{2,}\S", header_sample.strip())
+            or any(d in next_sample for d in (";", "\t", "|"))
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Could not determine the column delimiter from the header "
+                    "row. Save the file with comma (,), semicolon (;), or tab "
+                    "delimiters, or upload an Excel (.xlsx) workbook."
+                ),
+            )
+        return text
+
+    delim = present[0]
+    if delim == ",":
         return text
 
     out = io.StringIO()
-    writer = csv_mod.writer(out)
+    writer = csv_mod.writer(out, lineterminator="\n")
     for row in csv_mod.reader(io.StringIO(text), delimiter=delim):
         writer.writerow(row)
     return out.getvalue()
 
 
-def _read_tabular_upload(raw: bytes, filename: str | None) -> str:
-    """Read an uploaded .xlsx workbook, tab-delimited (.tsv/.txt),
-    semicolon-delimited (SA Excel .csv), or standard comma .csv into
-    normalized UTF-8 CSV text."""
-    lower = (filename or "").lower()
-    if lower.endswith(".xlsx") or raw[:4] == b"PK\x03\x04":
-        from app.routes.migration import _sheet_as_csv
+def _xlsx_first_sheet_as_csv(raw: bytes) -> str:
+    """Read an ``.xlsx`` workbook's first worksheet values (no formulas) into
+    CSV text using ``openpyxl``, enforcing ``MAX_IMPORT_BYTES`` on expansion."""
+    import openpyxl
 
-        return _sheet_as_csv(raw, computed=True)
-    return _normalize_delimited_text(_decode_csv_upload(raw))
+    try:
+        book = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+    except Exception:
+        raise HTTPException(
+            status_code=400,
+            detail="Could not read the .xlsx file as an Excel workbook.",
+        )
+
+    rows_buffer: list[list[str]] = []
+    approx_bytes = 0
+    try:
+        if not book.worksheets:
+            return ""
+        sheet = book.worksheets[0]
+        for row in sheet.iter_rows(values_only=True):
+            cells: list[str] = []
+            for cell in row:
+                if cell is None:
+                    cells.append("")
+                elif isinstance(cell, bool):
+                    cells.append("true" if cell else "false")
+                elif isinstance(cell, datetime):
+                    cells.append(cell.strftime("%Y-%m-%d"))
+                elif isinstance(cell, date):
+                    cells.append(cell.strftime("%Y-%m-%d"))
+                elif isinstance(cell, time):
+                    cells.append(f"{cell.hour}:{cell.minute:02d}")
+                elif isinstance(cell, timedelta):
+                    minutes = int(round(cell.total_seconds() / 60))
+                    cells.append(f"{minutes // 60}:{minutes % 60:02d}")
+                elif isinstance(cell, float) and cell.is_integer():
+                    cells.append(str(int(cell)))
+                else:
+                    cells.append(str(cell))
+            # Trim trailing empty cells beyond the row's last populated column.
+            while cells and cells[-1] == "":
+                cells.pop()
+            approx_bytes += sum(len(c) + 1 for c in cells) + 2
+            if approx_bytes > MAX_IMPORT_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=(
+                        f"Spreadsheet is too large "
+                        f"(limit {MAX_IMPORT_BYTES // (1024 * 1024)} MB)."
+                    ),
+                )
+            rows_buffer.append(cells)
+    finally:
+        book.close()
+
+    # Drop leading and trailing completely blank rows while preserving interior
+    # blank rows so row numbers in validation messages match the worksheet.
+    while rows_buffer and not any(rows_buffer[0]):
+        rows_buffer.pop(0)
+    while rows_buffer and not any(rows_buffer[-1]):
+        rows_buffer.pop()
+    if not rows_buffer:
+        return ""
+
+    width = max(len(r) for r in rows_buffer)
+    out = io.StringIO()
+    writer = csv_mod.writer(out, lineterminator="\n")
+    for r in rows_buffer:
+        if len(r) < width:
+            r = r + [""] * (width - len(r))
+        writer.writerow(r)
+    return out.getvalue()
+
+
+def _read_tabular_upload(
+    raw: bytes, filename: str | None, *, allow_hledger: bool = False
+) -> str:
+    """Read an uploaded ``.xlsx`` workbook or comma/semicolon/tab-delimited
+    text file into normalized CSV text."""
+    lower = (filename or "").lower()
+    if lower.endswith(".xls") or raw[:8] == _XLS_MAGIC:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Legacy .xls files are not supported. Save the workbook as "
+                ".xlsx or .csv and try again."
+            ),
+        )
+    if lower.endswith(".xlsx") or raw[:4] == _XLSX_MAGIC:
+        return _xlsx_first_sheet_as_csv(raw)
+    return _normalize_delimited_text(
+        _decode_csv_upload(raw), allow_hledger=allow_hledger
+    )
+
+
+def _build_xlsx_template(entity: str) -> tuple[bytes, str]:
+    """Build a styled ``.xlsx`` import template from the canonical CSV
+    template for ``entity`` using ``openpyxl``."""
+    spec = _XLSX_TEMPLATE_SPECS.get(entity)
+    if spec is None:
+        raise HTTPException(
+            status_code=404, detail=said("Unknown template '{}'.", entity)
+        )
+
+    csv_file, sheet_title, download_name, money_cols, qty_cols = spec
+    if csv_file is None:
+        from app.services.csv_invoice_import import invoice_template_csv
+
+        csv_text = invoice_template_csv()
+    else:
+        csv_text = (_DOWNLOADS_DIR / csv_file).read_text(encoding="utf-8-sig")
+
+    parsed_rows = list(csv_mod.reader(io.StringIO(csv_text)))
+    if not parsed_rows:
+        raise HTTPException(status_code=500, detail="Template source is empty.")
+
+    import openpyxl
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = sheet_title
+
+    header_fill = PatternFill("solid", fgColor="1E293B")
+    header_font = Font(bold=True, color="FFFFFF")
+    thin = Side(border_style="thin", color="CBD5E1")
+    cell_border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    headers = parsed_rows[0]
+    col_widths = [len(h) for h in headers]
+
+    for col_idx, heading in enumerate(headers, start=1):
+        cell = ws.cell(row=1, column=col_idx, value=heading)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(vertical="center")
+        cell.border = cell_border
+
+    for row_idx, row_vals in enumerate(parsed_rows[1:], start=2):
+        for col_idx, heading in enumerate(headers, start=1):
+            raw_val = row_vals[col_idx - 1] if col_idx - 1 < len(row_vals) else ""
+            col_widths[col_idx - 1] = max(col_widths[col_idx - 1], len(raw_val))
+            if raw_val != "" and heading in money_cols:
+                cell = ws.cell(row=row_idx, column=col_idx, value=float(raw_val))
+                cell.number_format = "0.00"
+            elif raw_val != "" and heading in qty_cols:
+                num = float(raw_val)
+                cell = ws.cell(
+                    row=row_idx,
+                    column=col_idx,
+                    value=int(num) if num.is_integer() else num,
+                )
+            else:
+                cell = ws.cell(row=row_idx, column=col_idx, value=raw_val)
+                if raw_val != "":
+                    cell.number_format = "@"
+            cell.border = cell_border
+
+    ws.freeze_panes = "A2"
+    for col_idx, width in enumerate(col_widths, start=1):
+        ws.column_dimensions[get_column_letter(col_idx)].width = max(
+            12, min(42, width + 4)
+        )
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    wb.close()
+    return buf.getvalue(), download_name
+
+
+@router.get("/templates/{entity}.xlsx")
+def csv_xlsx_template(entity: str, request: Request):
+    """Download an ``.xlsx`` import template matching the entity's CSV
+    template layout (#1860)."""
+    payload, filename = _build_xlsx_template(entity)
+    desktop = request.headers.get(_DESKTOP_HEADER)
+    disposition = "inline" if desktop else "attachment"
+    return Response(
+        content=payload,
+        media_type=_XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": content_disposition(filename, disposition)},
+    )
 
 
 def _fitted(db: Session, run):
@@ -238,226 +568,12 @@ def _fitted(db: Session, run):
     return add_notes(result, cut)
 
 
-_XLSX_TEMPLATES: dict[str, dict] = {
-    "items": {
-        "filename": "products-import-template.xlsx",
-        "sheet": "Products & Services",
-        "headers": [
-            "Name",
-            "Code",
-            "Type",
-            "Description",
-            "Rate",
-            "Cost",
-            "Income Account",
-            "Negative Price",
-        ],
-        "numeric_cols": {5, 6},
-        "rows": [
-            [
-                "Lavender Essential Oil - 10ml",
-                "EO-LAV-10",
-                "product",
-                "10ml pure lavender essential oil",
-                85.00,
-                40.00,
-                "4000",
-                "",
-            ],
-            [
-                "Aromatherapy Consultation",
-                "CONS-HR",
-                "service",
-                "1-hour private consultation",
-                450.00,
-                0.00,
-                "4000",
-                "",
-            ],
-        ],
-    },
-    "customers": {
-        "filename": "customers-import-template.xlsx",
-        "sheet": "Customers",
-        "headers": [
-            "Name",
-            "Company",
-            "Email",
-            "Phone",
-            "Address",
-            "City",
-            "Province",
-            "Postal Code",
-            "Terms",
-        ],
-        "numeric_cols": set(),
-        "rows": [
-            [
-                "Karoo Botanicals",
-                "Karoo Botanicals (Pty) Ltd",
-                "orders@karoobotanicals.co.za",
-                "012 555 0142",
-                "14 Jacaranda Street",
-                "Pretoria",
-                "Gauteng",
-                "0081",
-                "Due on Receipt",
-            ],
-        ],
-    },
-    "vendors": {
-        "filename": "suppliers-import-template.xlsx",
-        "sheet": "Suppliers",
-        "headers": [
-            "Name",
-            "Company",
-            "Email",
-            "Phone",
-            "Address",
-            "City",
-            "Province",
-            "Postal Code",
-            "Terms",
-        ],
-        "numeric_cols": set(),
-        "rows": [
-            [
-                "Cape Glass Packaging",
-                "Cape Glass Packaging (Pty) Ltd",
-                "accounts@capeglass.co.za",
-                "021 555 0199",
-                "8 Industria Road",
-                "Cape Town",
-                "Western Cape",
-                "7441",
-                "Net 30",
-            ],
-        ],
-    },
-    "accounts": {
-        "filename": "chart-of-accounts-template.xlsx",
-        "sheet": "Chart of Accounts",
-        "headers": ["Number", "Name", "Type", "Parent", "Description", "Active"],
-        "numeric_cols": set(),
-        "rows": [
-            ["1000", "Business Bank Account", "bank", "", "Main operating account", "true"],
-            ["4000", "Sales Revenue", "income", "", "Product and service sales", "true"],
-            ["6000", "Advertising & Marketing", "expense", "", "", "true"],
-        ],
-    },
-    "invoices": {
-        "filename": "invoices-import-template.xlsx",
-        "sheet": "Invoices",
-        "headers": [
-            "invoice_number",
-            "date",
-            "due_date",
-            "customer",
-            "item",
-            "description",
-            "quantity",
-            "rate",
-            "taxable",
-            "memo",
-            "class",
-            "job",
-        ],
-        "numeric_cols": {7, 8},
-        "rows": [
-            [
-                "INV-2026-001",
-                "2026-03-15",
-                "2026-03-15",
-                "Karoo Botanicals",
-                "EO-LAV-10",
-                "Lavender Essential Oil - 10ml",
-                2,
-                85.00,
-                "no",
-                "Thank you for your order",
-                "",
-                "",
-            ],
-        ],
-    },
-}
-
-
-@router.get("/templates/{entity}.xlsx")
-def xlsx_import_template(entity: str, request: Request):
-    """Download a formatted Excel (.xlsx) import template where every column
-    is in its own cell — avoids South African Excel semicolon/comma CSV issues."""
-    spec = _XLSX_TEMPLATES.get(entity.lower())
-    if not spec:
-        raise HTTPException(status_code=404, detail="Unknown template type.")
-
-    import openpyxl
-    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = spec["sheet"]
-
-    header_fill = PatternFill("solid", fgColor="1B4332")
-    header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    body_font = Font(name="Calibri", size=11, color="111827")
-    thin = Side(style="thin", color="CFE0D7")
-    border = Border(left=thin, right=thin, top=thin, bottom=thin)
-
-    headers = spec["headers"]
-    ws.append(headers)
-    ws.row_dimensions[1].height = 24
-    for col_idx in range(1, len(headers) + 1):
-        cell = ws.cell(row=1, column=col_idx)
-        cell.fill = header_fill
-        cell.font = header_font
-        cell.alignment = Alignment(vertical="center", horizontal="left")
-        cell.border = border
-
-    for r_idx, row in enumerate(spec["rows"], start=2):
-        ws.append(row)
-        ws.row_dimensions[r_idx].height = 20
-        for col_idx in range(1, len(headers) + 1):
-            cell = ws.cell(row=r_idx, column=col_idx)
-            cell.font = body_font
-            cell.border = border
-            if col_idx in spec["numeric_cols"]:
-                cell.number_format = "#,##0.00"
-                cell.alignment = Alignment(vertical="center", horizontal="right")
-            else:
-                cell.alignment = Alignment(vertical="center", horizontal="left")
-
-    # Auto-size columns cleanly so nothing is clipped on open
-    for col_idx, heading in enumerate(headers, start=1):
-        max_len = len(str(heading))
-        for row in spec["rows"]:
-            if col_idx - 1 < len(row):
-                max_len = max(max_len, len(str(row[col_idx - 1])))
-        col_letter = openpyxl.utils.get_column_letter(col_idx)
-        ws.column_dimensions[col_letter].width = min(max(max_len + 4, 14), 42)
-
-    ws.freeze_panes = "A2"
-    buf = io.BytesIO()
-    wb.save(buf)
-
-    desktop = request.headers.get(_DESKTOP_HEADER)
-    disposition = "inline" if desktop else "attachment"
-    return Response(
-        content=buf.getvalue(),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={
-            "Content-Disposition": content_disposition(spec["filename"], disposition)
-        },
-    )
-
-
 @router.post("/import/customers")
 async def csv_import_customers(
     file: UploadFile = File(...), db: Session = Depends(get_db)
 ):
-    content = _read_tabular_upload(
-        await read_limited(file, label="Spreadsheet file"), file.filename
-    )
+    raw = await read_limited(file, label="CSV file")
+    content = _read_tabular_upload(raw, file.filename)
     result = _fitted(db, lambda: import_customers(db, content))
     return result
 
@@ -466,18 +582,16 @@ async def csv_import_customers(
 async def csv_import_vendors(
     file: UploadFile = File(...), db: Session = Depends(get_db)
 ):
-    content = _read_tabular_upload(
-        await read_limited(file, label="Spreadsheet file"), file.filename
-    )
+    raw = await read_limited(file, label="CSV file")
+    content = _read_tabular_upload(raw, file.filename)
     result = _fitted(db, lambda: import_vendors(db, content))
     return result
 
 
 @router.post("/import/items")
 async def csv_import_items(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    content = _read_tabular_upload(
-        await read_limited(file, label="Spreadsheet file"), file.filename
-    )
+    raw = await read_limited(file, label="CSV file")
+    content = _read_tabular_upload(raw, file.filename)
     result = _fitted(db, lambda: import_items(db, content))
     return result
 
@@ -490,17 +604,16 @@ async def csv_import_accounts(
     db: Session = Depends(get_db),
 ):
     """Import a chart of accounts (#139 / #161): SlowBooks' own export
-    columns, any Excel/CSV/TSV with Number/Name/Type headers, or hledger's
-    account list (`hledger accounts`, `accounts --types`, `balance -O csv`).
+    columns, any CSV with Number/Name/Type headers, or hledger's account
+    list (`hledger accounts`, `accounts --types`, `balance -O csv`).
 
     `dry_run=true` (the default) returns the plan and writes nothing; the
     page shows it and posts again with `dry_run=false` to apply exactly that
     plan. `replace=true` also deactivates every account the file does not
     name that has never been posted to — control accounts and accounts with
     history are kept either way."""
-    content = _read_tabular_upload(
-        await read_limited(file, label="chart file"), file.filename
-    )
+    raw = await read_limited(file, label="chart file")
+    content = _read_tabular_upload(raw, file.filename, allow_hledger=True)
     if not content.strip():
         raise HTTPException(status_code=400, detail="The file is empty.")
     return _fitted(
@@ -530,9 +643,8 @@ async def csv_import_invoices(
     post; `dry_run=false` posts them, and only when no row is refused."""
     from app.services.csv_invoice_import import import_invoices
 
-    content = _read_tabular_upload(
-        await read_limited(file, label="Spreadsheet file"), file.filename
-    )
+    raw = await read_limited(file, label="CSV file")
+    content = _read_tabular_upload(raw, file.filename)
     if not content.strip():
         raise HTTPException(status_code=400, detail="The file is empty.")
     return _fitted(db, lambda: import_invoices(db, content, dry_run=dry_run))

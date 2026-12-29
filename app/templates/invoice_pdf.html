@@ -17,7 +17,7 @@
 {% include '_print_text.html' %}
     @page { size: {{ 'A4' if paper_size == 'a4' else 'letter' }}; margin: 0.55in 0.7in 0.6in 0.7in; }
     /* every page after the first names its document and page, in the top margin (#1035) */
-    @page { @top-center { content: {{ (('Donation receipt' if kind == 'DonationReceipt' else 'Pledge' if kind == 'Pledge' else 'Sales receipt' if kind == 'SalesReceipt' else 'Tax Invoice' if is_tax_invoice else 'Invoice') ~ ' ' ~ (inv.invoice_number or ''))|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; overflow-wrap: anywhere; } }
+    @page { @top-center { content: {{ (('Donation receipt' if kind == 'DonationReceipt' else 'Pledge' if kind == 'Pledge' else 'Sales receipt' if kind == 'SalesReceipt' else 'Tax Invoice' if is_tax_invoice else 'Invoice') ~ ' ' ~ (inv.invoice_number or '') ~ (' (DRAFT)' if inv.status == 'draft' else ''))|css_string }} " \00B7  Page " counter(page) " of " counter(pages); font-size: 7.5pt; color: #6c7a74; overflow-wrap: anywhere; } }
     @page :first { @top-center { content: none; } }
     * { box-sizing: border-box; }
     body {
@@ -489,6 +489,8 @@
                 <h1>{% if kind == 'DonationReceipt' %}DONATION RECEIPT{% elif kind == 'Pledge' %}PLEDGE{% elif kind == 'SalesReceipt' %}SALES RECEIPT{% elif is_tax_invoice %}TAX INVOICE{% else %}INVOICE{% endif %}</h1>
                 {% if inv.status == 'void' %}
                 <span class="status-pill status-pill--void">VOID</span>
+                {% elif inv.status == 'draft' %}
+                <span class="status-pill status-pill--void">DRAFT</span>
                 {% elif inv.status == 'paid' and not inv.is_sales_receipt %}
                 <span class="status-pill status-pill--paid">PAID</span>
                 {% endif %}
@@ -501,7 +503,8 @@
                 <tr><th scope="row">{% if kind == 'Pledge' %}Due:{% else %}Due Date:{% endif %}</th><td>{{ inv.due_date | fdate }}</td></tr>
                 {% if kind != 'Pledge' and inv.terms %}<tr><th scope="row">Terms:</th><td class="text">{{ inv.terms }}</td></tr>{% endif %}
                 {% endif %}
-                {% if inv.po_number %}<tr><th scope="row">PO #:</th><td class="po">{{ inv.po_number }}</td></tr>{% endif %}
+                {% if inv.po_number %}<tr><th scope="row">{{ po_label or "PO #" }}:</th><td class="po">{{ inv.po_number }}</td></tr>{% endif %}
+                {% if inv.stripe_invoice_number %}<tr><th scope="row">Stripe invoice:</th><td class="text">{{ inv.stripe_invoice_number }}</td></tr>{% endif %}
             </table>
         </div>
     </div>
@@ -581,7 +584,18 @@
         {% endfor %}
     {% endif %}
     {% set show_disc_col = disc_ns.any %}
-    <table class="line-items">
+    {#cc#}{% if cost_sections %}<style>{# in the body: Print all keeps one head for the run #}
+    /* Cost categories (#1206): a heading over each category's lines, never
+       left at the foot of a page without the first of them, and its figures
+       under them, together. */
+    table.line-items > tbody.cc-keep { break-inside: avoid; page-break-inside: avoid; }
+    table.line-items > tbody.cc > tr:nth-child(even) { background: none; }
+    table.line-items > tbody.cc > tr.alt { background: #f7f9fb; }
+    table.line-items > tbody > tr.cc-name > td { padding-top: 12px; font-weight: 700; color: #1b4332; border-bottom: 1px solid #1b4332; }
+    table.line-items > tbody > tr.cc-figure > td { background: none; color: #4a4a6a; }
+    table.line-items > tbody > tr.cc-total > td { background: none; font-weight: 700; }
+    </style>
+    {% endif %}{#/cc#}<table class="line-items">
         <thead><tr><th>Description</th><th class="r" style="width:58px;">Qty</th><th class="r" style="width:86px;">Rate</th>{% if show_disc_col %}<th class="r" style="width:56px;">Disc</th>{% endif %}<th class="r" style="width:92px;">Amount</th></tr></thead>
         <tbody>
         {% set rl = retainage_lines or [] %}
@@ -591,7 +605,7 @@
            headings over them. #}
         {%- set long_last = (rl or inv.lines) and (((rl or inv.lines)|last).description or '')|length > 600 and last_line_cut != 'kept' %}
         {%- set long_notes = (inv.notes or '')|length > 1000 %}
-        {% for line in inv.lines %}
+        {#cc#}{% if cost_sections %}{% include "_invoice_cost_categories.html" %}{% else %}{#/cc#}{% for line in inv.lines %}
             {% if loop.last and not rl and not long_last %}</tbody><tbody class="doc-tail">{% endif %}
             {#- a long last line: its end opens the group (W-187) #}
             {%- set cut = loop.last and not rl and long_last %}
@@ -623,7 +637,7 @@
             </tr>
             {% if cut %}</tbody><tbody class="doc-tail"><tr class="{% if even %}alt {% endif %}row-end"><td>{{ d_end | desc }}</td><td colspan="{{ 4 if show_disc_col else 3 }}"></td></tr>{% endif %}
         {% endfor %}
-        {% if not inv.lines and not rl %}</tbody><tbody class="doc-tail">{% endif %}
+        {% if not inv.lines and not rl %}</tbody><tbody class="doc-tail">{% endif %}{#cc#}{% endif %}{#/cc#}
         <tr class="doc-end"><td colspan="{{ 5 if show_disc_col else 4 }}">
 
     {% set lineless = (retainage_lines or []) | length > 0 %}
@@ -638,7 +652,7 @@
             {% if is_tax_invoice %}
             <tr><td class="label">VAT ({{ inv.tax_rate | tax_percent }}%)</td><td class="r">{{ (inv.tax_amount or 0) | currency(cur) }}</td></tr>
             {% elif inv.tax_amount and inv.tax_amount != 0 %}
-            <tr><td class="label">Tax ({{ inv.tax_rate | tax_percent }}%)</td><td class="r">{{ inv.tax_amount | currency(cur) }}</td></tr>
+            <tr><td class="label">Tax{% if not inv.stripe_invoice_number %} ({{ inv.tax_rate | tax_percent }}%){% endif %}</td><td class="r">{{ inv.tax_amount | currency(cur) }}</td></tr>
             {% endif %}
             <tr><td class="label grand">{% if kind == 'DonationReceipt' %}Contribution{% elif kind == 'Pledge' %}Pledge Amount{% elif is_tax_invoice %}Total (Incl. VAT){% else %}Total{% endif %}</td><td class="r grand">{{ inv.total | currency(cur) }}</td></tr>
             {% endif %}

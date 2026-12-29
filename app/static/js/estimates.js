@@ -338,7 +338,7 @@ const EstimatesPage = {
         let est = null;
         try { est = await API.get(`/estimates/${id}`); } catch (err) { /* server still decides */ }
         const label = EstimatesPage.docLabel(est && est.doc_type).toLowerCase();
-        if (!confirm(`Convert this ${label} to an invoice?`)) return;
+        if (!(await askConfirm(`Convert this ${label} to an invoice?`))) return;
         try {
             // the new invoice may take the customer past their credit limit
             if (est) {
@@ -940,7 +940,7 @@ const EstimatesPage = {
         let est;
         try { est = await API.get(`/estimates/${id}`); }
         catch (err) { toast(err.message, 'error'); return; }
-        if (!confirm(EstimatesPage.acceptConfirmText(est))) return;
+        if (!(await askConfirm(EstimatesPage.acceptConfirmText(est)))) return;
         try {
             await API.post(`/estimates/${id}/accept`, {});
             toast(Terms.text('Estimate accepted; job budget locked'));
@@ -1001,7 +1001,7 @@ const EstimatesPage = {
 
     // Mark a bid lost: status rejected, the reason (optional) kept in the notes.
     async markLost(id) {
-        const reason = prompt('Mark this estimate lost. Why? (optional)', '');
+        const reason = await askText('Mark this estimate lost. Why? (optional)', '');
         if (reason === null) return;
         try {
             await API.post(`/estimates/${id}/lost`, { reason: reason.trim() || null });
@@ -1269,7 +1269,7 @@ const EstimatesPage = {
             data.terms = form.terms ? form.terms.value : null;
         }
 
-        if (!ZeroTotal.ask(label, EstimatesPage.recalc().total)) return;
+        if (!(await ZeroTotal.ask(label, EstimatesPage.recalc().total))) return;
         if (!(await TxnWarn.ok(form, { editing: !!id }))) return;
         if (!(await ClassWarn.ok(form))) return;
         try {

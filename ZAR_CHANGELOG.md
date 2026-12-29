@@ -7,6 +7,19 @@ This log tracks every change made in the **South African (ZAR) Edition** (`za-lo
 
 ---
 
+## [zar-v2.34.0-r1] — 2026-12-29
+
+### Changed & Upstream Sync (`v2.33.6` → `v2.34.0`)
+- **Upstream Sync (`v2.34.0`):** Merged upstream SlowBooks Pro **`v2.34.0`** cleanly into `za-localization` (Alembic merge migration `266426c1ca4f`), bringing in upstream's unified customer/supplier balance & cash-basis SQL views (`#1843`), cost categories on invoices & estimates (`#1206`), whole-quantity enforcement (`#1885`), LedgerSync statement & check-image support, improved date entry & report drill-down routing, and updated remote-access/accountant guides.
+- **Adopted Upstream Versions of Our 3 Contributed Features:** Retired the ZAR-only duplicates in favor of the official upstream implementations merged into `v2.34.0`:
+  1. **Draggable, Resizable & Maximizable Modals (`#1835`):** Switched cleanly to upstream's `app/static/js/dialog_frame.js` (mouse drag/edge resize, fill-window toggle, and keyboard arrow-key move/resize controls).
+  2. **Excel (`.xlsx`), Tab (`.tsv`), & Semicolon (`;`) Import + `.xlsx` Templates (`#1860` / `#1880`):** Switched cleanly to upstream's `app/routes/csv.py` and UI links (strict header-delimiter detection, first-sheet values-only `.xlsx` reading via `openpyxl`, and `.xlsx` template downloads) while keeping South African decimal-comma amount parsing (`R 48,00`) and the **Bulk Import / Export** label.
+  3. **Windows Desktop Right-Click Spellcheck & Edit Menu (`#1861` / `#1879`):** Switched cleanly to upstream's strict allow-listed `install_win_context_menu()` in `desktop_launcher.py` across main and secondary windows.
+- **Cash-Basis View Compatibility (`app/db_definitions.py`):** Extended `sbp_cash_ledger` to project ZAR's `vat_code` and `is_capital_goods` columns on `transaction_lines` so cash-basis reporting and discount/payment workflows work seamlessly with upstream `#1843`.
+- **All Other South African (ZAR) Customizations Preserved:** Retains all Tier 1–3 SA enhancements (SA Payroll PAYE/UIF/SDL, SARS VAT201/IRP6/Turnover Tax/DWT PDFs, Wear-and-Tear presets, Travel & Km Logbook + receipt uploads, Per-Line Discounts, Delivery Notes, Payment Receipts, Remittance Advice & SA Bank Batch EFT CSV, WhatsApp sharing, SnapScan/Yoco QR & Pay Now links, Stock Take & BOM/Recipe costing, SA terminology & cheque removal, forest-green A4 PDFs, Weekly/Daily Revenue cards, and ZAR release notifications with upstream US auto-update disabled).
+
+---
+
 ## [zar-v2.33.6-r1] — 2026-12-26
 
 ### Added — Tier 1 (Sales Documents, WhatsApp & SARS PDFs)
